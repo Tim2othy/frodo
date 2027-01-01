@@ -7289,6 +7289,8 @@ const COMMON = 14;
 const FRAMING = { sides: 62, top: 92, bottom: 40 };
 const REGION_INK = '#5f3219';
 const ZOOM = { most: 3, first: [0.25, 0.64] };
+/** How far the country may be drawn in from the edge of the sheet, in pixels. */
+const EDGE = 70;
 /** From this scale on you see single houses. */
 const CLOSE = { town: 0.58, city: 0.42, farms: 0.26, spans: 0.2 };
 /** What is drawn in the sea, and how large in metres. */
@@ -7377,8 +7379,14 @@ class WorldMap {
   }
 
   pan(x, z) {
-    this.view.x = clamp(this.view.x + x, SHEET.west, SHEET.east);
-    this.view.z = clamp(this.view.z + z, SHEET.north, SHEET.south);
+    const { view, size } = this;
+    // The sheet stays in the window: where it is narrower than that, it stays in the middle.
+    const held = (at, least, most, across) => {
+      const half = Math.min(across / 2 / view.scale - EDGE / view.scale, (most - least) / 2);
+      return clamp(at, least + half, most - half);
+    };
+    view.x = held(view.x + x, SHEET.west, SHEET.east, size[0]);
+    view.z = held(view.z + z, SHEET.north, SHEET.south, size[1]);
     this.draw();
   }
 
