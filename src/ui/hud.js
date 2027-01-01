@@ -1,12 +1,15 @@
-/** The interface over the game: clock, hearts, prompts, remarks, talking and menus. */
+/** The interface over the game: necklace, prompts, remarks, talking, the bag and menus. */
 
-import { TAU, clamp } from '../core/math.js';
+import { clamp } from '../core/math.js';
 import { ACTIONS, keyName } from '../core/input.js';
 import { NAMES } from '../content/talk.js';
-import { GOODS, POCKET_ROOM, SADDLE_ROOM } from '../systems/bag.js';
+import { GOODS, STORES } from '../systems/bag.js';
 import { PLACES } from '../world/places.js';
 
 const LETTERS_PER_SECOND = 55;
+/** For so many seconds after a talk, and when choices appear, one press too many does nothing. */
+const TALK_PAUSE = 0.3;
+const SHORT_NAMES = { pockets: 'pockets', packs: 'packs', saddle: 'saddlebags' };
 const START_OVER = 'Lose your old journey? Click again';
 const $ = (selector) => document.querySelector(selector);
 
@@ -25,13 +28,7 @@ export class Hud {
     $('#hud').hidden = !visible;
   }
 
-  update({ clock, bag, necklace, input }) {
-    const turn = (clock.hour / 24) * TAU;
-    $('#sun').style.transform = `translate(${-Math.sin(turn) * 14}px, ${Math.cos(turn) * 14}px)`;
-    this.#text('#when', clock.name);
-    this.#text('#day', `Day ${clock.day}`);
-    this.#text('#apples', `${bag.count('apple')}`);
-    this.#text('#wood', `${bag.count('wood')}`);
+  update({ necklace, input }) {
     this.#text('#charm-key', input.label('necklace'));
     const charm = $('#charm');
     charm.classList.toggle('worn', necklace.worn);
@@ -51,7 +48,7 @@ export class Hud {
     const value = visible ? 'on' : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Eat', input.label('eat')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
@@ -87,22 +84,34 @@ export class Hud {
     bubble.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
   }
 
-  /** The open bag. Clicking a thing moves it between pockets and saddlebags. */
-  bag(bag, onShift) {
-    for (const [store, room] of [['pockets', POCKET_ROOM], ['saddle', SADDLE_ROOM]]) {
-      const things = Object.entries(GOODS).filter(([item]) => bag[store][item]);
-      const rows = things.map(([item, { name, text }]) => {
-        const button = element('button', name);
-        button.append(element('b', `${bag[store][item]}`), element('span', text));
-        button.disabled = !bag.ponies;
-        button.addEventListener('click', () => onShift(item, store));
-        return button;
+  /**
+   * The open bag. Each thing can be eaten or moved to another store.
+   * @param {{words:string, canEat:(item:string) => boolean, onEat:Function, onMove:Function}} table
+   */
+  bag(bag, { words, canEat, onEat, onMove }) {
+    const button = (label, enabled, run, className) => {
+      const node = element('button', label, className);
+      node.disabled = !enabled;
+      node.addEventListener('click', run);
+      return node;
+    };
+    for (const store of STORES) {
+      const near = bag.size(store) > 0;
+      const rows = Object.entries(GOODS).filter(([item]) => bag[store][item]).map(([item, { name, text, food }]) => {
+        const row = element('div', name, 'thing');
+        const deeds = element('div', '');
+        if (near && food) deeds.append(button('Eat', canEat(item), () => onEat(item, store), 'eat'));
+        for (const to of STORES) {
+          if (near && to !== store && bag.suits(to, item)) deeds.append(button(`To ${SHORT_NAMES[to]}`, bag.space(to, item), () => onMove(item, store, to)));
+        }
+        row.append(element('b', `${bag[store][item]}`), element('span', text), deeds);
+        return row;
       });
+      $(`#${store}`).classList.toggle('away', !near);
       $(`#${store}`).replaceChildren(...(rows.length ? rows : [element('p', 'Empty')]));
-      const used = things.reduce((sum, [item]) => sum + bag[store][item], 0);
-      $(`#${store}-room`).textContent = `${used} of ${room}`;
+      $(`#${store}-room`).textContent = near ? `${bag.used(store)} of ${bag.size(store)}` : 'out of reach';
     }
-    $('#bag-hint').textContent = bag.ponies ? 'Click a thing to move it across.' : 'The saddlebags are with the ponies. Stand next to one to reach them.';
+    $('#bag-hint').textContent = `${words}${bag.ponies ? '' : ' The saddlebags are with the ponies. Stand next to one to reach them.'}`;
   }
 
   fade(text) {
@@ -115,7 +124,8 @@ export class Hud {
     $('#fade').classList.remove('show');
   }
 
-  journal(found, tales) {
+  journal(found, tales, day) {
+    $('#day').textContent = `Day ${day}`;
     const row = ([title, text]) => {
       const item = element('li', '');
       item.append(element('b', title), text);
@@ -142,6 +152,7 @@ export class Hud {
 /** Runs one script at a time and reports the chosen effect. */
 export class Dialogue {
   script = null;
+  pause = 0;
 
   constructor(onLetter) {
     this.onLetter = onLetter;
@@ -169,16 +180,12 @@ export class Dialogue {
     return new Promise((done) => { this.done = done; });
   }
 
+  /** Also runs for a moment after a talk, to keep its last key presses from starting another. */
   update(dt, input) {
+    if (this.open && !this.ready) this.#type(dt);
+    this.pause = Math.max(0, this.pause - dt);
+    if (this.pause) for (const action of ['interact', 'jump']) input.wasPressed(action);
     if (!this.open) return;
-    if (!this.ready) {
-      const before = Math.floor(this.letters);
-      this.letters += dt * LETTERS_PER_SECOND;
-      const text = this.script.lines[this.at][1];
-      this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
-      if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
-      if (this.letters >= text.length) this.#finishLine();
-    }
     const buttons = [...this.box.querySelectorAll('.choices button')];
     if (buttons.length) {
       const move = Number(input.wasPressed('down')) - Number(input.wasPressed('up'));
@@ -186,6 +193,15 @@ export class Dialogue {
       buttons.forEach((button, i) => button.classList.toggle('chosen', i === this.pick));
       if (input.wasPressed('interact')) buttons[this.pick].click();
     } else if (input.wasPressed('interact') || input.wasPressed('jump')) this.advance();
+  }
+
+  #type(dt) {
+    const before = Math.floor(this.letters);
+    this.letters += dt * LETTERS_PER_SECOND;
+    const text = this.script.lines[this.at][1];
+    this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
+    if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
+    if (this.letters >= text.length) this.#finishLine();
   }
 
   advance() {
@@ -218,6 +234,7 @@ export class Dialogue {
       this.box.classList.add('ready');
       return;
     }
+    this.pause = TALK_PAUSE;
     this.box.querySelector('.choices').replaceChildren(...this.script.choices.map((choice) => {
       const button = element('button', choice.label);
       button.addEventListener('click', () => this.#choose(choice));
@@ -235,6 +252,7 @@ export class Dialogue {
 
   #close() {
     this.script = null;
+    this.pause = TALK_PAUSE;
     this.box.hidden = true;
     this.done(this.effect);
   }

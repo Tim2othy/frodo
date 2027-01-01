@@ -1,10 +1,13 @@
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 import { TAU, placed } from '../core/math.js';
-import { BRIDGE, FALLS, height } from './land.js';
-import { HOME, LAMPS, TOWN_HUTS, placeById } from './places.js';
+import { BRIDGE, FALLS, FERRY, STAGE, height, onCrossing, roadEdge } from './land.js';
+import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
+import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
+/** The batches this file fills. */
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -13,6 +16,7 @@ const FIRE_LIGHT = [2.6, 1.2, 0.4];
  *   lights with `night: true` only shine after dark
  */
 export function furnish(batches) {
+  for (const name of FURNITURE) batches[name].clear();
   const solids = [];
   const lights = [];
   const chimneys = [];
@@ -47,8 +51,7 @@ export function furnish(batches) {
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * TAU;
     const [x, z] = [Math.sin(a) * 60, Math.cos(a) * 60];
-    if (Math.abs(z) < 7 && x > 0) continue;
-    if (Math.abs(x) < 7) continue;
+    if (roadEdge(x, z) < 2.2) continue;
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
@@ -56,11 +59,26 @@ export function furnish(batches) {
   // The bridge
   batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
 
+  // The ferry: a stage on each bank, and a shelter on this side
+  for (const side of [-1, 1]) {
+    const tip = onCrossing(FERRY, side * STAGE.tip);
+    batches.landingStage.add(placed(tip.x, 0, tip.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0)));
+    const tie = onCrossing(FERRY, side * ROPE_POST.along, -ROPE.aside);
+    put('ropePost', tie.x, tie.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0), 1, 0.3);
+    light(tie.x, tie.z, ROPE_POST.lamp, 12, LAMP_LIGHT);
+  }
+  const wait = { ...onCrossing(FERRY, -47.5, 6.2), yaw: FERRY.yaw + HUT_TURN };
+  put('ferryHut', wait.x, wait.z, wait.yaw);
+  for (const [side, out, solid] of [[-1.3, -0.8, 0.4], [-0.45, -0.8, 0.4], [0.45, -0.8, 0.4], [1.3, -0.8, 0.4], [-1.5, 0, 0.3], [-1.5, 0.7, 0.15], [1.5, 0.7, 0.15], [1.95, -0.3, 0.35], [2.7, 1.5, 0.15]]) {
+    solids.push({ ...beside(wait, side, out), solid });
+  }
+
   // Kettle Cottage, with its door to the road
   const cottage = placeById('cottage');
-  hut(cottage.x, cottage.z, 2, 1, 0.15);
-  put('lamp', cottage.x + 4.6, cottage.z + 9, 1, 1, 0.2);
-  light(cottage.x + 4.6, cottage.z + 9, 2.2, 11, LAMP_LIGHT);
+  hut(cottage.x, cottage.z, 2, 1, cottage.yaw);
+  const post = beside(cottage, 4.6, 9);
+  put('lamp', post.x, post.z, 1, 1, 0.2);
+  light(post.x, post.z, 2.2, 11, LAMP_LIGHT);
 
   // Five leaning rocks
   const sitters = placeById('sitters');
@@ -82,14 +100,16 @@ export function furnish(batches) {
 
   // Clinker Forge
   const forge = placeById('forge');
-  hut(forge.x, forge.z, 0, 1.1, 0.4);
-  put('anvil', forge.x + 4.6, forge.z + 3.6, 0.9, 1, 0.5);
-  fire(forge.x + 6.4, forge.z + 2.2);
+  hut(forge.x, forge.z, 0, 1.1, forge.yaw);
+  const [anvil, hearth] = [beside(forge, 2.8, 5.1), beside(forge, 5, 4.5)];
+  put('anvil', anvil.x, anvil.z, forge.yaw + 0.5, 1, 0.5);
+  fire(hearth.x, hearth.z);
 
   // Halfway Hut
   const halfway = placeById('halfway');
-  hut(halfway.x, halfway.z, 1, 1, 0.2);
-  fire(halfway.x + 5.5, halfway.z + 4);
+  hut(halfway.x, halfway.z, 1, 1, halfway.yaw);
+  const stump = beside(halfway, 4.6, 5);
+  fire(stump.x, stump.z);
 
   // Gull Bench looks west, over the sea
   const bench = placeById('bench');

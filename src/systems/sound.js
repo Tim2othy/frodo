@@ -79,13 +79,33 @@ export class Sound {
     }
   }
 
+  /** A wolf far off: up, a long held note, and down again, with an echo. */
+  howl(near, pan, delay = 0) {
+    const pitch = 330 + Math.random() * 90;
+    const notes = [[0, pitch * 0.62], [0.55, pitch], [2, pitch * 1.03], [3.1, pitch * 0.66]];
+    for (const [late, share] of [[0, 1], [0.45, 0.3], [0.95, 0.14]]) {
+      const loud = (0.02 + 0.13 * near ** 1.5) * share;
+      this.#cry(notes, loud, { wobble: [5.2, 5], shade: 500 + 1500 * near, delay: delay + late, pan });
+    }
+  }
+  yelp(near, pan) { for (const at of [0, 0.2]) this.#cry([[0, 820], [0.05, 1350 - at * 900], [0.16, 560]], 0.13 * near, { shade: 3200, delay: at, pan }); }
+  growl(near, pan) { this.#cry([[0, 74], [0.5, 92], [1.3, 66]], 0.3 * near, { type: 'sawtooth', wobble: [27, 16], shade: 420, pan }); }
+
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
   pick() { this.#tone(660, 0.09, 0.14, 'triangle', 990); }
+  munch() { [0, 0.17, 0.33].forEach((at) => this.#thud(1300 - at * 1500, 0.22, 0.07, at)); }
   talk() { this.#tone(330 + Math.random() * 120, 0.018, 0.05, 'triangle'); }
   hurt() { this.#thud(140, 0.9, 0.3); this.#tone(190, 0.2, 0.35, 'sawtooth', 70); }
   found() { [0, 4, 7, 12].forEach((n, i) => this.#tone(392 * 2 ** (n / 12), 0.07, 1.2, 'triangle', null, i * 0.13)); }
   necklace(on) { [0, 7, 14].forEach((n, i) => this.#tone(587 * 2 ** ((on ? n : 14 - n) / 12), 0.05, 0.9, 'sine', null, i * 0.07)); }
+  /** One pull on the ferry's rope: it creaks, and water slaps the logs. @param {number} near 0 to 1 */
+  heave(near) {
+    const pitch = 92 + Math.random() * 26;
+    this.#tone(pitch, 0.05 * near, 0.5, 'sawtooth', pitch * 1.5, 0.05);
+    this.#tone(pitch * 2.9, 0.016 * near, 0.34, 'square', pitch * 3.7, 0.16);
+    [0.3, 0.62, 0.8].forEach((at) => this.#thud(500 + Math.random() * 500, 0.2 * near, 0.2, at + Math.random() * 0.1));
+  }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
@@ -155,6 +175,32 @@ export class Sound {
     voice.connect(gain).connect(this.#out(pan));
     voice.start(at);
     voice.stop(at + seconds + 0.02);
+  }
+
+  /** A voice that glides through `notes`, each `[seconds, frequency]`. `wobble` is how fast and how far it shakes. */
+  #cry(notes, loud, { type = 'triangle', wobble = [0, 0], shade, delay = 0, pan = 0 }) {
+    if (!this.context) return;
+    const at = this.context.currentTime + delay;
+    const end = at + notes[notes.length - 1][0];
+    const [voice, shake] = [this.context.createOscillator(), this.context.createOscillator()];
+    const [gain, depth] = [this.context.createGain(), this.context.createGain()];
+    const filter = this.context.createBiquadFilter();
+    voice.type = type;
+    filter.frequency.value = shade;
+    shake.frequency.value = wobble[0];
+    depth.gain.value = wobble[1];
+    voice.frequency.setValueAtTime(notes[0][1], at);
+    for (const [after, frequency] of notes.slice(1)) voice.frequency.exponentialRampToValueAtTime(frequency, at + after);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(loud, at + (end - at) * 0.2);
+    gain.gain.setValueAtTime(loud, at + (end - at) * 0.6);
+    gain.gain.linearRampToValueAtTime(0.0001, end);
+    shake.connect(depth).connect(voice.frequency);
+    voice.connect(filter).connect(gain).connect(this.#out(pan));
+    for (const part of [voice, shake]) {
+      part.start(at);
+      part.stop(end + 0.02);
+    }
   }
 
   #thud(frequency, loud, seconds, delay = 0, pan = 0) {

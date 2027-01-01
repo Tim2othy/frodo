@@ -2,6 +2,7 @@
 
 import { clamp, damp, dampAngle, distance, smoothstep } from '../core/math.js';
 import { creep, deepWater, ground, keepInside, onBridge } from '../world/land.js';
+import { going } from '../world/going.js';
 import { HOME } from '../world/places.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
 import { Herd } from './ponies.js';
@@ -16,6 +17,8 @@ const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
 const RADIUS = 0.34;
+/** How much of each step a bush turns aside, and how much it takes away, on foot and on a pony. */
+const BRUSH = { foot: { aside: 0.85, drag: 0.3 }, pony: { aside: 0.4, drag: 0.12 } };
 const DOOR_HALF = 0.22;
 
 export const FRIENDS = ['tansy', 'brindle', 'fig'];
@@ -28,10 +31,10 @@ const CALL_SECONDS = 16;
 const CATCH_UP = 8.5;
 
 export class Party {
-  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid,soft}>} solidsNear `soft` things only turn you aside */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
+    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
     this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     /** The friends who walk with you. */
     this.friends = [];
@@ -91,15 +94,15 @@ export class Party {
   }
 
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
-  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1 }) {
+  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1, recovery = 1 }) {
     const { hero } = this;
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
     const running = run && moving && (this.riding || !hero.winded) && !sneak;
-    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : dt / RECOVER_SECONDS), 0, 1);
+    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : (dt * recovery) / RECOVER_SECONDS), 0, 1);
     hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;
-    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * wading * (this.riding ? Math.sqrt(vigour) : vigour) : 0, 9, dt);
+    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * Math.min(wading, going(hero.x, hero.z, this.riding ? 'pony' : 'foot')) * (this.riding ? Math.sqrt(vigour) : vigour) : 0, 9, dt);
 
     const before = { x: hero.x, z: hero.z };
     if (moving) {
@@ -142,7 +145,7 @@ export class Party {
 
   /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
   draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
-    const riders = [{ name: 'pell', ...this.hero, alpha: heroAlpha }, ...this.friends];
+    const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
     riders.forEach((rider, i) => {
       const fighter = arms.fighters?.[i];
@@ -163,6 +166,7 @@ export class Party {
 
   #walk(dx, dz) {
     const { hero } = this;
+    [dx, dz] = this.#pushAside(dx, dz);
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       const next = { x: hero.x + mx, z: hero.z + mz };
       if (!this.#canStand(next, Math.hypot(mx, mz))) continue;
@@ -172,6 +176,37 @@ export class Party {
       hero.z = next.z;
       return;
     }
+  }
+
+  /**
+   * Bushes turn a step a little to the side, more so toward their middle, so that you slide
+   * round them. They never stop you, and never move you while you stand still.
+   */
+  #pushAside(dx, dz) {
+    const step = Math.hypot(dx, dz);
+    if (step < 0.0001) return [dx, dz];
+    const { hero } = this;
+    const { aside, drag } = BRUSH[this.riding ? 'pony' : 'foot'];
+    const [fx, fz] = [dx / step, dz / step];
+    let [across, held] = [0, 0];
+    for (const { x, z, soft } of this.solidsNear(hero.x, hero.z)) {
+      if (!soft) continue;
+      const [ox, oz] = [hero.x - x, hero.z - z];
+      const ahead = -(ox * fx + oz * fz);
+      const deep = (1 - Math.hypot(ox, oz) / (soft + RADIUS)) * smoothstep(-soft, 0, ahead);
+      if (deep <= 0) continue;
+      // You leave on the side you are on already. Straight at the middle, the bush decides.
+      const offset = ox * fz - oz * fx;
+      const side = Math.abs(offset) > 0.02 ? Math.sign(offset) : Math.sin(x * 7 + z * 3) < 0 ? -1 : 1;
+      across += side * smoothstep(0, 0.75, deep);
+      held = Math.max(held, smoothstep(0, 1, deep));
+    }
+    if (!held) return [dx, dz];
+    const turn = clamp(across, -1, 1) * aside;
+    const forth = (1 - held * drag) * step;
+    const to = [fx * forth + fz * turn * step, fz * forth - fx * turn * step];
+    // Not into deep water, and not up a cliff
+    return this.#canStand({ x: hero.x + to[0], z: hero.z + to[1] }, Math.hypot(...to)) ? to : [dx, dz];
   }
 
   #canStand(next, step) {
@@ -246,7 +281,8 @@ export class Party {
     const room = smoothstep(HOME.radius + 1, HOME.radius + 4, distance(crumb, HOME));
     const wanted = this.#isFree(aside(side * spread)) ? side * spread * room : 0;
     friend.side = damp(friend.side, wanted, 3, dt);
-    return aside(friend.side);
+    const spot = aside(friend.side);
+    return deepWater(spot.x, spot.z) ? aside(0) : spot;
   }
 
   #isFree({ x, z }) {

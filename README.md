@@ -24,6 +24,7 @@ game. It needs no installation, no server and no internet connection.
 | Put the moth necklace on or off | N |
 | Call the ponies and get on, or get off | P |
 | Make camp | B |
+| Eat | T |
 | Open your bag | I |
 | Map | M |
 | Turn the camera | Drag the mouse, or Q and R |
@@ -34,12 +35,22 @@ The game saves by itself, in the browser.
 
 ## How it plays
 
-- **Go anywhere.** Town is green and safe. The further you go, the barer it gets.
+- **Go anywhere.** Town is green and safe. The further you go, the wilder and thicker the
+  forest gets.
+- **Every journey has its own country.** Hills, woods, bogs and roads are different each
+  time you start over.
 - **The necklace hides you, but it calls moths.** After a while the moths show
   hunters where you are. Take it off and they drift away.
 - **Threshers** are scarecrows on straw horses, and they are looking for you. You hear
   them from far off. Get into a thicket, off your pony, and keep still. Once one has
   seen you, only water will save you.
+- **Two dry ways over the river:** the bridge, and a raft on a rope further south. You
+  pull it across yourself, and no Thresher can follow.
+- **Riders listen.** If one stops, it heard something. Keep still: it only guesses where you
+  are. Big roads have the most riders, bogs almost none.
+- **Mind the bog.** Green humps hold you, black peat does not.
+- **Wolves** live in deep forest. You hear them first. Stay together, don't run, and light a
+  fire or make for open land.
 - **You tire.** Run too long and the edges of the picture turn blue.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
@@ -49,8 +60,13 @@ The game saves by itself, in the browser.
   can beat three bandits. Nobody can beat a Thresher.
 - **Sleep every night.** You get slower and slower without it. Camp out of the wind,
   bring three pieces of firewood, and you wake rested.
+- **Eat three times a day.** Everyone eats together: bread, cheese and cake from your
+  friends' packs, apples from the trees. Go without, and the bottom of the picture turns
+  green.
+- **Greenery slows you,** and ponies even more. Bushes push you a little to the side.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.
-- **The map** starts with your village and some hearsay. You draw the rest by walking.
+- **The map** starts with the country around your village and some hearsay. You draw the
+  rest by walking.
 
 ## Change it
 

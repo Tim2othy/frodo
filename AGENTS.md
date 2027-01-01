@@ -27,14 +27,18 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | Path | What is in it |
 | --- | --- |
 | `src/content/talk.js` | Every line anyone says, and the choices |
-| `src/world/land.js` | The shape of the world, as pure functions of position |
+| `src/world/land.js` | The shape of the world, as pure functions of position: height, river, woods, bogs |
+| `src/world/country.js` | Lays out one journey's country from its seed: crossings, roads, places |
+| `src/world/roads.js` | Finds ways over the land, and answers how far the closest road is |
+| `src/world/going.js` | How much greenery and bog slow you down |
 | `src/world/places.js` | Named places, your house, huts and lamps |
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
-| `src/world/models.js` | Shapes of trees, huts and landmarks |
+| `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
+| `src/world/models.js`, `raft.js` | Shapes of huts, rocks and landmarks; of the ferry |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
 | `src/actors/` | Figures, the party's movement, and the ponies |
-| `src/systems/` | Rules: clock, sleepiness, camp, bag, necklace, threshers, Creepwood, bandits, fights, sound, saving |
+| `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/ui/` | HUD, dialogue, menus, the ink map |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
@@ -43,12 +47,20 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 
 - Units are metres. `x` grows east, `z` grows south, `y` is up. Water lies at 0.
 - Headings are `atan2(dx, dz)`; models face `+z`.
-- The road, lane and river formulas exist twice: in `land.js` and in `LAND` in
-  `shaders.js`. Change both.
-- The world uses fixed seeds, so it is the same for everyone. Creatures use
-  `Math.random`.
+- The river formulas exist twice: in `land.js` and in `COUNTRY` in `shaders.js`. Change
+  both. Roads reach the land shader as a picture, made by `Roads.paint`.
+- Every journey has its own country, grown from a seed that is saved with it. The same
+  seed must always give the same land, so world code uses `createRng`, `hash2` and the
+  noise functions with `LAND.salt`. Only creatures use `Math.random`.
+- Places move when a country is laid out (`settle`). Read `placeById(...)` when you need
+  it, never at the top of a file. Put things next to a place with `beside(place, side, out)`.
+- After a change to `land.js`, `roads.js` or `country.js`, try many seeds, not one.
 - Draw repeated things through one `Batch`. Avoid new draw calls per object.
 - `sway` above 1.5 marks grass: it gets flat light and no outline.
+- Plants come in three levels of detail, and the shader bends each one differently (`WARP`).
+  The densest forest draws about 850,000 triangles. Keep it under 900,000.
+- Things near a point (`solidsNear`) have `solid`, a radius nobody enters, or `soft`, a radius
+  within which a bush turns you aside. Check which one you mean.
 
 ## Checking a change
 
@@ -56,6 +68,9 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
    the title screen.
 2. `window.mothwander` is the running game. In the console:
    - `mothwander.party.moveTo(1180, -880)` goes to the Creepwood
+   - `mothwander.placeById('forge')` says where a place is in this country
+   - `mothwander.grow(7)` lays out the country of seed 7
+   - `mothwander.land.roads.list` holds the roads
    - `mothwander.clock.hour = 23` makes it night
    - `mothwander.update(1 / 60)` in a loop runs time forward
 3. Look at it by day (hour 12) and at night (hour 23).

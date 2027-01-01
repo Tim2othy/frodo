@@ -10,21 +10,7 @@ html, body { height: 100%; overflow: hidden; background: #1c2430; color: var(--c
 #view { position: fixed; inset: 0 auto auto 0; image-rendering: pixelated; touch-action: none; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(10, 14, 22, 0.75); }
-.corner { position: absolute; display: flex; gap: 14px; align-items: center; }
-.top-left { top: 24px; left: 26px; }
-.top-left div:last-child { display: grid; line-height: 1.3; }
-#when { font: italic 19px/1.2 var(--serif); }
-#when::first-letter { text-transform: uppercase; }
-#day { opacity: 0.75; font-size: 13px; }
-#dial { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: linear-gradient(#5d9bd0 50%, #1a2140 50%); position: relative; }
-#sun { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
-.bottom-left { bottom: 24px; left: 26px; }
-#apples { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
-#apples::before { content: ''; width: 15px; height: 14px; border-radius: 48% 48% 50% 50%; background: #d8402f; box-shadow: inset -3px -2px 0 rgba(80, 10, 10, 0.3); }
-#wood { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
-#wood::before { content: ''; width: 19px; height: 7px; border-radius: 4px; background: #a8774a; box-shadow: inset -5px 0 0 #d9b98a; rotate: -24deg; }
-.bottom-right { bottom: 20px; right: 24px; }
-#charm { display: grid; justify-items: center; gap: 1px; font-size: 12px; opacity: 0.8; }
+#charm { position: absolute; bottom: 20px; right: 24px; display: grid; justify-items: center; gap: 1px; font-size: 12px; opacity: 0.8; }
 #charm svg { width: 58px; }
 #charm circle { fill: none; stroke-width: 3; }
 #charm .track { stroke: var(--line); fill: rgba(20, 27, 38, 0.45); }
@@ -65,7 +51,7 @@ button:hover, button:focus-visible, button.chosen { background: var(--cream); co
 button:disabled { opacity: 0.4; pointer-events: none; }
 #dialogue button { text-align: left; font-weight: 500; }
 button.quiet { background: none; border-color: transparent; font-size: 14px; }
-.menu { position: fixed; inset: 0; display: grid; justify-items: center; align-content: center; gap: 20px; padding: 24px; text-align: center; overflow-y: auto; }
+.menu { position: fixed; inset: 0; display: grid; justify-items: center; align-content: safe center; gap: 20px; padding: 24px; text-align: center; overflow-y: auto; }
 #title { background: linear-gradient(rgba(20, 27, 38, 0.1), rgba(20, 27, 38, 0.55)); }
 #title h1 { font: italic clamp(58px, 11vw, 128px)/1 var(--serif); text-shadow: 0 3px 26px rgba(20, 27, 38, 0.6); }
 .tagline { font: 21px/1.4 var(--serif); text-shadow: 0 1px 8px rgba(20, 27, 38, 0.9); }
@@ -87,10 +73,15 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 #bag { background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
 #bag h2 { font: italic 40px/1.1 var(--serif); }
 #bag h3 { font: italic 22px/1.2 var(--serif); color: var(--gold); margin-bottom: 12px; }
-#bag small { font: 500 14px/1 var(--sans); color: var(--cream); opacity: 0.7; margin-left: 6px; }
-.stores { display: grid; grid-template-columns: repeat(2, minmax(200px, 270px)); gap: 34px; align-items: start; }
-.stores button { display: grid; grid-template-columns: 1fr auto; width: 100%; margin-bottom: 8px; text-align: left; }
-.stores button span { grid-column: 1 / 3; font-size: 13px; font-weight: 500; opacity: 0.75; }
+#bag small, #map small { font: 500 14px/1 var(--sans); color: var(--cream); opacity: 0.7; margin-left: 6px; }
+.stores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 3vw, 30px); align-items: start; width: min(900px, 100%); }
+.thing { display: grid; grid-template-columns: 1fr auto; margin-bottom: 8px; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(246, 234, 208, 0.07); text-align: left; font-weight: 600; }
+.thing span { grid-column: 1 / 3; font-size: 13px; font-weight: 500; opacity: 0.75; }
+.thing div { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.thing div:empty { display: none; }
+.thing button { padding: 3px 9px; border-radius: 7px; font-size: 13px; font-weight: 500; }
+.thing .eat { border-color: var(--gold); }
+.away { opacity: 0.5; }
 .stores p, #bag-hint { opacity: 0.75; }
 #map { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 270px; gap: 20px; padding: 28px; background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
 #map canvas { width: 100%; height: 100%; border-radius: 4px; box-shadow: 0 10px 44px rgba(0, 0, 0, 0.5); cursor: grab; min-height: 0; touch-action: none; }

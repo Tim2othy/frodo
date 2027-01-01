@@ -1,6 +1,6 @@
 /** People and creatures: a body plus swinging arms and legs, posed by code. */
 
-import { jointed, placed } from '../core/math.js';
+import { jointed, lerp, placed } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
 
 const EYE = '#2a2024';
@@ -105,6 +105,41 @@ function grubkin() {
   };
 }
 
+/** A wolf: lean, high in the shoulder, with a ragged tail. The head is a part of its own, so that it can stare. */
+function wolf() {
+  const [coat, dark, pale] = ['#8f8b8a', '#605c60', '#c8c0b2'];
+  const body = new Shape()
+    .tube(0, 0.63, -0.5, 0.135, 0.18, 0.72, 7, coat, { pitch: Math.PI / 2 })
+    .ball(0, 0.63, 0.25, 0.175, 0.24, 0.3, coat, { rows: 5, sides: 7 })
+    .ball(0, 0.51, 0.27, 0.125, 0.17, 0.24, pale, { rows: 4, sides: 6 })
+    .ball(0, 0.8, 0.25, 0.165, 0.14, 0.27, dark, { lump: 0.5, rows: 4, sides: 7 })
+    .ball(0, 0.74, -0.16, 0.12, 0.08, 0.44, dark, { lump: 0.3, rows: 4, sides: 6 })
+    .ball(0, 0.62, -0.45, 0.145, 0.185, 0.2, coat, { rows: 4, sides: 7 })
+    .tube(0, 0.7, -0.56, 0.055, 0.1, 0.28, 5, coat, { pitch: -2.35 })
+    .tube(0, 0.51, -0.75, 0.115, 0.01, 0.4, 5, dark, { pitch: -2.75, sway: 0.5 });
+  for (const side of [-1, 1]) body.ball(side * 0.11, 0.55, 0.3, 0.06, 0.18, 0.12, coat, { rows: 4, sides: 6 }).ball(side * 0.1, 0.53, -0.44, 0.065, 0.18, 0.15, coat, { rows: 4, sides: 6 });
+  const head = new Shape()
+    .tube(0, -0.1, -0.12, 0.18, 0.12, 0.34, 7, coat, { pitch: 1 })
+    .ball(0, 0.03, -0.02, 0.17, 0.17, 0.17, dark, { lump: 0.5, rows: 4, sides: 7 })
+    .ball(0, 0.13, 0.19, 0.118, 0.1, 0.135, coat, { rows: 4, sides: 7 })
+    .tube(0, 0.115, 0.25, 0.076, 0.042, 0.22, 5, coat, { pitch: 1.74 })
+    .tube(0, 0.075, 0.24, 0.056, 0.026, 0.19, 5, pale, { pitch: 1.74 })
+    .ball(0, 0.085, 0.475, 0.03, 0.026, 0.026, EYE, { rows: 3, sides: 5 });
+  for (const side of [-1, 1]) {
+    head.tube(side * 0.07, 0.19, 0.13, 0.055, 0, 0.17, 4, dark, { roll: -side * 0.22 })
+      .ball(side * 0.1, 0.07, 0.13, 0.055, 0.09, 0.08, pale, { rows: 3, sides: 5 })
+      .box(side * 0.068, 0.16, 0.29, 0.042, 0.026, 0.03, '#e6d27a', { glow: 0.7, roll: side * 0.3 });
+  }
+  return {
+    body, head,
+    arm: new Shape().tube(0, -0.5, 0.01, 0.036, 0.06, 0.52, 5, coat).box(0, -0.49, 0.04, 0.08, 0.05, 0.13, dark),
+    leg: new Shape().tube(0, -0.24, 0.05, 0.05, 0.09, 0.27, 5, coat, { pitch: -0.2 }).tube(0, -0.34, -0.09, 0.038, 0.05, 0.2, 5, coat, { pitch: 0.8 })
+      .tube(0, -0.5, -0.05, 0.034, 0.04, 0.2, 5, coat, { pitch: -0.2 }).box(0, -0.49, -0.02, 0.08, 0.05, 0.13, dark),
+  };
+}
+
+const WOLF_COATS = [[1, 1, 1], [0.74, 0.62, 0.55]];
+
 const folk = (coat, trim, skin, hair, hat, hatColor, pack) => smallFolk({ coat, trim, skin, hair, hat, hatColor, pack });
 
 export const FIGURES = {
@@ -120,7 +155,7 @@ export const FIGURES = {
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
-  thresher: thresher(),
+  thresher: thresher(), wolf: wolf(),
 };
 
 /**
@@ -159,5 +194,31 @@ export function poseMount(batches, name, { x, y, z, yaw, stride = 0, swing = 0, 
   }
 }
 
+/**
+ * Adds a wolf. `low` is how far it crouches, `run` blends a trot into bounds, and `turn` is
+ * where the head looks, away from the body's own heading.
+ * @returns {number[][]} where its eyes are
+ */
+export function poseWolf(batches, { x, y, z, yaw, stride, swing, size, coat, low, run, turn }) {
+  const bound = Math.sin(stride) * run * swing;
+  const root = placed(x, y + Math.abs(Math.sin(stride)) * lerp(0.03, 0.14, run) * swing - low * 0.1 * size, z, yaw, size);
+  const body = jointed(root, 0, 0, 0, bound * 0.1);
+  const tint = WOLF_COATS[coat];
+  batches['wolf.body'].add(body, ...tint);
+  const spread = lerp(Math.PI, 0.5, run);
+  for (const [part, end, phase] of [['arm', 0.31, 0], ['leg', -0.45, Math.PI * 1.1]]) {
+    for (const side of [-1, 1]) {
+      const step = Math.sin(stride + phase + (side * end > 0 ? spread : 0)) * lerp(0.5, 0.85, run) * swing;
+      // Crouching, the feet stay on the ground and the legs fold.
+      batches[`wolf.${part}`].add(jointed(body, side * 0.1, 0.5 + low * 0.03, end, step + low * (end > 0 ? -0.3 : 0.35)), ...tint);
+    }
+  }
+  const neck = [0, 0.76 - low * 0.14, 0.47].map((v) => v * size);
+  const at = [x + Math.sin(yaw) * neck[2], root[7] + neck[1] - bound * 0.05, z + Math.cos(yaw) * neck[2]];
+  const head = jointed(placed(...at, yaw + turn, size), 0, 0, 0, low * 0.25 - 0.05);
+  batches['wolf.head'].add(head, ...tint);
+  return [-0.068, 0.068].map((side) => [0, 4, 8].map((r) => head[r] * side + head[r + 1] * 0.16 + head[r + 2] * 0.32 + head[r + 3]));
+}
+
 /** Distance covered by one radian of stride, so feet don't slide. */
-export const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05 };
+export const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05, wolf: 0.24 };

@@ -1,17 +1,20 @@
 /**
  * Threshers: scarecrows on straw horses. They are looking for you from the first day,
- * mostly along the road, about one a night, and more when moths gather. You hear them long
- * before they see you. Nothing outruns one, but thickets hide you and water stops it:
- * wet straw falls apart, so they never cross the river. They keep away from Puddlewick.
+ * mostly along the big roads, about one a night, and more when moths gather. You hear them
+ * long before they see you. If one hears you, it slows down and comes to look, but it only
+ * has a rough idea where you are. Once it sees you nothing outruns it. Thickets hide you
+ * and water stops it: wet straw falls apart, so they never cross the river, and bogs are
+ * not for them either. They keep away from Puddlewick.
  */
 
 import { TAU, clamp, damp, dampAngle, distance } from '../core/math.js';
 import { STRIDE, poseMount } from '../actors/figures.js';
 import { inThicket, screen } from '../world/cover.js';
-import { TOWN, creep, ground, laneX, onBridge, riverBank, riverDistance, roadZ } from '../world/land.js';
+import { going } from '../world/going.js';
+import { LAND, TOWN, bog, creep, ground, onBridge, riverBank, riverDistance, riverWidth, woodland } from '../world/land.js';
 
 /** Metres per second. A galloping pony does 13.5. */
-const RIDER_SPEED = { roam: 8.5, search: 7, seek: 12, chase: 16.5 };
+const RIDER_SPEED = { roam: 8.5, listen: 3.6, search: 7, seek: 12, chase: 16.5 };
 const TOWN_PEACE = 150;
 const REACH = 2;
 /** How far a rider sees across open ground. */
@@ -21,8 +24,15 @@ const EXPOSURE = { still: 0.7, sneak: 0.5, walk: 1, run: 1.2, trot: 1.3, gallop:
 const COVER = { foot: 4.5, pony: 24 };
 /** The same, once it is already chasing you. */
 const COVER_CHASED = { foot: 42, pony: 75 };
-/** How far off it hears you, whatever you hide behind. */
-const LOUDNESS = { still: 0, sneak: 2, walk: 8, run: 18, trot: 22, gallop: 40 };
+/** How far off it may hear you, whatever you hide behind. Undergrowth rustles. */
+const LOUDNESS = { still: 0, sneak: 5, walk: 24, run: 42, trot: 46, gallop: 75 };
+const RUSTLE = 1.3;
+/** Average seconds of noise before it notices, and how far its guess can be from you. */
+const NOTICES_AFTER = 1.6;
+const GUESS = 20;
+/** It stands and listens this long first, and gives up this long after the last sound. */
+const PRICKS_UP = 1.8;
+const LISTEN_SECONDS = 15;
 /** How far off you hear it. */
 export const HOOFBEATS = 300;
 const WARNING = 260;
@@ -30,22 +40,24 @@ const LOSE_SECONDS = 4;
 const SEARCH_SECONDS = 14;
 /** Average seconds until the next rider comes, and the least. A night lasts 370 seconds. */
 const COMES_EVERY = { day: 1100, night: 370, moths: 15 };
-const OFF_ROAD = 3;
+/** Riders are this many times as rare away from big roads. */
+const RARER = { small: 2.5, offRoad: 4, forest: 8, bog: 20 };
+/** The chance that a rider turns off at a crossing. */
+const TAKES_TURNING = 0.35;
 const QUIET_SECONDS = 50;
 /** How long one rider stays around if it finds nothing. */
 const PATROL_SECONDS = 80;
 
 const passable = (x, z) =>
-  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18
+  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18 * riverWidth(z)
   && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN_PEACE && creep(x, z) < 0.15;
 
-/** A point on the road east (`road`) or on the lane north and south (`lane`). */
-const pointOn = (way, along) => (way === 'road' ? { x: along, z: roadZ(along) } : { x: laneX(along), z: along });
-const isOn = (way, along) => (way === 'road' ? along > 20 && along < 4690 : Math.abs(along) > 20 && Math.abs(along) < 1490);
-
-/** The way you are on or close to, if any. */
-const nearestWay = ({ x, z }) =>
-  (Math.abs(z - roadZ(x)) < 160 && x > 20 ? 'road' : Math.abs(x - laneX(z)) < 160 && Math.abs(z) < 1500 ? 'lane' : null);
+/** How much rarer riders are where you stand: 1 near a big road. */
+function remoteness({ x, z }) {
+  if (bog(x, z) > 0.3) return RARER.bog;
+  const close = (size) => LAND.roads.list.some((road) => road.size === size && road.points.some((p) => Math.abs(p.x - x) < 140 && Math.abs(p.z - z) < 140));
+  return close('big') ? 1 : close('small') ? RARER.small : woodland(x, z) > 0.6 ? RARER.forest : RARER.offRoad;
+}
 
 export class Threshers {
   riders = [];
@@ -54,21 +66,24 @@ export class Threshers {
   /**
    * @param {{x,y,z}} hero
    * @param {{night:boolean, hidden:boolean, beckons:boolean, betrays:boolean, pace:string, riding:boolean, safe:boolean}} sense
-   * @returns {{hit:object|null, heard:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[]}}
-   *   `heard` is true once per rider, when it comes within earshot. `beats` are this step's hoofbeats.
+   * @returns {{hit:object|null, heard:boolean, listens:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[]}}
+   *   `heard` is true once per rider, when it comes within your earshot. `listens` is true when
+   *   one has just heard you. `beats` are this step's hoofbeats.
    */
   update(dt, hero, sense) {
     this.#spawn(dt, hero, sense);
-    const news = { hit: null, heard: false, sighted: false, chasing: false, balked: false, beats: [] };
+    const news = { hit: null, heard: false, listens: false, sighted: false, chasing: false, balked: false, beats: [] };
     for (const rider of this.riders) {
       const gap = distance(rider, hero);
+      const before = rider.mood;
       this.#decide(rider, hero, sense, gap, dt);
+      if (rider.mood === 'listen' && before !== 'listen') news.listens = true;
       const beat = Math.floor(rider.stride / Math.PI);
       this.#ride(rider, hero, dt);
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
-      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30) {
+      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30 * riverWidth(rider.z)) {
         news.balked = true;
         this.rest = Math.max(this.rest, 60);
       }
@@ -107,10 +122,9 @@ export class Threshers {
     const most = abroad ? (sense.beckons ? 3 : 1) : 0;
     this.rest -= dt * (sense.beckons ? 4 : 1);
     if (this.riders.length >= most || this.rest > 0) return;
-    const way = nearestWay(hero);
-    const every = sense.beckons ? COMES_EVERY.moths : (sense.night ? COMES_EVERY.night : COMES_EVERY.day) * (way ? 1 : OFF_ROAD);
+    const every = sense.beckons ? COMES_EVERY.moths : (sense.night ? COMES_EVERY.night : COMES_EVERY.day) * remoteness(hero);
     if (Math.random() > dt / every) return;
-    const start = (way && this.#startOnRoad(way, hero)) ?? this.#startAnywhere(hero);
+    const start = this.#startOnRoad(hero) ?? this.#startAnywhere(hero);
     if (!start) return;
     this.riders.push({
       ...start, y: ground(start.x, start.z), yaw: Math.atan2(hero.x - start.x, hero.z - start.z),
@@ -119,15 +133,20 @@ export class Threshers {
     this.rest = QUIET_SECONDS;
   }
 
-  /** Far along the road or lane, riding toward you. */
-  #startOnRoad(way, hero) {
-    const here = way === 'road' ? hero.x : hero.z;
-    const first = Math.random() < 0.5 ? 1 : -1;
-    for (let far = 330; far > 210; far -= 20) {
-      for (const side of [first, -first]) {
-        const at = pointOn(way, here + side * far);
-        if (isOn(way, here + side * far) && this.#canStart(at, hero)) return { ...at, way, heading: -side };
-      }
+  /** Out of sight on a road near you, riding your way. Big roads are likelier. */
+  #startOnRoad(hero) {
+    const starts = [];
+    for (const road of LAND.roads.list) {
+      road.points.forEach((point, at) => {
+        const gap = distance(point, hero);
+        if (gap > 210 && gap < 340 && Math.random() < (road.size === 'big' ? 1 : 0.3)) starts.push({ road, at, point });
+      });
+    }
+    for (let i = 0; i < 12 && starts.length; i++) {
+      const { road, at, point } = starts[Math.floor(Math.random() * starts.length)];
+      if (!this.#canStart(point, hero)) continue;
+      const ahead = road.points[Math.min(at + 3, road.points.length - 1)];
+      return { x: point.x, z: point.z, road, at, heading: distance(ahead, hero) < distance(point, hero) ? 1 : -1 };
     }
     return null;
   }
@@ -137,7 +156,7 @@ export class Threshers {
       const a = Math.random() * TAU;
       const far = 230 + Math.random() * 90;
       const at = { x: hero.x + Math.sin(a) * far, z: hero.z + Math.cos(a) * far };
-      if (this.#canStart(at, hero)) return { ...at, way: null, heading: 1 };
+      if (this.#canStart(at, hero)) return { ...at, road: null, at: 0, heading: 1 };
     }
     return null;
   }
@@ -146,7 +165,7 @@ export class Threshers {
     return passable(x, z) && riverBank(x, z) === riverBank(hero.x, hero.z);
   }
 
-  /** How close a rider must be to find you. */
+  /** How close a rider must be to see you. */
   #range(rider, hero, sense) {
     if (sense.hidden) return sense.betrays ? 60 : 0;
     const chasing = rider.mood === 'chase' || rider.mood === 'balk';
@@ -154,7 +173,13 @@ export class Threshers {
     const as = sense.riding ? 'pony' : 'foot';
     let sight = open * (chasing ? 1.3 : 1 - 0.75 * screen(rider, hero));
     if (inThicket(hero.x, hero.z)) sight = chasing ? COVER_CHASED[as] : COVER[as] * (rider.mood === 'search' ? 1.6 : 1);
-    return Math.max(sight, LOUDNESS[sense.pace]);
+    return sight;
+  }
+
+  /** True when a sound you make catches its attention. */
+  #hears(hero, sense, gap, dt) {
+    const far = LOUDNESS[sense.pace] * (inThicket(hero.x, hero.z) ? RUSTLE : 1);
+    return gap < far && Math.random() < dt / NOTICES_AFTER;
   }
 
   #decide(rider, hero, sense, gap, dt) {
@@ -167,6 +192,14 @@ export class Threshers {
       if (rider.lost > LOSE_SECONDS) Object.assign(rider, { mood: 'search', lost: 0, last: rider.goal ?? here });
     } else if (sense.beckons && gap < 600) {
       Object.assign(rider, { mood: 'seek', goal: here });
+    } else if (!sense.safe && this.#hears(hero, sense, gap, dt)) {
+      const guess = this.#somewhereNear(here, GUESS * Math.sqrt(Math.random()));
+      Object.assign(rider, { mood: 'listen', lost: 0, still: rider.mood === 'listen' ? 0 : PRICKS_UP, last: guess, goal: guess });
+    } else if (rider.mood === 'listen') {
+      rider.lost += dt;
+      rider.still -= dt;
+      if (distance(rider, rider.goal) < 3) rider.goal = this.#somewhereNear(rider.last, GUESS * 0.6);
+      if (rider.lost > LISTEN_SECONDS) Object.assign(rider, { mood: 'roam', goal: null });
     } else if (rider.mood === 'search') {
       rider.lost += dt;
       if (!rider.goal || distance(rider, rider.goal) < 4) rider.goal = this.#somewhereNear(rider.last, 20);
@@ -175,17 +208,29 @@ export class Threshers {
       Object.assign(rider, { mood: 'search', lost: 0, last: { x: rider.x, z: rider.z } });
     }
     if (rider.mood !== 'roam') return;
-    if (rider.way) this.#patrol(rider);
+    if (rider.road) this.#patrol(rider);
     else if (!rider.goal || distance(rider, rider.goal) < 5) rider.goal = this.#somewhereNear(here, Math.random() < 0.5 ? 70 : 200);
   }
 
-  /** Follows the road, and turns back where it can't go on. */
+  /** Follows the road, takes a turning now and then, and turns back where it can't go on. */
   #patrol(rider) {
-    const along = rider.way === 'road' ? rider.x : rider.z;
-    const ahead = (heading) => pointOn(rider.way, along + heading * 16);
-    const open = (heading) => isOn(rider.way, along + heading * 16) && passable(ahead(heading).x, ahead(heading).z);
-    if (!open(rider.heading)) rider.heading *= -1;
-    rider.goal = ahead(rider.heading);
+    const { roads } = LAND;
+    const here = roads.pointOn(rider.road, rider.at);
+    rider.goal = here;
+    if (distance(rider, here) > 10) return;
+    const last = rider.road.points.length - 1;
+    const next = rider.at + rider.heading;
+    const end = next < 0 || next > last;
+    const turnings = end || Math.random() < TAKES_TURNING ? roads.meeting(rider.road, here) : [];
+    const turning = turnings.find(({ road }) => road.size === 'big') ?? turnings[0];
+    let way = { road: rider.road, at: end ? rider.at : next, heading: end ? -rider.heading : rider.heading };
+    if (turning) {
+      const far = turning.road.points.length - 1;
+      way = { ...turning, heading: turning.at === 0 ? 1 : turning.at === far ? -1 : Math.random() < 0.5 ? 1 : -1 };
+    }
+    const ahead = roads.pointOn(way.road, way.at + way.heading);
+    if (passable(ahead.x, ahead.z)) Object.assign(rider, way);
+    else rider.heading *= -1;
   }
 
   #somewhereNear({ x, z }, far) {
@@ -198,7 +243,8 @@ export class Threshers {
     const want = Math.atan2(goal.x - rider.x, goal.z - rider.z);
     const top = RIDER_SPEED[rider.mood === 'balk' ? 'chase' : rider.mood];
     rider.yaw = dampAngle(rider.yaw, want, rider.mood === 'chase' ? 4.5 : 2.2, dt);
-    rider.speed = damp(rider.speed, rider.wait ? 5 : top, 1.8, dt);
+    const pricked = rider.mood === 'listen' && rider.still > 0;
+    rider.speed = damp(rider.speed, (rider.wait ? 5 : pricked ? 0 : top) * going(rider.x, rider.z, 'rider'), rider.mood === 'listen' ? 3 : 1.8, dt);
     const before = { x: rider.x, z: rider.z };
     const step = rider.speed * dt;
     let moved = false;

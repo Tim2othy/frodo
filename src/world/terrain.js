@@ -3,7 +3,7 @@
  * are huge and coarse, so mountains 5 km away cost almost nothing to draw.
  */
 
-import { creep, desolation, height, woodland } from './land.js';
+import { bog, creep, height, wilds, woodland } from './land.js';
 
 const CELLS = 32;
 const ROOT_LEVEL = 6;
@@ -47,6 +47,13 @@ export class Terrain {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     this.visible = [];
+  }
+
+  /** Drops every tile, for when the land itself changes. */
+  clear() {
+    for (const tile of this.tiles.values()) this.#free(tile);
+    this.tiles.clear();
+    this.visible.length = 0;
   }
 
   /**
@@ -125,7 +132,7 @@ export class Terrain {
         low = Math.min(low, y);
         high = Math.max(high, y);
         floats.set([x * step, y, z * step], at * 4);
-        bytes.set([woodland(wx, wz) * 255, desolation(wx, wz) * 255, creep(wx, wz) * 255, 0], at * 16 + 12);
+        bytes.set([woodland(wx, wz) * 255, wilds(wx, wz) * 255, creep(wx, wz) * 255, bog(wx, wz) * 255], at * 16 + 12);
       }
     }
     const drop = size * 0.05;
@@ -154,10 +161,14 @@ export class Terrain {
   #forget() {
     for (const [key, tile] of this.tiles) {
       if (tile.level === ROOT_LEVEL || this.frame - tile.used < 300) continue;
-      this.gl.deleteVertexArray(tile.vao);
-      this.gl.deleteBuffer(tile.vertices);
+      this.#free(tile);
       this.tiles.delete(key);
     }
+  }
+
+  #free(tile) {
+    this.gl.deleteVertexArray(tile.vao);
+    this.gl.deleteBuffer(tile.vertices);
   }
 }
 

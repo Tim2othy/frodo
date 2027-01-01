@@ -25,12 +25,28 @@ export class Renderer {
     this.resize();
   }
 
-  /** @returns {Batch} a batch that is drawn every frame; `scenery` turns see-through in front of the hero */
-  batch(shape, { scenery = false, ...options } = {}) {
+  /**
+   * @returns {Batch} a batch that is drawn every frame. `scenery` turns see-through in front of the
+   *   hero. `warp` is above 0 for plants, which then all grow a little differently.
+   */
+  batch(shape, { scenery = false, warp = 0, ...options } = {}) {
     const batch = new Batch(this.gl, shape, options);
-    batch.scenery = scenery;
+    Object.assign(batch, { scenery, warp });
     this.batches.push(batch);
     return batch;
+  }
+
+  /** @param {{data, width, height, west, north, metres}} roads from `Roads.paint` @param {number} ferryZ */
+  setCountry(roads, ferryZ) {
+    const { gl } = this;
+    this.roads ??= gl.createTexture();
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.roads);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, roads.width, roads.height, 0, gl.RG, gl.UNSIGNED_BYTE, roads.data);
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    gl.activeTexture(gl.TEXTURE0);
+    this.country = { uRoads: 2, uFerry: ferryZ, uRoadsAt: [roads.west, roads.north, roads.width * roads.metres, roads.height * roads.metres] };
   }
 
   setLines(lines) {
@@ -77,7 +93,7 @@ export class Renderer {
     const sunBasis = cameraBasis(sky.uSunDir.map((v) => -v));
     const sunProj = multiply(orthographic(SHADOW_HALF, 220), viewMatrix(sunBasis, this.#snapped(toFocus, camera.eye, sunBasis)));
     const frame = {
-      ...sky, uViewProj: viewProj, uSunProj: sunProj, uEye: camera.eye, uTime: scene.time, uMist: scene.mist,
+      ...sky, ...this.country, uViewProj: viewProj, uSunProj: sunProj, uEye: camera.eye, uTime: scene.time, uMist: scene.mist,
       uFeet: [...scene.feet, 0], uShadow: 0, uLines: target.height / (2 * Math.tan(FOV / 2)),
       ...this.#lampUniforms(scene.lamps, camera.eye),
     };
@@ -87,7 +103,11 @@ export class Renderer {
     this.shadow.begin();
     gl.clear(gl.DEPTH_BUFFER_BIT);
     programs.shadow.use(frame);
-    for (const batch of this.batches) if (batch.castsShadow) batch.draw();
+    for (const batch of this.batches) {
+      if (!batch.castsShadow || !batch.count) continue;
+      programs.shadow.use({ uWarp: batch.warp });
+      batch.draw();
+    }
 
     target.begin();
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -95,7 +115,8 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.shadow.depth);
     programs.prop.use(frame, { uHero: toFocus });
     for (const batch of this.batches) {
-      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0 });
+      if (!batch.count) continue;
+      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0, uWarp: batch.warp });
       batch.draw();
     }
     scene.terrain.draw(programs.terrain.use(frame), camera.eye, frustumPlanes(viewProj));

@@ -27,25 +27,61 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 
 ## The world
 
-About 7 km from the sea in the west to the mountains in the east.
+About 7 km from the sea in the west to the mountains in the east. Every journey has its own
+country: the hills, woods, bogs and roads are grown from a number that is saved with it.
+What people say about the world is true in all of them.
 
 | Place | Where | What it is for |
 | --- | --- | --- |
 | Puddlewick | 0 km | Home. Safe, lit, full of advice |
 | Gull Bench | 1.4 km west | A view of the sea |
 | The Five Sitters | 0.6 km south | Five leaning rocks. Safe to sleep |
-| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords north and south |
+| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords in the north and far south |
+| Dabble Ferry | 0.6 km east, 0.6 km south | The other dry way over, by raft, where the river is widest |
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
-| Kettle Cottage | 0.7 km east, over the bridge | Brindle, Fig and the ponies wait here. Safe to sleep |
+| Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
-| Clinker Forge | 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
-| Ha'penny Camp | 1.5 km east | Bandits |
-| Halfway Hut | 2.4 km east | The last safe stop |
+| Clinker Forge | about 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
+| Ha'penny Camp | by the big road, about 1.4 km east | Bandits |
+| Halfway Hut | by the big road, about 2.7 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
-| Tinker's Door | 4.7 km east | A locked copper door. A placeholder for what comes next |
+| Tinker's Door | 4.7 km east, at the end of a valley | A locked copper door. A placeholder for what comes next |
 
-The land is green near home. From about half a kilometre out it slowly turns to heath,
-then to bare ground with dead trees and stones.
+### Roads
+
+Four roads leave Puddlewick and meet each other on this side of the river. The big one goes
+over the bridge and swings north and south several times before it reaches the mountains, so
+following it is never the shortest way. Another big one goes to the ferry. Small tracks link
+them in the north and south, and some just end. Big roads have two cart ruts and a strip of
+grass; tracks are narrow and patchy. Roads wind round hills and avoid bogs where they can.
+
+### Land
+
+- Hills and round knolls, with valleys between them. Further out the hills are higher and
+  some slopes break into ledges.
+- Nothing is dead out there, only less looked after. Near home there are meadows, orchards
+  and small woods. Toward the mountains the forests are larger, older and darker.
+- Woods have levels: scattered trees, light wood, forest, deep forest. One turns into the
+  next without an edge.
+- Bogs fill some valley floors. Green humps carry you. On the dark peat and in the pools
+  between them you sink: eight seconds standing still, fifteen walking. Your friends pull
+  you out, which costs a heart and all your breath. Riders hardly ever come near.
+
+- Every kind of tree has a place it likes best: apple trees in orchards near home, oaks in
+  meadows, birches at the edge of a wood, firs in the wild and high up, willows by water, and
+  now and then a giant in old forest. Each grows in groups, and no two look alike.
+- Under them grow ferns, toadstools, brambles, gorse, heather and reeds, each on its own kind
+  of ground.
+- A bush never stops you. Walk straight at one and you slide round it, up to 0.9 m to the side
+  on foot and half as much on a pony.
+
+How fast you get on, compared with a road:
+
+| | On foot | On a pony | A rider |
+| --- | --- | --- | --- |
+| Thicket | 72% | 48% | 55% |
+| Deep forest | 94% | 72% | 68% |
+| Bog | 45% | 30% | 25% |
 
 ## The necklace
 
@@ -58,29 +94,48 @@ So it is good for a short escape and bad for a long walk.
 
 ## Dangers
 
-- **Threshers**: they look for you from the first day. On average one comes each night,
-  fewer by day, fewer away from the road, and up to three at once when moths gather.
-  - They patrol the road and the lane. You hear their hooves up to 300 m away, louder and
-    lower than your ponies', from the side they come from.
+- **Threshers**: they look for you from the first day.
+  - On a big road about one comes each night, and up to three at once when moths gather. By
+    day it is a third of that. On small roads and open land there are half as many, in
+    forests a third, in bogs nearly none.
+  - They patrol the roads and take turnings. You hear their hooves up to 300 m away, louder
+    and lower than your ponies', from the side they come from.
+  - They hear you too, a little: walking up to 24 m, running 42 m, a gallop 75 m, and a bit
+    further when you rustle through bushes. One that hears you stops, listens, and comes
+    slowly to where it thinks you are, which is anywhere within 20 m of you. Each further
+    sound gives it a new guess. Keep still and it soon rides on.
   - On open ground they see about 95 m by day and 62 m at night: less if you sneak or
     stand behind trees, more if you gallop.
-  - In a thicket they find you only from 4 m if you are on foot and quiet. Ponies stick
-    out and give you away from 24 m. Running and galloping can be heard.
+  - In a thicket they see you only from 4 m if you are on foot. Ponies stick out and give
+    you away from 24 m.
   - Once one has seen you, hiding hardly helps, and nothing outruns it: it does 16.5 m/s,
     a galloping pony 13.5, you 7.6. Water is the way out. They never enter it or cross
-    the bridge. The necklace buys some seconds.
+    the bridge, and the wet parts of a bog stop them too. The necklace buys some seconds.
   - They keep 150 m from Puddlewick.
-- **Thickets** line the road on both sides and fill the woods, so there is nearly always
+- **The ferry** is the other way to lose one. Nothing made of straw steps on the stages or
+  the raft.
+- **Thickets** line the roads on both sides and fill woods and bogs, so there is nearly always
   one within 20 m.
 - **The Creepwood**: five seconds deep inside, and a ring of trees starts to close. They
   move when you look away and get bolder with time. Turn back near the edge
   and you get out. From the middle you don't: the trees close, Marrable cuts you free,
   and the wood leaves you alone for good. Ponies refuse to go in.
+- **Wolves** live in deep forest: the deeper and wilder, the more of them. Where it is deepest
+  a pack finds you about every eleven minutes by day and every five at night.
+  - Two howls come first, one answering the other. Then two to four of them pace around you
+    at 18 to 30 m, closer where bushes hide you. Some howls mean nothing.
+  - Running draws them in, and so does being few, tired or hurt. Four who stay close and walk
+    mostly get away without a bite. Alone, or running in the dark, you get one or two.
+  - One darts in at a time, after a growl. Swing your sword as it comes: it yelps and runs.
+    When two have run, the rest give up. Armed friends stop one now and then.
+  - They keep 14 m from a fire and never leave the trees. On foot you can't outrun them, on a
+    pony you can, if you have a road.
+  - They go by smell, so the necklace doesn't help. They are never killed.
 - **Bandits**: pay three apples, run, vanish and scare them off, or fight.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
-You can take three hits. Nothing on screen counts them. After the third you wake where you last slept, two apples poorer.
-Nothing else is lost.
+You can take three hits. Nothing on screen counts them. After the third you wake where you
+last slept, two apples poorer. Nothing else is lost.
 
 ## Swords
 
@@ -111,11 +166,32 @@ you rest there depends on two things.
 - **Shelter** from the wind: bushes, trees or rising ground close by on three sides of
   eight. Without it you lose a fifth. Friends warn you when a spot is open.
 
+## Food
+
+Hunger is shared, and so is food: one thing out of a bag feeds everyone here. Three meals a
+day, in the morning, at midday and in the evening, keep everyone fine. Skipping one is
+hardly felt. After two the bottom of the picture turns slightly green. After a whole day it
+is clearly green, you lose up to a seventh of your speed, and your breath comes back half as
+fast. That is the worst of it: nobody starves. Two meals put it right.
+
+Friends say so at mealtimes if nobody has eaten for three hours, once for each meal, and
+more often when they are very hungry.
+
+Pressing T eats the most sensible thing at hand: the most filling one that isn't wasted.
+Bread keeps you going for seven hours, hard cheese six, seed cake five, an apple two. Sleep
+uses up little. Food goes a quarter further beside a fire. If you are hurt, an apple also
+heals: you eat one without asking when things are calm.
+
+Tansy sets out with bread and cheese, and Brindle and Fig pack more, so the four of you
+start with about two days of food. After that there are apples, and Wilma and Quill, who
+give you something once a day when you have almost nothing left.
+
 ## Carrying
 
 Your pockets hold six things, the saddlebags 24. Saddlebags are on the ponies, so you need
-to stand near one. Apples come from apple trees, firewood from other trees when you stand
-still beside them, each tree once a day.
+to stand near one. Each friend's pack holds four, food only, and is at hand while they are
+with you. Nothing on screen counts any of it: open the bag to look. Apples come from apple
+trees, firewood from other trees when you stand still beside them, each tree once a day.
 
 ## Ponies
 
@@ -123,18 +199,39 @@ Button is yours, Duchess is Tansy's, Mister Oats is Brindle's and Gravy is Fig's
 stay where you get down and wander slowly in a random walk, also while you sleep. Call
 them within 70 m and they come. Further off, the map shows where they are.
 
+## The ferry
+
+There is no ferryman. On the raft you pull yourself across, in 18 seconds. If the raft is
+on the other side, you haul it over from the stage, in 14. Meanwhile you can walk about on
+it, look around and talk. Everyone arrives together:
+
+- Friends always come. They take the rope.
+- Ponies come if you ride them, or if they stand within 34 m when you step on the raft.
+  They walk ashore by themselves once you are on land.
+- The raft waits up to 3.5 seconds for whoever is still on the way.
+
+The raft stays where you leave it. A journey saved in the middle of the river goes on at
+the nearest bank.
+
 ## The map
 
-It starts with Puddlewick, house by house, and with hearsay in faint ink: the river, the
-Creepwood and the mountains. The smith's house is a smudge: the guess is up to 190 m off
-and different in each journey, until you find the place. A red cross shows where your friends wait, until you fetch
-them. You draw the rest by walking.
+It starts with what everyone in Puddlewick knows: the village, house by house, all roads
+on this side of the river, the river with its bridge and ferry, and the road to Kettle
+Cottage. In faint ink there is hearsay: the Creepwood and the mountains. Names keep
+clear of each other, and wait until you look closer where there is no room. The smith's
+house is a smudge: the guess is up to 190 m off and different in each journey, until you
+find the place. A red cross shows where your friends wait and a horseshoe where the
+ponies graze, until you fetch them. You draw the rest by walking.
 
 ## The look
 
 - A picture about 300 lines high, scaled up without smoothing, with dark outlines,
   ordered dithering and few colour steps.
-- Warm, soft colours near home; dry and grey in the east; lamps and windows at night.
+- Trees are grown, not stamped: a trunk forks into limbs, limbs into twigs, and leaves sit
+  where they end. The shader bends, twists and bulges every single plant its own way.
+- Nights are dark but never black: some moonlight falls through the leaves.
+- Warm, soft colours near home; moss, heather and dark firs in the east; lamps and windows
+  at night.
 - The interface is small, serif and quiet. The map is ink on old paper.
 
 ## Ideas for later

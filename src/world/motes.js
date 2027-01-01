@@ -1,7 +1,7 @@
 /** Small moving dots: smoke, sparks, fireflies, drifting seeds, spray. */
 
 import { hash2 } from '../core/rng.js';
-import { FALLS, desolation, height, woodland } from './land.js';
+import { FALLS, height, wilds, woodland } from './land.js';
 
 const near = (a, x, z, reach) => Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach;
 
@@ -22,8 +22,7 @@ export function drawMotes(dots, { x, z }, time, night, { chimneys, fires }) {
     }
   }
 
-  const bare = desolation(x, z);
-  const fireflies = night > 0.5 && bare < 0.5;
+  const fireflies = night > 0.5;
   const count = fireflies ? 46 : 30;
   for (let i = 0; i < count; i++) {
     const span = 34;
@@ -35,7 +34,7 @@ export function drawMotes(dots, { x, z }, time, night, { chimneys, fires }) {
     if (fireflies) {
       const blink = Math.sin(time * (1 + hash2(i, 14)) + i * 5);
       if (blink > 0.1) dots.add(mx, my, mz, 0.075, 0.85, 1, 0.45);
-    } else if (bare > 0.5) dots.add(mx, my, mz, 0.045, 0.75, 0.66, 0.52, 0.8);
+    } else if (i % 3 === 0 && wilds(x, z) > 0.5) dots.add(mx, my, mz, 0.05, 0.86, 0.9, 0.98, 0.7);
     else dots.add(mx, my, mz, 0.04, 1, 0.97, 0.86, 0.5 + woodland(mx, mz) * 0.4);
   }
 
