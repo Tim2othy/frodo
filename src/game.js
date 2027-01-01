@@ -9,6 +9,7 @@ import { Renderer } from './gfx/renderer.js';
 import { nightAt, skyAt } from './gfx/sky.js';
 import { Bag } from './systems/bag.js';
 import { CAMP_REACH, Camp, FIREWOOD } from './systems/camp.js';
+import { choicesNow } from './systems/choices.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
 import { Ferry } from './systems/ferry.js';
@@ -19,10 +20,12 @@ import { Bandits, Grubkins } from './systems/rascals.js';
 import { loadJourney, loadSettings, saveJourney, saveSettings } from './systems/save.js';
 import { Sound } from './systems/sound.js';
 import { HOOFBEATS, Threshers } from './systems/threshers.js';
+import { Tread } from './systems/tread.js';
 import { Weariness } from './systems/weariness.js';
 import { Wolves } from './systems/wolves.js';
 import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
+import { Wheel, wheelWords } from './ui/wheel.js';
 import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
 import { createCountry } from './world/country.js';
@@ -67,6 +70,8 @@ const LONG_TRIP = 1100;
 const HUNCH = { off: 190, far: 270 };
 /** Where the ponies graze when everyone is at home. */
 const HOME_PADDOCK = { x: 20, z: 78 };
+/** Until your friends have joined you, ponies further away than this are not worth calling. */
+const PONIES_APART = 60;
 const SWING_TIME = 0.5;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
@@ -115,6 +120,7 @@ export class Game {
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
+    this.wheel = new Wheel((id) => this.#choose(id));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
       onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
@@ -186,7 +192,7 @@ export class Game {
     const { input, party } = this;
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
-    this.#menuKeys();
+    this.#menuKeys(dt);
     this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
@@ -247,11 +253,7 @@ export class Game {
       const hours = clock.update(dt);
       this.weariness.update(hours);
       this.hunger.update(hours, clock.hour);
-      if (input.wasPressed('necklace')) this.#toggleNecklace();
       if (input.wasPressed('swing')) this.#swing();
-      if (input.wasPressed('pony')) this.#togglePonies();
-      if (input.wasPressed('rest')) this.#makeCamp();
-      if (input.wasPressed('eat')) this.#eat();
     }
     const wasUp = !hero.grounded;
     const jump = !held && input.wasPressed('jump');
@@ -260,7 +262,10 @@ export class Game {
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
+    const way = held ? { x: 0, y: 0 } : input.direction();
+    const run = input.isHeld('run') || input.dashing;
+    this.tread.update(run && Boolean(way.x || way.y), party.riding);
+    party.update(dt, way, this.camera.yaw, { run, sneak: this.tread.soft, jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -280,8 +285,8 @@ export class Game {
     this.#recover(dt);
     this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
     this.hungry = damp(this.hungry, this.hunger.edge, 1.5, dt);
-    this.hud.update({ necklace, input });
-    this.hud.hints(input, this.time < this.hintsUntil && !talking);
+    this.hud.update({ necklace, soft: this.tread.soft });
+    this.hud.hints(input, this.time < this.hintsUntil && !talking, Boolean(this.story.flags.swords));
     this.sound.update(dt, {
       river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: Math.max(this.creepwood.dread, this.wolves.threat),
       veil: necklace.veil, night: clock.isNight, calm: this.calmFor > 12 && this.creepwood.mood === 'quiet',
@@ -562,13 +567,43 @@ export class Game {
     return true;
   }
 
-  /** T: a meal of the most sensible thing at hand. */
+  /** The ring of choices, as things are now. */
+  #choices() {
+    const { party, hunger, necklace, tread } = this;
+    return choicesNow({
+      item: hunger.choose(this.bag), noMeal: this.#noMeal(), noCamp: this.#noCamp(), noRide: this.#noRide(),
+      worn: necklace.worn, soft: tread.soft, riding: party.riding, calling: party.calling > 0,
+    });
+  }
+
+  #choose(id) {
+    this.#setMode('play');
+    if (id === 'map' || id === 'bag') this.#setMode(id);
+    if (id === 'menu') this.#setMode('pause');
+    if (id === 'eat') this.#eat();
+    if (id === 'tread') this.#toggleTread();
+    if (id === 'camp') this.#makeCamp();
+    if (id === 'necklace') this.#toggleNecklace();
+    if (id === 'ponies') this.#togglePonies();
+  }
+
+  #toggleTread() {
+    if (this.party.riding) this.hud.remark('tansy', 'You can tread as softly as you like up there. The pony will not.');
+    else this.tread.soft = !this.tread.soft;
+  }
+
+  /** Why nobody can eat now: the name of a remark, or null. */
+  #noMeal() {
+    if (this.calmFor < 4) return 'noTime';
+    if (!this.hunger.peckish) return 'notHungry';
+    return this.hunger.choose(this.bag) ? null : 'noFood';
+  }
+
+  /** A meal of the most sensible thing at hand. */
   #eat() {
-    const item = this.hunger.choose(this.bag);
-    if (this.calmFor < 4) this.#remark('noTime');
-    else if (!this.hunger.peckish) this.#remark('notHungry');
-    else if (!item) this.#remark('noFood');
-    else this.#serve(item);
+    const no = this.#noMeal();
+    if (no) this.#remark(no);
+    else this.#serve(this.hunger.choose(this.bag));
   }
 
   /** Everyone here shares one thing. `from` is the store it comes out of, if that matters. */
@@ -643,13 +678,25 @@ export class Game {
     this.sound.necklace(this.necklace.worn);
   }
 
+  /** Why you can't get on the ponies now, or off them: a name in `choices.js`, or null. */
+  #noRide() {
+    const { party } = this;
+    const { hero, herd } = party;
+    if (party.riding) return hero.grounded ? null : 'airborne';
+    if (party.calling) return null;
+    if (!this.story.flags.together && herd.gapTo(hero) > PONIES_APART) return 'apart';
+    if (party.poniesRefuse()) return 'refuse';
+    return herd.tooFar(party.members, hero).length ? 'far' : null;
+  }
+
   #togglePonies() {
     const { party } = this;
-    if (party.riding) {
-      if (party.hero.grounded) party.dismount();
-    } else if (party.calling) party.calling = 0;
-    else if (!this.story.flags.together && party.herd.gapTo(party.hero) > 60) this.hud.remark('tansy', 'The ponies are at Kettle Cottage, over the river.');
-    else if (party.poniesRefuse()) this.#remark('ponies');
+    const no = this.#noRide();
+    if (no === 'airborne') this.hud.remark('tansy', 'Land first, Pell.');
+    else if (no === 'apart') this.hud.remark('tansy', 'The ponies are at Kettle Cottage, over the river.');
+    else if (no === 'refuse') this.#remark('ponies');
+    else if (party.riding) party.dismount();
+    else if (party.calling) party.calling = 0;
     else {
       const missing = party.call();
       if (!missing.length) this.#remark('callPonies');
@@ -657,14 +704,19 @@ export class Game {
     }
   }
 
+  /** Why you can't camp here: a name in `choices.js`, or null. */
+  #noCamp() {
+    const { hero } = this.party;
+    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160) return 'danger';
+    if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
+    return distance(hero, HOME) < HOME.radius + 1 ? 'indoors' : null;
+  }
+
   #makeCamp() {
     const { hero } = this.party;
-    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160) {
-      this.hud.remark('tansy', 'Not here. Not with that about.');
-      return;
-    }
-    if (hero.y < 0.6 || onBridge(hero.x, hero.z) || distance(hero, HOME) < HOME.radius + 1) {
-      this.hud.remark('tansy', 'Not here. Somewhere flat and dry.');
+    const no = this.#noCamp();
+    if (no) {
+      this.hud.remark('tansy', no === 'danger' ? 'Not here. Not with that about.' : 'Not here. Somewhere flat and dry.');
       return;
     }
     this.party.dismount();
@@ -741,6 +793,11 @@ export class Game {
     if (winded && !this.wasWinded && !this.chased) this.#remark('winded');
     this.wasWinded = winded;
     if (this.hud.speaking || this.calmFor < 8) return;
+    if (!this.story.flags.wheel && distance(hero, HOME) > HOME.radius + 3) {
+      this.story.flags.wheel = true;
+      this.hud.remark(null, `Press ${this.input.label('wheel')} for your map, your bag and everything else.`);
+      return;
+    }
     const { weariness, hunger } = this;
     const meal = hunger.missed(this.clock.hour);
     if (meal) this.#askFor(meal);
@@ -757,7 +814,7 @@ export class Game {
     this.hunger.asked = meal;
     this.mutterIn = Math.max(this.mutterIn, 25);
     this.#remark(this.hunger.famished ? 'famished' : meal);
-    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.input.label('eat')} to eat.`);
+    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${wheelWords(this.input, this.#choices().findIndex(({ id }) => id === 'eat'))}, to eat.`);
   }
 
   // ---- small helpers
@@ -859,23 +916,29 @@ export class Game {
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
-  #menuKeys() {
+  #menuKeys(dt) {
     const { input, mode } = this;
+    const closes = () => input.wasPressed('pause') || input.wasPressed('wheel');
     if (mode === 'play' && !this.dialogue.open && !this.busy) {
-      if (input.wasPressed('map')) this.#setMode('map');
-      else if (input.wasPressed('bag')) this.#setMode('bag');
-      else if (input.wasPressed('pause')) this.#setMode('pause');
+      if (input.wasPressed('pause')) this.#setMode('pause');
+      else if (this.creepwood.mood !== 'caught' && input.wasPressed('wheel')) this.#setMode('wheel');
+    } else if (mode === 'wheel') {
+      if (closes()) this.#setMode('play');
+      else this.wheel.update(dt, input);
     } else if (mode === 'map') {
-      if (input.wasPressed('map') || input.wasPressed('pause')) this.#setMode('play');
+      if (closes()) this.#setMode('play');
       const way = input.direction();
       if (way.x || way.y) this.map.pan((way.x * 9) / this.map.view.scale, (-way.y * 9) / this.map.view.scale);
-    } else if (mode === 'bag' && (input.wasPressed('bag') || input.wasPressed('pause'))) this.#setMode('play');
-    else if (mode === 'pause' && input.wasPressed('pause')) this.#setMode('play');
+    } else if ((mode === 'bag' || mode === 'pause') && closes()) this.#setMode('play');
   }
 
   #setMode(mode) {
     this.mode = mode;
+    if (mode === 'wheel') this.#openWheel();
+    else this.wheel.close();
     this.input.pressed.clear();
+    this.input.forgetTaps();
+    this.hud.wayBack(this.input);
     this.menus.pause(mode === 'pause');
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
@@ -887,6 +950,11 @@ export class Game {
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
     if (mode === 'pause') this.save();
+  }
+
+  #openWheel() {
+    this.story.flags.wheel = true;
+    this.wheel.open(this.#choices(), this.input);
   }
 
   /** Your idea of where the smith lives: near the truth, different each journey, until you find it. */
@@ -928,6 +996,7 @@ export class Game {
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
     this.mire = new Mire();
+    this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
     this.weariness = new Weariness();
@@ -1010,7 +1079,7 @@ export class Game {
     const { camera, input, party: { hero } } = this;
     const drag = input.takeDrag();
     if (this.mode === 'play') {
-      camera.yaw -= drag.x * 0.006 + (Number(input.isHeld('turnRight')) - Number(input.isHeld('turnLeft'))) * 1.9 * dt;
+      camera.yaw -= drag.x * 0.006;
       camera.pitch = clamp(camera.pitch + drag.y * 0.004, -0.12, 1.2);
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       if (!this.dialogue.open) camera.yaw -= input.direction().x * 0.95 * dt;

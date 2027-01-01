@@ -40,7 +40,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/actors/` | Figures, the party's movement, and the ponies |
 | `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
-| `src/ui/` | HUD, dialogue, menus, the ink map |
+| `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
+| `src/ui/` | HUD, dialogue, menus, the ring of choices, the ink map |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
 
 ## Conventions
