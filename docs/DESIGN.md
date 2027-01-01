@@ -248,13 +248,20 @@ the nearest bank.
 
 ## The map
 
-It starts with what everyone in Puddlewick knows: the village, house by house, all roads
-on this side of the river, the river with its bridge and ferry, and the road to Kettle
-Cottage. In faint ink there is hearsay: the Creepwood and the mountains. Names keep
-clear of each other, and wait until you look closer where there is no room. The smith's
+An old sheet with torn edges and folds: watercolour for what the land is like, ink on top.
+Both fade out where your knowledge ends. It starts with what everyone in Puddlewick knows:
+all land between the sea and the Sill for 1300 m north and south of the well, the road to
+Lanthorn, the whole Sill with its bridge, ferry and fords, and the land around Kettle
+Cottage up to 500 m past the river. In faint ink there is hearsay: the Creepwood, the
+mountains, and roughly where the Mickle must be. Nobody at home knows the ways over it.
+Names keep clear of each other, and wait until you look closer where there is no room. The smith's
 house is a smudge: the guess is up to 190 m off and different in each journey, until you
 find the place. A red cross shows where your friends wait and a horseshoe where the
 ponies graze, until you fetch them. You draw the rest by walking.
+
+Two calls add more: `map.learn(['forge'])` marks places somebody told you about, and
+`map.study()` copies a mapmaker's good map: everything to just past the Mickle with its
+crossings, and the main road from there. Camps and trolls are on no map.
 
 ## The look
 

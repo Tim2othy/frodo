@@ -119,7 +119,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 .away { opacity: 0.5; }
 .stores p, #bag-hint, #bag .way-back { opacity: 0.75; }
 #map { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 270px; gap: 20px; padding: 28px; background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
-#map canvas { width: 100%; height: 100%; border-radius: 4px; box-shadow: 0 10px 44px rgba(0, 0, 0, 0.5); cursor: grab; min-height: 0; touch-action: none; }
+#map canvas { width: 100%; height: 100%; cursor: grab; min-height: 0; touch-action: none; }
 #map canvas:active { cursor: grabbing; }
 #map aside { overflow-y: auto; }
 #map h2 { font: italic 25px/1.2 var(--serif); color: var(--gold); margin: 0 0 8px; }

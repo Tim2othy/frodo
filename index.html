@@ -127,7 +127,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 .away { opacity: 0.5; }
 .stores p, #bag-hint, #bag .way-back { opacity: 0.75; }
 #map { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 270px; gap: 20px; padding: 28px; background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
-#map canvas { width: 100%; height: 100%; border-radius: 4px; box-shadow: 0 10px 44px rgba(0, 0, 0, 0.5); cursor: grab; min-height: 0; touch-action: none; }
+#map canvas { width: 100%; height: 100%; cursor: grab; min-height: 0; touch-action: none; }
 #map canvas:active { cursor: grabbing; }
 #map aside { overflow-y: auto; }
 #map h2 { font: italic 25px/1.2 var(--serif); color: var(--gold); margin: 0 0 8px; }
@@ -5626,108 +5626,276 @@ class Menus {
   }
 }
 
-// ---- ui/map.js
+// ---- world/lines.js
+/** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
+
+
+const BUCKET = 48;
+const SPACING = 8;
+
+/** Knows which pieces of which lines are close to a point. */
+class LineIndex {
+  /** @param {{west:number, east:number, north:number, south:number}} bounds @param {number} reach how far off a line is still found */
+  constructor(bounds, reach) {
+    Object.assign(this, { bounds, reach, columns: Math.ceil((bounds.east - bounds.west) / BUCKET), buckets: [] });
+  }
+
+  #bucket(x, z) {
+    const column = Math.floor((x - this.bounds.west) / BUCKET);
+    const row = Math.floor((z - this.bounds.north) / BUCKET);
+    return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
+  }
+
+  add(line, points) {
+    const { reach } = this;
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      const piece = { line, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
+      piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
+      for (let x = Math.min(a.x, b.x) - reach; x < Math.max(a.x, b.x) + reach + BUCKET; x += BUCKET) {
+        for (let z = Math.min(a.z, b.z) - reach; z < Math.max(a.z, b.z) + reach + BUCKET; z += BUCKET) {
+          const at = this.#bucket(x, z);
+          if (at >= 0) (this.buckets[at] ??= []).push(piece);
+        }
+      }
+    }
+  }
+
+  remove(line) {
+    this.buckets = this.buckets.map((pieces) => pieces.filter((piece) => piece.line !== line));
+  }
+
+  /** Every piece that may be within reach of a point. */
+  at(x, z) {
+    return this.buckets[this.#bucket(x, z)] ?? null;
+  }
+}
+
+/** How far along a piece the closest point lies, from 0 to 1. */
+const alongPiece = ({ a, dx, dz, long }, x, z) => clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
+
+/** Takes the edge off corners. The ends stay where they are. */
+function rounded(points) {
+  let line = points;
+  for (let pass = 0; pass < 3; pass++) {
+    line = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : {
+      x: (line[i - 1].x + 2 * p.x + line[i + 1].x) / 4, z: (line[i - 1].z + 2 * p.z + line[i + 1].z) / 4,
+    }));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const cut = [line[0]];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [a, b] = [line[i], line[i + 1]];
+      for (const t of [0.25, 0.75]) cut.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) });
+    }
+    line = [...cut, line[line.length - 1]];
+  }
+  return line;
+}
+
+/** The same line with its points `SPACING` metres apart. */
+function evenly(line) {
+  const out = [{ ...line[0] }];
+  let left = SPACING;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    let gone = 0;
+    while (long - gone >= left) {
+      gone += left;
+      out.push({ x: lerp(a.x, b.x, gone / long), z: lerp(a.z, b.z, gone / long) });
+      left = SPACING;
+    }
+    left -= long - gone;
+  }
+  const [end, last] = [line[line.length - 1], out[out.length - 1]];
+  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
+  out.push({ ...end });
+  return out;
+}
+
+/** A queue that hands out the cheapest thing first. */
+class Queue {
+  items = [];
+
+  get size() {
+    return this.items.length;
+  }
+
+  push(item, cost) {
+    const { items } = this;
+    let i = items.push([item, cost]) - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (items[up][1] <= items[i][1]) break;
+      [items[up], items[i]] = [items[i], items[up]];
+      i = up;
+    }
+  }
+
+  pop() {
+    const { items } = this;
+    const [first] = items[0];
+    const last = items.pop();
+    if (!items.length) return first;
+    items[0] = last;
+    for (let i = 0; ;) {
+      let low = i;
+      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down][1] < items[low][1]) low = down;
+      if (low === i) return first;
+      [items[low], items[i]] = [items[i], items[low]];
+      i = low;
+    }
+  }
+}
+
+// ---- ui/map/known.js
 /**
- * The map: ink on old paper. It starts with what people in Puddlewick know: their village,
- * the roads to the river, and the way to Kettle Cottage. The deep wood and the mountains
- * are hearsay, in faint ink. The rest is drawn in as you walk.
+ * What you know of the country, in squares of 50 m. It starts with what everyone in
+ * Puddlewick knows, and grows by walking, by being told of a place, and by studying a good map.
  */
 
 
-const WEST = -2950;
-const EAST = 5400;
-const NORTH = -4200;
-const SOUTH = 2400;
+/** The land that fits on the map. */
+const SHEET = { west: -2950, east: 5400, north: -4200, south: 2400 };
 const SQUARE = 50;
-const COLUMNS = (EAST - WEST) / SQUARE;
-const ROWS = (SOUTH - NORTH) / SQUARE;
-const INK = '#4a3220';
-const RED = '#b8321f';
-const FADED = 'rgba(74, 50, 32, 0.28)';
-const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
+const COLUMNS = (SHEET.east - SHEET.west) / SQUARE;
+const ROWS = (SHEET.south - SHEET.north) / SQUARE;
 
-/** The inked border, and the room around what the map shows first, in pixels. */
-const FRAME = 22;
-const FRAMING = { sides: 105, top: 178, bottom: 70 };
+/** How far people at home know their way, in metres from the well. */
+const HOME_COUNTRY = 1300;
+/** And how far over the Sill, around the house where your friends are. */
+const OVER_SILL = { east: 500, along: 700 };
+const STRIPS = { road: 210, river: 75, city: 430, told: 170 };
+/** What is marked on a good map, and how far past the Mickle it goes. */
+const SURVEYED = { past: 300, road: 130, places: ['city', 'bridge', 'ferry', 'cottage', 'sitters', 'falls', 'bench', 'forge', 'gate', 'fallen', 'halfway'] };
+/** Metres per pixel of the soft picture. */
+const SOFT_PIXEL = 25;
+/** And how far from the edge of the world it fades, in metres. */
+const FRINGE = 260;
 
-/** Places everyone in Puddlewick can point to. */
-const KNOWN = new Set(['town', 'bridge', 'ferry', 'cottage', 'sitters', 'bench', 'falls']);
-
-class WorldMap {
-  constructor(canvas) {
-    this.canvas = canvas;
+class Known {
+  constructor() {
     this.seen = new Uint8Array(COLUMNS * ROWS);
-    this.forget();
-    this.view = { x: 0, z: 0, scale: 0.72 };
-    canvas.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      this.zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15);
-    }, { passive: false });
-    canvas.addEventListener('pointermove', (event) => {
-      if (!event.buttons) return;
-      this.pan(-event.movementX / this.view.scale, -event.movementY / this.view.scale);
-    });
+    /** Places you have been told about. */
+    this.learned = new Set();
+    /** Grows whenever something new is known. */
+    this.version = 0;
+    this.picture = null;
   }
 
-  /**
-   * Back to what everyone in Puddlewick knows: the village, the roads on this side of the
-   * river, the river itself with its bridge and ferry, and the way to Kettle Cottage.
-   */
-  forget() {
+  /** The land between the sea and the Sill, the road to the city, and the first fields over the river. */
+  startAtHome() {
     this.seen.fill(0);
-    this.reveal(0, 0, 330);
-    for (const { points } of LAND.roads.list) {
-      points.forEach(({ x, z }, i) => {
-        if (i % 6 === 0 && x < riverX(z)) this.reveal(x, z, 130);
+    this.learned.clear();
+    this.version++;
+    const cottage = placeById('cottage');
+    this.#revealWhere((x, z) => {
+      const over = x - riverX(z);
+      const limit = HOME_COUNTRY + (fbm(x / 420, z / 900, 51, 2) - 0.5) * 620;
+      return (over < 0 && Math.abs(z) < limit) || (over >= 0 && over < OVER_SILL.east * (1 - ((z - cottage.z) / OVER_SILL.along) ** 2));
+    });
+    this.#revealRoads(STRIPS.road, ({ x, z }) => x < riverX(z));
+    this.reveal(CITY.x, CITY.z, STRIPS.city);
+    for (let z = SHEET.north; z <= SHEET.south; z += SQUARE / 2) this.reveal(riverX(z), z, STRIPS.river);
+    const landing = onCrossing(FERRY, FERRY.halfLength);
+    this.reveal(landing.x, landing.z, 2 * STRIPS.river);
+  }
+
+  /** Marks places somebody told you about, and a patch of land around each. */
+  learn(ids) {
+    for (const place of ids.map(placeById)) {
+      if (!place) continue;
+      this.learned.add(place.id);
+      this.reveal(place.x, place.z, STRIPS.told);
+    }
+    this.version++;
+  }
+
+  /** What a mapmaker's map shows: all land to just past the Mickle, and the main road from there. */
+  study() {
+    const [mickle] = LAND.rivers.list;
+    const farthest = new Array(ROWS).fill(-Infinity);
+    for (const { x, z } of mickle.points) {
+      const row = Math.floor((z - SHEET.north) / SQUARE);
+      if (row >= 0 && row < ROWS) farthest[row] = Math.max(farthest[row], x);
+    }
+    this.#revealWhere((x, z) => x < farthest[Math.floor((z - SHEET.north) / SQUARE)] + SURVEYED.past);
+    this.#revealRoads(SURVEYED.road, () => true);
+    this.learn(SURVEYED.places);
+  }
+
+  #revealRoads(radius, wanted) {
+    for (const { points, size } of LAND.roads.list) {
+      if (size !== 'big') continue;
+      points.forEach((point, i) => {
+        if (i % 6 === 0 && wanted(point)) this.reveal(point.x, point.z, radius);
       });
     }
-    for (let z = -780; z <= FERRY.z + 260; z += 10) this.reveal(riverX(z), z, 0);
-    const landing = onCrossing(BRIDGE, BRIDGE.landing);
-    const cottage = placeById('cottage');
-    for (const { x, z } of [BRIDGE, landing, onCrossing(FERRY, FERRY.halfLength)]) this.reveal(x, z, 75);
-    const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-    const way = LAND.roads.list.find(({ size, points }) => size === 'big' && points.length > 2 && gap(points[0], landing) < 12)?.points ?? [];
-    const door = way.reduce((best, point, i) => (gap(point, cottage) < gap(way[best], cottage) ? i : best), 0);
-    for (const { x, z } of way.slice(0, door + 1)) this.reveal(x, z, 55);
-    this.reveal(cottage.x, cottage.z, 130);
+  }
+
+  /** Reveals every square whose middle fits. */
+  #revealWhere(fits) {
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLUMNS; c++) {
+        if (fits(SHEET.west + (c + 0.5) * SQUARE, SHEET.north + (r + 0.5) * SQUARE)) this.#see(c, r);
+      }
+    }
+  }
+
+  #see(column, row) {
+    const at = row * COLUMNS + column;
+    if (this.seen[at]) return;
+    this.seen[at] = 1;
+    this.version++;
   }
 
   reveal(x, z, radius = 190) {
     const reach = Math.ceil(radius / SQUARE);
-    const column = Math.floor((x - WEST) / SQUARE);
-    const row = Math.floor((z - NORTH) / SQUARE);
-    for (let r = row - reach; r <= row + reach; r++) {
-      for (let c = column - reach; c <= column + reach; c++) {
-        if (r < 0 || c < 0 || r >= ROWS || c >= COLUMNS) continue;
-        if (Math.hypot(c - column, r - row) * SQUARE <= radius) this.seen[r * COLUMNS + c] = 1;
+    const column = Math.floor((x - SHEET.west) / SQUARE);
+    const row = Math.floor((z - SHEET.north) / SQUARE);
+    for (let r = Math.max(0, row - reach); r <= Math.min(ROWS - 1, row + reach); r++) {
+      for (let c = Math.max(0, column - reach); c <= Math.min(COLUMNS - 1, column + reach); c++) {
+        if (Math.hypot(c - column, r - row) * SQUARE <= radius) this.#see(c, r);
       }
     }
   }
 
-  knows(x, z) {
-    const column = Math.floor((x - WEST) / SQUARE);
-    const row = Math.floor((z - NORTH) / SQUARE);
-    return column >= 0 && row >= 0 && column < COLUMNS && row < ROWS && this.seen[row * COLUMNS + column] === 1;
+  has(x, z) {
+    return this.#square(Math.floor((x - SHEET.west) / SQUARE), Math.floor((z - SHEET.north) / SQUARE)) === 1;
   }
 
-  /** The explored squares as runs of equal values, for saving. */
+  /** True if this square or one beside it is known, so that something may show here. */
+  isNear(x, z) {
+    return [-SQUARE, 0, SQUARE].some((dz) => [-SQUARE, 0, SQUARE].some((dx) => this.has(x + dx, z + dz)));
+  }
+
+  #square(column, row) {
+    return column >= 0 && row >= 0 && column < COLUMNS && row < ROWS ? this.seen[row * COLUMNS + column] : 0;
+  }
+
+  /** For saving: the squares as runs of equal values, and the places. */
   pack() {
     const runs = [];
     let value = 0;
     let length = 0;
-    for (const cell of this.seen) {
-      if (cell === value) length++;
+    for (const square of this.seen) {
+      if (square === value) length++;
       else {
         runs.push(length);
-        value = cell;
+        value = square;
         length = 1;
       }
     }
-    return [...runs, length];
+    return { runs: [...runs, length], learned: [...this.learned] };
   }
 
-  unpack(runs) {
-    this.seen.fill(0);
+  /** Adds what was saved to what everyone knows. Older journeys hold only the runs, maybe of another country. */
+  unpack(saved) {
+    const { runs, learned } = Array.isArray(saved) ? { runs: saved, learned: [] } : saved ?? { runs: [], learned: [] };
+    this.startAtHome();
+    learned.forEach((id) => this.learned.add(id));
+    if (runs.reduce((sum, length) => sum + length, 0) !== this.seen.length) return;
     let at = 0;
     runs.forEach((length, i) => {
       if (i % 2) this.seen.fill(1, at, at + length);
@@ -5735,273 +5903,1799 @@ class WorldMap {
     });
   }
 
-  zoom(factor) {
-    this.view.scale = clamp(this.view.scale * factor, 0.13, 3);
-    this.draw();
+  /**
+   * A picture of the whole sheet that is solid where you know the land and fades out softly,
+   * like a wet brush, where you don't.
+   */
+  soft() {
+    if (this.picture?.version === this.version) return this.picture;
+    const [width, height] = [(SHEET.east - SHEET.west) / SOFT_PIXEL, (SHEET.south - SHEET.north) / SOFT_PIXEL];
+    this.picture ??= { canvas: new OffscreenCanvas(width, height), noise: brushNoise(width, height) };
+    const near = new Float32Array((COLUMNS + 2) * (ROWS + 2));
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLUMNS; c++) {
+        let sum = 0;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) sum += this.#square(c + dc, r + dr) * (2 - Math.abs(dr)) * (2 - Math.abs(dc));
+        near[(r + 1) * (COLUMNS + 2) + c + 1] = sum / 16;
+      }
+    }
+    const image = new ImageData(width, height);
+    for (let row = 0; row < height; row++) {
+      const down = (row + 0.5) * (SOFT_PIXEL / SQUARE) + 0.5;
+      const r = Math.floor(down);
+      for (let column = 0; column < width; column++) {
+        const right = (column + 0.5) * (SOFT_PIXEL / SQUARE) + 0.5;
+        const c = Math.floor(right);
+        const i = r * (COLUMNS + 2) + c;
+        const known = lerp(lerp(near[i], near[i + 1], right - c), lerp(near[i + COLUMNS + 2], near[i + COLUMNS + 3], right - c), down - r);
+        const at = row * width + column;
+        // The brush never ran quite to the edge of the world.
+        const edge = Math.min(column, row, width - 1 - column, height - 1 - row) * SOFT_PIXEL;
+        const paint = known * smoothstep(0, FRINGE, edge + this.picture.noise[at] * FRINGE);
+        image.data[at * 4 + 3] = 255 * smoothstep(0.12, 0.72, paint + this.picture.noise[at] * clamp(paint * 4, 0, 1));
+      }
+    }
+    this.picture.canvas.getContext('2d').putImageData(image, 0, 0);
+    this.picture.version = this.version;
+    return this.picture;
+  }
+}
+
+function brushNoise(width, height) {
+  const noise = new Float32Array(width * height);
+  for (let i = 0; i < noise.length; i++) noise[i] = (fbm((i % width) / 6, Math.floor(i / width) / 6, 52, 2) - 0.5) * 0.5;
+  return noise;
+}
+
+// ---- ui/map/lay.js
+/**
+ * The lay of the land as the map needs it: heights, woods and bogs on a coarse grid, the
+ * coast, the tops of hills and mountains, and the watercolour that goes under the ink.
+ * Made once for each country.
+ */
+
+
+const NODE = 40;
+const NODES_WIDE = Math.ceil((SHEET.east - SHEET.west) / NODE) + 1;
+const NODES_TALL = Math.ceil((SHEET.south - SHEET.north) / NODE) + 1;
+/** Metres per pixel of the watercolour. */
+const PAINT = 10;
+const COAST_STEP = 20;
+/** East of this, high ground is drawn as mountains. */
+const FOOTHILLS = 3500;
+
+/** What the light that is left has of red, green and blue after a full brush of each paint. */
+const PAINTS = {
+  meadow: [1, 0.96, 0.72], heath: [0.95, 0.91, 0.72], leaf: [0.76, 0.87, 0.56], fir: [0.68, 0.82, 0.66], murk: [0.68, 0.66, 0.66],
+  mire: [0.66, 0.83, 0.82], earth: [0.87, 0.72, 0.52], rock: [0.8, 0.72, 0.68], sea: [0.6, 0.8, 0.84],
+};
+const RIVER_PAINT = '#b4d8dc';
+
+class Lay {
+  constructor() {
+    this.roads = LAND.roads;
+    const grid = () => new Float32Array(NODES_WIDE * NODES_TALL);
+    Object.assign(this, { up: grid(), wood: grid(), wet: grid(), wild: grid(), creeps: grid(), slope: grid(), mottle: grid() });
+    for (let row = 0, i = 0; row < NODES_TALL; row++) {
+      for (let column = 0; column < NODES_WIDE; column++, i++) {
+        const [x, z] = [SHEET.west + column * NODE, SHEET.north + row * NODE];
+        this.up[i] = height(x, z);
+        this.wood[i] = woodland(x, z);
+        this.wet[i] = bog(x, z);
+        this.wild[i] = wilds(x, z);
+        this.creeps[i] = creep(x, z);
+        this.mottle[i] = fbm(x / 190, z / 190, 53, 2);
+      }
+    }
+    for (let i = NODES_WIDE; i < this.up.length; i++) this.slope[i] = (this.up[i] - this.up[i - 1] + this.up[i] - this.up[i - NODES_WIDE]) / NODE;
+    /** Where the sea ends, every `COAST_STEP` metres from north to south. */
+    this.coast = findCoast();
+    const tops = this.#tops();
+    this.peaks = tops.filter(({ x, up }) => x > FOOTHILLS && up > 130);
+    this.hills = tops.filter(({ x, rise }) => x <= FOOTHILLS && rise > 7);
+    this.wash = this.#paint();
+  }
+
+  /** Any of the grids at a point, blended. */
+  at(grid, x, z) {
+    const column = clamp((x - SHEET.west) / NODE, 0, NODES_WIDE - 1.001);
+    const row = clamp((z - SHEET.north) / NODE, 0, NODES_TALL - 1.001);
+    const [c, r] = [Math.floor(column), Math.floor(row)];
+    const i = r * NODES_WIDE + c;
+    return lerp(lerp(grid[i], grid[i + 1], column - c), lerp(grid[i + NODES_WIDE], grid[i + NODES_WIDE + 1], column - c), row - r);
+  }
+
+  /** The tops of all hills. `reign` is how far it is to a higher one, `rise` how much they stand out. */
+  #tops() {
+    const { up } = this;
+    const [near, ring] = [3, 5];
+    const tops = [];
+    for (let row = ring; row < NODES_TALL - ring; row++) {
+      for (let column = ring; column < NODES_WIDE - ring; column++) {
+        const here = up[row * NODES_WIDE + column];
+        if (here < 12) continue;
+        let highest = true;
+        for (let r = -near; r <= near && highest; r++) for (let c = -near; c <= near; c++) if (up[(row + r) * NODES_WIDE + column + c] > here) highest = false;
+        if (!highest) continue;
+        const around = [[-ring, 0], [ring, 0], [0, -ring], [0, ring]].reduce((sum, [c, r]) => sum + up[(row + r) * NODES_WIDE + column + c], 0) / 4;
+        tops.push({ x: SHEET.west + column * NODE, z: SHEET.north + row * NODE, up: here, rise: here - around });
+      }
+    }
+    for (const top of tops) {
+      top.reign = Infinity;
+      for (const other of tops) if (other.up > top.up) top.reign = Math.min(top.reign, Math.hypot(other.x - top.x, other.z - top.z));
+    }
+    return tops;
+  }
+
+  /** All of the country in watercolour, on white. */
+  #paint() {
+    const [width, tall] = [(SHEET.east - SHEET.west) / PAINT, (SHEET.south - SHEET.north) / PAINT];
+    const canvas = new OffscreenCanvas(width, tall);
+    const g = canvas.getContext('2d');
+    const image = new ImageData(width, tall);
+    const light = [1, 1, 1];
+    const brush = ([red, green, blue], much) => {
+      light[0] *= 1 - much * (1 - red);
+      light[1] *= 1 - much * (1 - green);
+      light[2] *= 1 - much * (1 - blue);
+    };
+    for (let row = 0, pixel = 0; row < tall; row++) {
+      const z = SHEET.north + (row + 0.5) * PAINT;
+      const shore = this.shoreAt(z);
+      for (let column = 0; column < width; column++, pixel += 4) {
+        const x = SHEET.west + (column + 0.5) * PAINT;
+        light.fill(1);
+        const mottle = this.at(this.mottle, x, z) - 0.5;
+        if (x < shore) brush(PAINTS.sea, (0.5 + mottle * 0.5) * smoothstep(0, 620, x - SHEET.west) + 0.5 * Math.exp((x - shore) / 75));
+        else this.#paintLand(brush, x, z, mottle);
+        // Paint gathers in the hollows of the paper.
+        const grain = 0.97 + hash2(column, row, 54) * 0.045;
+        for (let i = 0; i < 3; i++) image.data[pixel + i] = 255 * light[i] * grain;
+        image.data[pixel + 3] = 255;
+      }
+    }
+    g.putImageData(image, 0, 0);
+    Object.assign(g, { globalCompositeOperation: 'multiply', filter: 'blur(3px)' });
+    g.drawImage(paintRivers(width, tall), 0, 0);
+    return canvas;
+  }
+
+  #paintLand(brush, x, z, mottle) {
+    const [wood, wild, up] = [this.at(this.wood, x, z) + mottle * 0.25, this.at(this.wild, x, z), this.at(this.up, x, z)];
+    brush(PAINTS.meadow, (1 - wild) * (0.75 + mottle));
+    brush(PAINTS.heath, wild * (0.75 + mottle));
+    // A wash is darkest where it dried last, along its edge.
+    brush(PAINTS.leaf, smoothstep(0.3, 0.42, wood) * (0.72 + mottle * 0.5) + 0.22 * smoothstep(0.1, 0, Math.abs(wood - 0.42)));
+    brush(PAINTS.fir, smoothstep(0.72, 0.95, wood) * smoothstep(0.2, 0.6, wild) * 0.85);
+    brush(PAINTS.murk, this.at(this.creeps, x, z) * 0.9);
+    brush(PAINTS.mire, smoothstep(0.12, 0.4, this.at(this.wet, x, z)) * 0.95);
+    const high = smoothstep(26, 90, up);
+    const slope = this.at(this.slope, x, z);
+    brush(PAINTS.earth, clamp(high * 0.34 + smoothstep(0, -0.45, slope) * 0.6 * (1 - 0.5 * wood), 0, 1));
+    brush(PAINTS.rock, smoothstep(120, 420, up) * (0.35 + 0.65 * smoothstep(0.1, -0.8, slope)));
+  }
+
+  /** How far east the sea reaches at `z`. */
+  shoreAt(z) {
+    const row = clamp((z - SHEET.north) / COAST_STEP, 0, this.coast.length - 1.001);
+    const r = Math.floor(row);
+    return lerp(this.coast[r].x, this.coast[r + 1].x, row - r);
+  }
+}
+
+/** The Sill and all other rivers alike: `{name, points, wide(i)}`, every point about 8 m from the next. */
+function allRivers() {
+  const sill = [];
+  for (let z = SHEET.north; z <= SHEET.south; z += 8) sill.push({ x: riverX(z), z, wide: sillWidth(z) });
+  return [{ name: 'the Sill', points: sill }, ...LAND.rivers.list].map(({ name, points }) => ({ name, points, wide: (i) => points[i].wide }));
+}
+
+/** A band of blue along every river, on a picture of its own, so that it is equally strong where bands overlap. */
+function paintRivers(width, tall) {
+  const canvas = new OffscreenCanvas(width, tall);
+  const g = canvas.getContext('2d');
+  g.scale(1 / PAINT, 1 / PAINT);
+  g.translate(-SHEET.west, -SHEET.north);
+  Object.assign(g, { strokeStyle: RIVER_PAINT, lineCap: 'round' });
+  for (const { points, wide } of allRivers()) {
+    for (let i = 0; i + 1 < points.length; i += 8) {
+      g.lineWidth = 78 * wide(i);
+      g.beginPath();
+      for (const { x, z } of points.slice(i, i + 9)) g.lineTo(x, z);
+      g.stroke();
+    }
+  }
+  return canvas;
+}
+
+/** Walks in from the sea until there is land. */
+function findCoast() {
+  const coast = [];
+  for (let z = SHEET.north; z <= SHEET.south; z += COAST_STEP) {
+    let x = SHEET.west;
+    while (height(x, z) < 0) x += 32;
+    for (let step = 16; step > 1; step /= 2) x += height(x, z) < 0 ? step : -step;
+    coast.push({ x, z });
+  }
+  return coast;
+}
+
+// ---- ui/map/growth.js
+/** Which plant stands where on the map. The closer you look, the more of them there are. */
+
+
+/** Metres between two plants, and the fewest pixels this may be. */
+const SPACINGS = [10, 20, 40, 80, 160];
+const CLOSEST = 13;
+/** The same for the lesser mountains between the peaks. */
+const CRAGS = { spacings: [90, 180, 360], closest: 30, lowest: 150 };
+const BARE = -1;
+/** Rows stand closer than columns, so that trees overlap into a wood. */
+const ROW = 0.72;
+
+class Growth {
+  constructor(lay) {
+    this.lay = lay;
+    this.levels = new Map([...SPACINGS, ...CRAGS.spacings].map((gap) => [gap, new Map()]));
+  }
+
+  /** Every plant in view, as `{kind, x, z, seed, size}` with its height in pixels. */
+  in(area, scale) {
+    const fitting = (spacings, least) => spacings.find((metres) => metres * scale >= least) ?? spacings[spacings.length - 1];
+    const gap = fitting(SPACINGS, CLOSEST);
+    const plants = this.#grid(area, gap, (column, row) => this.#plant(column, row, gap)).map((plant) => ({ ...plant, size: plant.tall * lerp(gap * scale, 20, 0.45) }));
+    const between = fitting(CRAGS.spacings, CRAGS.closest);
+    const crags = area.east < FOOTHILLS ? [] : this.#grid({ ...area, west: Math.max(area.west, FOOTHILLS) }, between, (column, row) => this.#crag(column, row, between));
+    return [...plants, ...crags.map((crag) => ({ ...crag, size: crag.tall * Math.min(between * scale, 62) }))];
+  }
+
+  /** What grows in each cell of a grid. Every cell is worked out once. */
+  #grid({ west, east, north, south }, gap, grow) {
+    const level = this.levels.get(gap);
+    const found = [];
+    for (let row = Math.floor(north / gap / ROW) - 1; row <= south / gap / ROW + 2; row++) {
+      for (let column = Math.floor(west / gap) - 1; column <= east / gap + 1; column++) {
+        const key = (row + 1000) * 4096 + column + 1000;
+        let plant = level.get(key);
+        if (plant === undefined) level.set(key, plant = grow(column, row) ?? BARE);
+        if (plant !== BARE) found.push(plant);
+      }
+    }
+    return found;
+  }
+
+  #plant(column, row, gap) {
+    const x = (column + (row & 1) * 0.5 + (hash2(column, row, 4) - 0.5) * 0.5) * gap;
+    const z = (row + (hash2(column, row, 5) - 0.5) * 0.6) * gap * ROW;
+    const seed = hash2(column, row, 6);
+    const [kind, tall] = this.#kindAt(x, z, { seed, pick: hash2(column, row, 7), gap }) ?? [];
+    return kind && (kind === 'gnarled' || this.#clear(x, z, gap)) ? { kind, x, z, seed, tall } : null;
+  }
+
+  /** What grows at a point, and how tall it is next to others. `seed` and `pick` are two throws of a die. */
+  #kindAt(x, z, { seed, pick, gap }) {
+    const { lay } = this;
+    if (x < lay.shoreAt(z) + gap * 0.5) return null;
+    const creeps = lay.at(lay.creeps, x, z);
+    if (creeps > 0.1) return ['gnarled', 0.85 + creeps * 0.4];
+    const up = lay.at(lay.up, x, z);
+    // Up in the mountains nothing grows.
+    if (x > FOOTHILLS && smoothstep(90, 230, up) > seed) return null;
+    if (lay.at(lay.wet, x, z) > 0.3) return seed < 0.55 ? ['reeds', 0.45] : null;
+    if (up < 1.5) return null;
+    const wood = lay.at(lay.wood, x, z);
+    if (wood > 0.42) {
+      const old = smoothstep(0.62, 0.9, wood) * smoothstep(0.3, 0.65, lay.at(lay.wild, x, z));
+      if (pick < old) return seed < 0.5 ? ['fir', 1.3] : ['old', 1.2];
+      return seed < 0.8 ? ['round', 0.8 + wood * 0.15] : ['fir', 1];
+    }
+    if (seed < wood * 0.55) return [pick < 0.8 ? 'round' : 'fir', 0.75];
+    return seed > 0.9 ? ['tuft', 0.28] : null;
+  }
+
+  #crag(column, row, gap) {
+    const { lay } = this;
+    const x = (column + (row & 1) * 0.5 + (hash2(column, row, 62) - 0.5) * 0.5) * gap;
+    const z = (row + (hash2(column, row, 63) - 0.5) * 0.5) * gap * ROW;
+    const up = lay.at(lay.up, x, z);
+    if (x < FOOTHILLS || x > SHEET.east || z < SHEET.north || z > SHEET.south || up < CRAGS.lowest) return null;
+    return { kind: 'peak', x, z, seed: hash2(column, row, 64), tall: lerp(0.5, 1.25, Math.min(1, up / 850)) };
+  }
+
+  /** Plants keep off roads, water, farms and houses, and don't stand in front of them either. */
+  #clear(x, z, gap) {
+    if (Math.hypot(x - TOWN.x, z - TOWN.z) < 105 || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius + 30) return false;
+    return [0, 0.45, 0.9].every((behind) => {
+      const back = z - behind * gap;
+      return roadEdge(x, back) > gap * 0.3 && riverDistance(x, back) > 13 + gap * 0.3 && !LAND.farms.tilled(x, back);
+    });
+  }
+}
+
+// ---- ui/map/ink.js
+/** Pens and inks: lines, hills, trees and everything else that is drawn many times on the map. */
+
+
+const INK = '#4a3220';
+const RED = '#b0301f';
+const BLUE = '#3d6173';
+const FADED = 'rgba(74, 50, 32, 0.34)';
+const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
+
+const WATER_TINT = '#b4d3d3';
+const LEAF_TINTS = { round: '#c3cb8b', fir: '#a3b583', old: '#98a873', gnarled: '#a59d8c' };
+const ROCK_TINTS = { light: '#ead9b1', shade: '#bd9f7c', snow: '#f8f1e0' };
+const FAINT_ROCK_TINTS = { light: '#e6d3a4', shade: '#dac391', snow: '#e9d9b0' };
+
+function stroke(g, points, color, width, dash = []) {
+  g.setLineDash(dash);
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.beginPath();
+  for (const [x, y] of points) g.lineTo(x, y);
+  g.stroke();
+}
+
+function fillShape(g, points, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  for (const [x, y] of points) g.lineTo(x, y);
+  g.closePath();
+  g.fill();
+}
+
+/** The same line, `off` pixels to its left. */
+function besideLine(path, off) {
+  return path.map(([x, y], i) => {
+    const [a, b] = [path[Math.max(0, i - 2)], path[Math.min(path.length - 1, i + 2)]];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [x + ((b[1] - a[1]) / long) * off, y - ((b[0] - a[0]) / long) * off];
+  });
+}
+
+/**
+ * Rivers, each a path of `[x, y, width]`. All banks come first and then all water, so that
+ * rivers flow into each other.
+ */
+function drawWater(g, rivers) {
+  g.setLineDash([]);
+  for (const [color, edge, least] of [[INK, 0.9, 1.1], [WATER_TINT, -0.5, 0]]) {
+    g.fillStyle = color;
+    g.beginPath();
+    for (const path of rivers) {
+      const half = path.map(([, , wide]) => Math.max(wide / 2 + edge, least));
+      const banks = [1, -1].map((side) => besideLine(path, side).map(([x, y], i) => [path[i][0] + (x - path[i][0]) * half[i], path[i][1] + (y - path[i][1]) * half[i]]));
+      [...banks[0], ...banks[1].reverse()].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+    }
+    g.fill();
+  }
+}
+
+/** The coast, and the lines that old mapmakers let run out into the sea. */
+function drawCoast(g, shore) {
+  stroke(g, shore, INK, 1.7);
+  for (const [off, alpha] of [[4, 0.6], [9, 0.42], [16, 0.28], [25, 0.16]]) {
+    stroke(g, besideLine(calmLine(shore, Math.round(off / 3)), -off), `rgba(61, 97, 115, ${alpha})`, 0.9);
+  }
+}
+
+/** Takes small wiggles out of a line. */
+function calmLine(path, reach) {
+  return path.map((_, i) => {
+    const part = path.slice(Math.max(0, i - reach), i + reach + 1);
+    return [0, 1].map((axis) => part.reduce((sum, point) => sum + point[axis], 0) / part.length);
+  });
+}
+
+/** Big roads are two lines with pale ground between them, small ones are dashes. */
+function drawRoads(g, roads, scale) {
+  const wide = Math.max(3.1, 5.4 * scale);
+  for (const { path, size } of roads) if (size !== 'big') stroke(g, path, INK, clamp(2 * scale, 1, 2.4), [3.5, 3]);
+  for (const [color, width] of [[INK, wide], ['#efdcae', wide - 2]]) {
+    for (const { path, size } of roads) if (size === 'big') stroke(g, path, color, width);
+  }
+}
+
+/** One plant, inkHill or mountain. `size` is its height in pixels, `seed` from 0 to 1 tells it from others. */
+function drawGlyph(g, { kind, seed }, x, y, size, faint = false) {
+  if (kind === 'peak') inkPeak(g, x, y, size, seed, faint);
+  else if (kind === 'hill') inkHill(g, x, y, size);
+  else if (kind === 'reeds') inkReeds(g, x, y, size);
+  else if (kind === 'tuft') for (const side of [-1, 0, 1]) stroke(g, [[x + side * size * 0.2, y], [x + side * size * 0.5, y - size * (1 - Math.abs(side) * 0.3)]], INK, 0.7);
+  else if (kind === 'gnarled') inkGnarled(g, x, y, size, seed, faint);
+  else if (kind === 'fir') inkFir(g, x, y, size);
+  else inkLeafy(g, x, y, size, seed, kind);
+}
+
+/** A color that thins out toward the foot of a mountain. */
+function fadingDown(g, foot, tall, color) {
+  const paint = g.createLinearGradient(0, foot - tall * 0.35, 0, foot);
+  paint.addColorStop(0, color);
+  paint.addColorStop(1, `${color}00`);
+  return paint;
+}
+
+function inkPeak(g, x, y, tall, seed, faint) {
+  const ink = faint ? FADED : INK;
+  const { light, shade, snow } = faint ? FAINT_ROCK_TINTS : ROCK_TINTS;
+  const wide = tall * (0.62 + seed * 0.16);
+  const lean = (seed - 0.5) * wide * 0.35;
+  // Points from the tip down, as shares of the width and the height.
+  const side = (sign, steps) => steps.map(([out, down]) => [x + lean * (1 - down) + sign * out * wide, y - tall * (1 - down)]);
+  const [a, b] = [0.1 * Math.sin(seed * 40), 0.1 * Math.cos(seed * 57)];
+  const left = side(-1, [[0, 0], [0.16 + a * 0.4, 0.2], [0.27, 0.27], [0.5 + a, 0.6], [0.63, 0.66], [1, 1]]);
+  const right = side(1, [[0, 0], [0.13, 0.15], [0.27 + b * 0.5, 0.25], [0.44, 0.52 + b], [0.68, 0.68], [1.02, 1]]);
+  const spine = side(1, [[0, 0], [-0.07, 0.17], [0.07, 0.32], [-0.06 + a, 0.54], [0.13, 0.76], [0.05, 1]]);
+  fillShape(g, [...left].reverse().concat(right), fadingDown(g, y, tall, light));
+  fillShape(g, [...spine, ...[...right].reverse()], fadingDown(g, y, tall, shade));
+  if (tall > 26) fillShape(g, [left[2], left[1], left[0], right[1], right[2], ...side(1, [[0.16, 0.36], [0.09, 0.27], [0, 0.4], [-0.1, 0.28], [-0.17, 0.38]])], snow);
+  for (let i = 2; i < 8; i++) {
+    const t = i / 8;
+    const from = [x + lean * (1 - t) + wide * t * 0.86, y - tall * (1 - t)];
+    stroke(g, [from, [from[0] - wide * (0.1 + 0.2 * t), from[1] + tall * 0.17 * Math.min(1, 1.5 * (1 - t) + 0.3)]], ink, 0.7);
+  }
+  stroke(g, spine.slice(0, 5), ink, 0.8);
+  stroke(g, [[left[3][0] + wide * 0.13, left[3][1] + tall * 0.05], [left[3][0] + wide * 0.08, left[3][1] + tall * 0.24]], ink, 0.7);
+  stroke(g, [...left].reverse().concat(right.slice(1)), ink, clamp(tall / 32, 1, 1.9));
+}
+
+function inkHill(g, x, y, tall) {
+  const wide = tall * 1.5;
+  g.setLineDash([]);
+  g.strokeStyle = INK;
+  g.lineWidth = 1.1;
+  g.beginPath();
+  g.moveTo(x - wide, y);
+  g.bezierCurveTo(x - wide * 0.6, y - tall * 0.25, x - wide * 0.5, y - tall, x, y - tall);
+  g.bezierCurveTo(x + wide * 0.5, y - tall, x + wide * 0.6, y - tall * 0.25, x + wide, y);
+  g.stroke();
+  // Short strokes run down the side that lies in the shade.
+  for (let i = 0; i < 7; i++) {
+    const t = 0.12 + i * 0.12;
+    const top = y - tall * (1 - t ** 2.2) + tall * 0.1;
+    stroke(g, [[x + wide * t * 0.86, top], [x + wide * (t * 0.86 - 0.05), top + tall * 0.42 * (1 - t * 0.75)]], INK, 0.75);
+  }
+}
+
+/** A tree with a round crown, as trees are drawn on old maps: three bumps, and shade on the right. */
+function inkLeafy(g, x, y, tall, seed, kind) {
+  const old = kind === 'old';
+  const r = tall * (old ? 0.36 : 0.3);
+  const top = y - tall + r;
+  stroke(g, [[x, y], [x, y - tall * 0.45]], INK, old ? 1.8 : 1.1);
+  g.fillStyle = LEAF_TINTS[kind];
+  g.strokeStyle = INK;
+  g.lineWidth = old ? 1.2 : 1;
+  g.beginPath();
+  g.arc(x - r * 0.62, top + r * 0.5, r * 0.66, 1.3, 4.6);
+  g.arc(x + (seed - 0.5) * r * 0.4, top, r * 0.8, 3.7, 5.9);
+  g.arc(x + r * 0.66, top + r * 0.5, r * 0.64, 4.9, 8);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  if (tall < 9) return;
+  stroke(g, [[x + r * 1.02, top + r * 0.25], [x + r * 0.5, top + r * 0.95]], INK, 0.7);
+  stroke(g, [[x + r * 0.72, top - r * 0.1], [x + r * 0.15, top + r * 0.85]], INK, 0.7);
+  if (old) stroke(g, [[x + r * 0.35, top - r * 0.35], [x - r * 0.25, top + r * 0.75]], INK, 0.7);
+}
+
+function inkFir(g, x, y, tall) {
+  const wide = tall * 0.3;
+  stroke(g, [[x, y], [x, y - tall * 0.2]], INK, 1.2);
+  const edge = (sign) => [[0, 1], [0.5, 0.68], [0.3, 0.66], [0.8, 0.42], [0.5, 0.4], [1, 0.15]].map(([out, up]) => [x + sign * out * wide, y - tall * up]);
+  const shape = [...edge(-1).reverse(), ...edge(1), [x - wide, y - tall * 0.15]];
+  fillShape(g, shape, LEAF_TINTS.fir);
+  stroke(g, shape, INK, 0.9);
+  if (tall > 11) for (const up of [0.72, 0.5, 0.26]) stroke(g, [[x + wide * (1 - up) * 0.9, y - tall * up], [x + wide * 0.1, y - tall * (up - 0.07)]], INK, 0.7);
+}
+
+/** A tree of the Creepwood: bare claws over a dark thicket. */
+function inkGnarled(g, x, y, tall, seed, faint) {
+  const ink = faint ? FADED : INK;
+  const lean = (seed - 0.5) * tall * 0.4;
+  if (!faint) {
+    g.fillStyle = LEAF_TINTS.gnarled;
+    g.beginPath();
+    g.ellipse(x + lean, y - tall * 0.68, tall * 0.42, tall * 0.28, 0, 0, 7);
+    g.fill();
+  }
+  stroke(g, [[x - tall * 0.08, y], [x + lean * 0.3, y - tall * 0.3], [x + lean, y - tall * 0.55]], ink, clamp(tall / 9, 1.2, 2.4));
+  for (const side of [-1, -0.45, 0.3, 1]) {
+    const [bx, by] = [x + lean + side * tall * 0.28, y - tall * (0.82 + 0.14 * (1 - Math.abs(side)))];
+    stroke(g, [[x + lean, y - tall * 0.5], [bx, by], [bx + side * tall * 0.17, by + tall * 0.13 * Math.abs(side)]], ink, 1);
+    stroke(g, [[bx, by], [bx - side * tall * 0.05, by - tall * 0.12]], ink, 0.8);
+  }
+}
+
+/** A bog: inkReeds, one with a cob, over lines of water. */
+function inkReeds(g, x, y, tall) {
+  for (const [from, to, down] of [[-1, 0.9, 0], [-0.5, 1.2, 0.28], [-0.9, 0.2, 0.5]]) stroke(g, [[x + from * tall, y + down * tall], [x + to * tall, y + down * tall]], BLUE, 0.8);
+  for (const side of [-1, -0.4, 0.3, 1]) stroke(g, [[x + side * tall * 0.3, y], [x + side * tall * 0.55, y - tall * (1 - Math.abs(side) * 0.35)]], INK, 0.8);
+  stroke(g, [[x + tall * 0.13, y - tall * 0.7], [x + tall * 0.17, y - tall * 0.95]], INK, 2);
+}
+
+/** A field with its crop, as four corners and a way to find points in it: `inside(side, out)`, each from -1 to 1. */
+function drawField(g, corners, crop, inside, wide, deep) {
+  fillShape(g, corners, { wheat: '#ecd07a', cabbage: '#c9cf8c', beans: '#d6c98a' }[crop]);
+  stroke(g, [...corners, corners[0]], INK, 0.9);
+  const rows = Math.min(9, Math.floor(deep / 4));
+  const along = Math.min(14, Math.floor(wide / 4.5));
+  for (let row = 1; row < rows; row++) {
+    const out = (row / rows) * 2 - 1;
+    if (crop === 'beans') stroke(g, [inside(-0.92, out), inside(0.92, out)], INK, 0.6);
+    else stroke(g, [inside(-0.9, out), inside(0.9, out)], crop === 'wheat' ? '#9a7230' : '#6f7c41', crop === 'wheat' ? 1.1 : 1.8, crop === 'wheat' ? [1.4, 2.4] : [1.8, Math.max(2, wide / along)]);
+  }
+}
+
+// ---- ui/map/icons.js
+/** Small drawings on the map: places, the village and the city close up, and what swims in the sea. */
+
+
+const WALL_TINT = '#ecdcb4';
+const ROOF_TINT = '#b0563f';
+const THATCH_TINT = '#cba765';
+const STONE_TINT = '#cdbfa2';
+/** Open squares, in the color of the roads. */
+const TRODDEN = '#efdcae';
+const LAMP_TINT = '#f0b848';
+
+/** Half the width and the height of each icon, in pixels. Everything else has the common size. */
+const ICON_EXTENT = { city: [25, 30], huts: [21, 15], gate: [19, 17], common: [14, 13] };
+const extentOf = (kind) => ICON_EXTENT[kind] ?? ICON_EXTENT.common;
+
+/** A little house. `s` is half its width. */
+function inkHouse(g, x, y, s, color = ROOF_TINT) {
+  fillShape(g, [[x - s * 0.7, y - s * 0.1], [x + s * 0.7, y - s * 0.1], [x + s * 0.7, y + s * 0.9], [x - s * 0.7, y + s * 0.9]], WALL_TINT);
+  stroke(g, [[x - s * 0.7, y], [x - s * 0.7, y + s * 0.9], [x + s * 0.7, y + s * 0.9], [x + s * 0.7, y]], INK, 1.2);
+  const thatch = [[x - s, y], [x + s * 0.2, y - s * 1.5], [x + s, y], [x - s, y]];
+  fillShape(g, thatch, color);
+  stroke(g, thatch, INK, 1.2);
+  if (s > 6) stroke(g, [[x, y + s * 0.9], [x, y + s * 0.35]], INK, s * 0.26);
+}
+
+const PLACE_ICONS = {
+  huts(g) {
+    for (const [x, y, s] of [[-12, -6, 6], [11, -7, 6], [-1, -3, 7.5], [13, 4, 6.5], [-12, 5, 7]]) inkHouse(g, x, y, s, x === -1 ? ROOF_TINT : THATCH_TINT);
+  },
+  hut(g) {
+    inkHouse(g, 0, -1, 8);
+    stroke(g, [[-4, -9], [-5, -13], [-2, -15], [-4, -18]], INK, 0.8);
+  },
+  /** A wall with towers, roofs behind it, and the tall tower with the lantern. */
+  city(g) {
+    for (const [x, y, s] of [[-14, -6, 5], [13, -6, 5], [-7, -9, 5], [7, -9, 5]]) inkHouse(g, x, y, s);
+    fillShape(g, [[-3, 2], [-2.2, -21], [2.2, -21], [3, 2]], WALL_TINT);
+    stroke(g, [[-3, 2], [-2.2, -21], [2.2, -21], [3, 2]], INK, 1.2);
+    for (let i = 0; i < 9; i++) {
+      const [s, c] = [Math.sin((i / 9) * TAU), Math.cos((i / 9) * TAU)];
+      stroke(g, [[s * 6, -24.5 - c * 6], [s * 9, -24.5 - c * 9]], '#c98a2b', 1.1);
+    }
+    fillShape(g, [[-3, -21], [-3, -27], [3, -27], [3, -21]], LAMP_TINT);
+    stroke(g, [[-3.6, -21], [-3, -27], [0, -32], [3, -27], [3.6, -21], [-3.6, -21]], INK, 1.2);
+    const top = [[-22, 0]];
+    for (let x = -22; x < 22; x += 4) top.push([x, 0], [x + 2, 0], [x + 2, 2.2], [x + 4, 2.2]);
+    const wall = [...top, [22, 11], [-22, 11]];
+    fillShape(g, wall, STONE_TINT);
+    stroke(g, [...wall, wall[0]], INK, 1.2);
+    for (const x of [-22, 22]) {
+      const tower = [[x - 3.5, 12], [x - 3.5, -4], [x, -10], [x + 3.5, -4], [x + 3.5, 12]];
+      fillShape(g, tower, STONE_TINT);
+      stroke(g, [...tower, tower[0]], INK, 1.2);
+    }
+    fillShape(g, [[-3.5, 11], [-3.5, 6], [0, 3.5], [3.5, 6], [3.5, 11]], INK);
+  },
+  bridge(g) {
+    const arch = [[-15, 3], [-8, -3], [0, -5], [8, -3], [15, 3], [15, 7], [9, 7], [6, 3], [0, 1], [-6, 3], [-9, 7], [-15, 7]];
+    fillShape(g, arch, STONE_TINT);
+    stroke(g, [...arch, arch[0]], INK, 1.3);
+    stroke(g, [[-15, -1], [-8, -7], [0, -9], [8, -7], [15, -1]], INK, 1.1);
+    for (const [x, y] of [[-8, -3], [0, -5], [8, -3]]) stroke(g, [[x, y], [x, y - 4]], INK, 1);
+  },
+  /** A bridge with a barred gatehouse on it. */
+  gate(g) {
+    PLACE_ICONS.bridge(g);
+    const house = [[-7, 3], [-7, -12], [7, -12], [7, 3]];
+    fillShape(g, house, WALL_TINT);
+    stroke(g, house, INK, 1.3);
+    fillShape(g, [[-9, -12], [0, -19], [9, -12]], ROOF_TINT);
+    stroke(g, [[-9, -12], [0, -19], [9, -12], [-9, -12]], INK, 1.3);
+    for (const x of [-3.2, 0, 3.2]) stroke(g, [[x, 3], [x, -7]], INK, 1.1);
+    stroke(g, [[-4.5, 3], [-4.5, -6], [0, -9], [4.5, -6], [4.5, 3]], INK, 1.1);
+    stroke(g, [[-4, -2], [4, -2]], INK, 1);
+  },
+  ferry(g) {
+    stroke(g, [[-15, -6], [15, -6]], INK, 0.9);
+    fillShape(g, [[-9, 0], [9, 0], [6, 5], [-6, 5]], THATCH_TINT);
+    stroke(g, [[-9, 0], [9, 0], [6, 5], [-6, 5], [-9, 0]], INK, 1.5);
+    stroke(g, [[0, 0], [0, -6]], INK, 1.4);
+  },
+  /** An uprooted tree that lies over the water. */
+  log(g) {
+    for (const [x, y] of [[-16, -5], [-17, 0], [-15, 6], [-12, -6]]) stroke(g, [[-10, 1], [x, y]], INK, 1.2);
+    const trunk = [[-11, -3], [10, -3.5], [10, 1], [-11, 4]];
+    fillShape(g, trunk, THATCH_TINT);
+    stroke(g, [...trunk, trunk[0]], INK, 1.3);
+    stroke(g, [[-7, 0.5], [6, -1]], INK, 0.7);
+    for (const [x, y] of [[15, -8], [17, -2], [14, 4]]) stroke(g, [[8, -1], [x, y], [x + 3, y - 2]], INK, 1);
+    for (const x of [-6, 0, 6]) stroke(g, [[x - 2, 8], [x, 7], [x + 2, 8]], INK, 0.8);
+  },
+  camp(g) {
+    fillShape(g, [[-10, 6], [0, -9], [10, 6]], WALL_TINT);
+    fillShape(g, [[-3.5, 6], [0, -3], [3.5, 6]], INK);
+    stroke(g, [[-2, -12], [10, 6], [-10, 6], [2, -12]], INK, 1.4);
+  },
+  stones(g) {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = [Math.sin(i * 1.257 + 0.6) * 10, Math.cos(i * 1.257 + 0.6) * 5 + 3];
+      const stone = [[x - 2.4, y], [x - 1.6, y - 8], [x + 1.4, y - 9], [x + 2.6, y]];
+      fillShape(g, stone, STONE_TINT);
+      stroke(g, [...stone, stone[0]], INK, 1.1);
+    }
+  },
+  falls(g) {
+    stroke(g, [[-11, -9], [-6, -10], [7, -10], [12, -8]], INK, 1.6);
+    for (const x of [-5, -1.5, 2, 5.5]) stroke(g, [[x, -10], [x + 1, -2], [x - 0.5, 5]], '#3d6173', 1.4);
+    stroke(g, [[-9, 7], [-5, 5], [-1, 8], [3, 5], [7, 8], [10, 6]], '#3d6173', 1.1);
+  },
+  bench(g) {
+    stroke(g, [[-8, 5], [-8, -1], [8, -1], [8, 5]], INK, 1.9);
+    stroke(g, [[-8, -1], [-9, -7], [9, -7], [8, -1]], INK, 1.3);
+  },
+  mine(g) {
+    const door = [[-5, 7], [-5, -4], [0, -9], [5, -4], [5, 7]];
+    fillShape(g, door, '#b9683e');
+    stroke(g, [...door, door[0]], INK, 1.6);
+    fillShape(g, [[0, 0], [-3, -3], [-2, 1], [0, 2], [2, 1], [3, -3]], INK);
+  },
+};
+
+function drawIcon(g, kind, x, y, scale) {
+  if (!PLACE_ICONS[kind]) return;
+  g.save();
+  g.translate(x, y);
+  g.scale(scale, scale);
+  PLACE_ICONS[kind](g);
+  g.restore();
+}
+
+/** Every house in Puddlewick, where it really stands. Yours has the red roof. */
+function inkVillage(g, at, scale) {
+  const size = Math.max(4.6, 5.6 * scale);
+  inkDisc(g, ...at(0, 0), 12.5 * scale, TRODDEN);
+  for (const [x, z] of [...TOWN_HUTS].sort((a, b) => a[1] - b[1])) inkHouse(g, ...at(x, z), size, THATCH_TINT);
+  inkHouse(g, ...at(HOME.x, HOME.z), size * 1.15);
+  const [x, y] = at(0, 0);
+  const well = Math.max(2, 1.6 * scale);
+  inkDisc(g, x, y, well + 1.2, INK);
+  inkDisc(g, x, y, well, '#b4d3d3');
+}
+
+function inkDisc(g, x, y, r, color) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, 7);
+  g.fill();
+}
+
+/** The city as seen from above: a round wall with its towers, rings of roofs, and the lantern in the middle. */
+function inkCity(g, at, scale) {
+  const [cx, cy] = at(CITY.x, CITY.z);
+  const on = (turn, far) => [cx + Math.sin(turn) * far * scale, cy + Math.cos(turn) * far * scale];
+  const wall = CITY.radius - 6;
+  // The wall is open at the gates in the south, east and west.
+  for (const [from, to] of [[0.07, 0.25 * TAU - 0.07], [0.25 * TAU + 0.07, 0.75 * TAU - 0.07], [0.75 * TAU + 0.07, TAU - 0.07]]) {
+    const bow = Array.from({ length: 30 }, (_, i) => on(from + ((to - from) * i) / 29, wall));
+    stroke(g, bow, INK, Math.max(3.6, 5 * scale));
+    stroke(g, bow, STONE_TINT, Math.max(1.6, 5 * scale - 2));
+    for (const turn of [from, to]) inkTower(g, ...on(turn, wall), Math.max(3, 5 * scale));
+  }
+  inkDisc(g, cx, cy, 27 * scale, TRODDEN);
+  const houses = [];
+  for (const [far, many] of [[42, 13], [82, 25], [102, 31]]) {
+    for (let i = 0; i < many; i++) {
+      const turn = ((i + 0.5) / many) * TAU;
+      const offStreet = Math.min(...[0, 0.25, 0.75, 1].map((gate) => Math.abs(turn - gate * TAU))) * far;
+      if (offStreet > 8) houses.push([...on(turn, far + (hash2(i, far, 8) - 0.5) * 5), hash2(i, far, 9)]);
+    }
+  }
+  houses.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, pick] of houses) inkHouse(g, x, y, (4.4 + pick) * scale, pick < 0.3 ? THATCH_TINT : ROOF_TINT);
+  const s = clamp(scale * 1.1, 0.8, 2.4);
+  const mast = [[cx - 4 * s, cy + 4 * s], [cx - 2.5 * s, cy - 18 * s], [cx + 2.5 * s, cy - 18 * s], [cx + 4 * s, cy + 4 * s]];
+  fillShape(g, mast, WALL_TINT);
+  stroke(g, [...mast, mast[0]], INK, 1.3);
+  const lantern = [[cx - 4 * s, cy - 18 * s], [cx - 3 * s, cy - 25 * s], [cx, cy - 30 * s], [cx + 3 * s, cy - 25 * s], [cx + 4 * s, cy - 18 * s]];
+  fillShape(g, lantern, LAMP_TINT);
+  stroke(g, [...lantern, lantern[0]], INK, 1.3);
+}
+
+function inkTower(g, x, y, r) {
+  inkDisc(g, x, y, r + 1.2, INK);
+  inkDisc(g, x, y, r, STONE_TINT);
+}
+
+/** A cross in red ink, as if you had added it yourself. */
+function drawCross(g, x, y) {
+  for (const side of [-1, 1]) stroke(g, [[x - 6 * side, y - 6], [x + 1 * side, y + 1], [x + 6.5 * side, y + 6]], RED, 2.6);
+}
+
+function drawHorseshoe(g, x, y) {
+  g.setLineDash([]);
+  g.strokeStyle = RED;
+  g.lineWidth = 2.8;
+  g.beginPath();
+  g.arc(x, y - 3, 5.5, 2.3, 0.84);
+  g.lineTo(x + 4.4, y + 6);
+  g.moveTo(x - 3.7, y + 1);
+  g.lineTo(x - 4.4, y + 6);
+  g.stroke();
+}
+
+/** Somewhere you only know roughly: a smudge that is darkest where it most likely is. */
+function drawSmudge(g, x, y, reach) {
+  const smudge = g.createRadialGradient(x, y, 0, x, y, reach);
+  smudge.addColorStop(0, 'rgba(122, 74, 34, 0.34)');
+  smudge.addColorStop(0.6, 'rgba(122, 74, 34, 0.15)');
+  smudge.addColorStop(1, 'rgba(122, 74, 34, 0)');
+  g.fillStyle = smudge;
+  g.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+  g.setLineDash([4, 6]);
+  g.strokeStyle = FADED;
+  g.lineWidth = 1.6;
+  g.beginPath();
+  g.arc(x, y, reach * 0.8, 0, 7);
+  g.stroke();
+  inkHouse(g, x, y - 2, 8);
+}
+
+/** Dashes over the water where it can be waded. */
+function drawFord(g, [x, y], scale) {
+  const s = clamp(scale, 0.6, 2.4);
+  for (let i = -2; i <= 2; i++) stroke(g, [[x + i * 6 * s - 1.6 * s, y + (i % 2) * 1.6 * s], [x + i * 6 * s + 1.6 * s, y + (i % 2) * 1.6 * s]], INK, 1.8 * s);
+}
+
+/** A bridge seen from above: two rails over the water. `ends` are the middles of its ends. */
+function drawSpan(g, [a, b], wide, trunk) {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const [nx, ny] = [(-(b[1] - a[1]) / long) * wide, ((b[0] - a[0]) / long) * wide];
+  const deck = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
+  fillShape(g, deck, trunk ? THATCH_TINT : '#e6d0a0');
+  stroke(g, deck.slice(0, 2), INK, 1.5);
+  stroke(g, deck.slice(2), INK, 1.5);
+}
+
+/** A small ship with a lantern at the stern. */
+function drawShip(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  const hull = [[-17, -1], [-13, 7], [10, 7], [17, -3], [10, -1], [-10, 0]];
+  fillShape(g, hull, '#b98a58');
+  stroke(g, [...hull, hull[0]], INK, 1.3);
+  stroke(g, [[-14, 3], [13, 3]], INK, 0.7);
+  for (const [mast, tall, wide] of [[-5, 25, 8], [5, 20, 6]]) {
+    stroke(g, [[mast, 0], [mast, -tall - 3]], INK, 1.2);
+    g.fillStyle = '#f3e7c8';
+    g.strokeStyle = INK;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(mast - wide * 0.7, -tall);
+    g.lineTo(mast + wide * 0.7, -tall);
+    g.quadraticCurveTo(mast + wide * 1.7, -tall * 0.55, mast + wide, -5);
+    g.lineTo(mast - wide * 0.6, -5);
+    g.quadraticCurveTo(mast + wide * 0.4, -tall * 0.55, mast - wide * 0.7, -tall);
+    g.fill();
+    g.stroke();
+  }
+  fillShape(g, [[-5, -28], [4, -30.5], [-5, -33]], RED);
+  stroke(g, [[-16, -1], [-19, -8]], INK, 1);
+  fillShape(g, [[-21, -8], [-21, -12], [-17, -12], [-17, -8]], LAMP_TINT);
+  stroke(g, [[-21, -8], [-21, -12], [-17, -12], [-17, -8], [-21, -8]], INK, 1);
+  for (const [left, right, down] of [[-26, -8, 9], [-4, 12, 11], [14, 25, 8]]) inkRipple(g, left, right, down);
+  g.restore();
+}
+
+/** What lives out there, people say: a sea snake with the feelers and the wings of a moth. */
+function drawBeast(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  g.lineJoin = g.lineCap = 'round';
+  g.setLineDash([]);
+  // Humps from the tail to the neck
+  for (const [hx, r] of [[34, 6], [20, 8.5], [2, 11]]) {
+    for (const [color, width] of [[INK, 8], ['#9fb7a4', 5.6]]) {
+      g.strokeStyle = color;
+      g.lineWidth = width * (0.55 + r / 24);
+      g.beginPath();
+      g.arc(hx, 6, r, Math.PI * 1.02, Math.PI * 1.98);
+      g.stroke();
+    }
+    for (const turn of [-0.7, 0, 0.7]) stroke(g, [[hx + Math.sin(turn) * (r + 3), 6 - Math.cos(turn) * (r + 3)], [hx + Math.sin(turn) * (r + 6), 6 - Math.cos(turn) * (r + 6)]], INK, 1);
+  }
+  const wing = [[3, -8], [10, -25], [21, -27], [19, -17], [23, -10], [11, -6]];
+  fillShape(g, wing, '#e9d7ab');
+  stroke(g, [...wing, wing[0]], INK, 1.2);
+  stroke(g, [[5, -9], [17, -23]], INK, 0.7);
+  stroke(g, [[7, -8], [18, -14]], INK, 0.7);
+  for (const [color, width] of [[INK, 9], ['#9fb7a4', 6.4]]) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(-14, 7);
+    g.bezierCurveTo(-10, -8, -27, -12, -20, -24);
+    g.stroke();
+  }
+  const head = [[-17, -29], [-15, -23], [-20, -19], [-33, -18], [-34, -21], [-25, -27]];
+  fillShape(g, head, '#9fb7a4');
+  stroke(g, [...head, head[0]], INK, 1.3);
+  stroke(g, [[-33, -19.5], [-24, -21]], INK, 0.8);
+  g.fillStyle = INK;
+  g.beginPath();
+  g.arc(-22, -24, 1.3, 0, 7);
+  g.fill();
+  for (const [tip, lift] of [[-31, -41], [-14, -43]]) {
+    const bend = [[-20, -28], [(tip - 20) / 2, lift + 7], [tip, lift]];
+    stroke(g, bend, INK, 1.1);
+    for (const t of [0.35, 0.6, 0.85]) {
+      const [fx, fy] = [bend[1][0] + (tip - bend[1][0]) * t, bend[1][1] + (lift - bend[1][1]) * t];
+      stroke(g, [[fx - 3, fy - 1], [fx, fy], [fx + 3, fy - 2]], INK, 0.8);
+    }
+  }
+  for (const [left, right, down] of [[-26, -4, 8], [-8, 14, 11], [10, 30, 8], [26, 44, 10]]) inkRipple(g, left, right, down);
+  g.restore();
+}
+
+function inkRipple(g, left, right, y) {
+  const middle = (left + right) / 2;
+  stroke(g, [[left, y], [(left + middle) / 2, y - 1.6], [middle, y], [(middle + right) / 2, y - 1.6], [right, y]], '#3d6173', 1);
+}
+
+// ---- ui/map/names.js
+/** Lettering: finds room for every name, so that none lies over another or over an icon. */
+
+
+const PALE = 'rgba(238, 220, 176, ';
+/** Two of the same name along a river are at least this many pixels apart. */
+const AGAIN = 620;
+/** How much a name may turn from one letter to the next. */
+const BEND = 0.42;
+
+class Names {
+  /** @param {number[]} room left, top, right and bottom of where names may stand */
+  constructor(g, room) {
+    Object.assign(this, { g, room, taken: [], written: [] });
+  }
+
+  take(left, top, right, bottom) {
+    this.taken.push([left, top, right, bottom]);
+  }
+
+  #inside([left, top, right, bottom]) {
+    const { room } = this;
+    return left > room[0] && top > room[1] && right < room[2] && bottom < room[3];
+  }
+
+  #isFree(box) {
+    return !this.taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+  }
+
+  /** True if something at this point would be in the way of a name or an icon. */
+  covers(x, y, margin) {
+    return this.taken.some((box) => x > box[0] - margin && x < box[2] + margin && y > box[1] && y < box[3] + margin * 1.6);
+  }
+
+  /**
+   * Puts a name below its spot, or wherever else there is room. If there is none, it waits
+   * until you look closer.
+   * @returns {boolean} true if it found a place
+   */
+  put(text, x, y, size, { below = 24, beside = 20, color = '#4d2a1c', spread = 0 } = {}) {
+    if (!this.#inside([x, y, x, y])) return false;
+    const { g } = this;
+    setType(g, size, spread);
+    const half = g.measureText(text).width / 2;
+    const spots = [[x, y + below], [x + beside + half, y + 5], [x - beside - half, y + 5], [x, y - 22], [x, y + below + 14],
+      [x + beside + half, y + 20], [x - beside - half, y + 20], [x + beside + half, y - 13], [x - beside - half, y - 13]];
+    for (const [cx, cy] of spots) {
+      const box = [cx - half - 4, cy - size * 0.82, cx + half + 4, cy + size * 0.32];
+      if (Number.isNaN(cy) || !this.#inside(box) || !this.#isFree(box)) continue;
+      this.taken.push(box);
+      this.written.push({ text, x: cx, y: cy, turn: 0, size, color, spread });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Writes a name along a line, letter by letter, as often as it is long enough.
+   * @param {number[][]} path `[x, y, width, known]`, a few pixels apart
+   * @returns {number} how often it was written
+   */
+  along(text, path, size, { color, spread = 2, often = 9 } = {}) {
+    const { g } = this;
+    setType(g, size, 0);
+    const letters = [...text].map((letter) => ({ letter, wide: g.measureText(letter).width + spread }));
+    const long = letters.reduce((sum, { wide }) => sum + wide, 0);
+    const lengths = [0];
+    for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+    const total = lengths[lengths.length - 1];
+    if (total < long * 1.15) return 0;
+    const middles = [];
+    const tries = Math.min(63, Math.ceil(total / 60));
+    for (let i = 1; i <= tries && middles.length < often; i++) {
+      const middle = inTurn(i) * (total - long) + long / 2;
+      if (middles.some((other) => Math.abs(other - middle) < Math.max(AGAIN, long * 2))) continue;
+      const from = pointAt(path, lengths, middle - long / 2);
+      const to = pointAt(path, lengths, middle + long / 2);
+      const back = to[0] < from[0] - 4;
+      for (const side of [1, -1]) {
+        if (!this.#letter(letters, { path, lengths, middle, long, back, side, size, color })) continue;
+        middles.push(middle);
+        break;
+      }
+    }
+    return middles.length;
+  }
+
+  #letter(letters, { path, lengths, middle, long, back, side, size, color }) {
+    const placed = [];
+    const way = back ? -1 : 1;
+    let at = middle - (way * long) / 2;
+    let before = null;
+    for (const { letter, wide } of letters) {
+      const here = at + (way * wide) / 2;
+      at += way * wide;
+      // A line through the points around keeps letters from dancing at every bend.
+      const reach = size * 1.1;
+      const [a, b] = [pointAt(path, lengths, here - way * reach), pointAt(path, lengths, here + way * reach)];
+      const [x, y, width, known] = pointAt(path, lengths, here);
+      const turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (!known || (before !== null && Math.abs(Math.atan2(Math.sin(turn - before), Math.cos(turn - before))) > BEND)) return false;
+      before = turn;
+      const off = side > 0 ? width / 2 + size * 0.38 : -width / 2 - size * 0.95;
+      const [mx, my] = [(x * 2 + a[0] + b[0]) / 4, (y * 2 + a[1] + b[1]) / 4];
+      const [lx, ly] = [mx + Math.sin(turn) * off, my - Math.cos(turn) * off];
+      const [cx, cy] = [lx + Math.sin(turn) * size * 0.3, ly - Math.cos(turn) * size * 0.3];
+      const box = [cx - size * 0.45, cy - size * 0.45, cx + size * 0.45, cy + size * 0.45];
+      if (!this.#inside(box) || !this.#isFree(box)) return false;
+      placed.push({ text: letter, x: lx, y: ly, turn, size, color, spread: 0, box });
+    }
+    this.taken.push(...placed.map(({ box }) => box));
+    this.written.push(...placed);
+    return true;
+  }
+
+  /** Writes everything that has found its place. */
+  write() {
+    const { g } = this;
+    g.textAlign = 'center';
+    g.lineJoin = 'round';
+    for (const halo of [true, false]) {
+      for (const { text, x, y, turn, size, color, spread } of this.written) {
+        setType(g, size, spread);
+        g.save();
+        g.translate(x, y);
+        g.rotate(turn);
+        if (halo) {
+          g.setLineDash([]);
+          for (const [wide, alpha] of [[6, 0.28], [3.2, 0.6]]) {
+            g.strokeStyle = `${PALE}${alpha})`;
+            g.lineWidth = wide;
+            g.strokeText(text, 0, 0);
+          }
+        } else {
+          g.fillStyle = color;
+          g.fillText(text, 0, 0);
+        }
+        g.restore();
+      }
+    }
+    g.letterSpacing = '0px';
+  }
+}
+
+function setType(g, size, spread) {
+  g.font = `italic ${size}px ${SERIF}`;
+  g.letterSpacing = `${spread}px`;
+}
+
+/** Shares of a line in the order 1/2, 1/4, 3/4, 1/8 ..., so the first names stand far apart. */
+function inTurn(i) {
+  const half = 2 ** Math.floor(Math.log2(i));
+  return ((i - half) * 2 + 1) / (half * 2);
+}
+
+/** `[x, y, width, known]` at a distance along a path. */
+function pointAt(path, lengths, far) {
+  let [low, high] = [0, path.length - 1];
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (lengths[middle] <= far) low = middle;
+    else high = middle;
+  }
+  const t = (far - lengths[low]) / (lengths[high] - lengths[low] || 1);
+  const [a, b] = [path[low], path[high]];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] && b[3]];
+}
+
+// ---- ui/map/paper.js
+/**
+ * The sheet the map is drawn on: old paper with torn edges, and on top of the ink the folds,
+ * the wear and the stains. Also the border, the compass rose and the title.
+ */
+
+
+const PAPER_TINTS = { middle: '#f2e2b9', rim: '#dcc18c', torn: '#f6ebcd' };
+/** From the edge of the picture to the outer line of the border, and the width of the border. */
+const SHEET_MARGIN = { wide: 34, narrow: 25 };
+const SHEET_BORDER = 9;
+const GRAIN_TILE = 192;
+
+/** Space for the title, and how large it is drawn. Too small a window has none. */
+const TITLE_BOX = { width: 232, height: 104 };
+
+/** Everything about a sheet of one size. Keep it for as long as the size stays the same. */
+class Paper {
+  constructor(width, height, ratio) {
+    Object.assign(this, { width, height, ratio });
+    const narrow = Math.min(width, height) < 520;
+    this.margin = narrow ? SHEET_MARGIN.narrow : SHEET_MARGIN.wide;
+    const inner = this.margin + SHEET_BORDER;
+    /** Left, top, right and bottom of the land on the sheet. */
+    this.window = [inner, inner, width - inner, height - inner];
+    this.titleSize = height < 430 || width < 300 ? 0 : narrow ? 0.8 : 1;
+    this.roseSize = narrow ? 0.68 : 1;
+    const rng = createRng(5);
+    const edge = tornEdge(width, height, rng);
+    this.sheet = this.#layer((g) => drawSheet(g, width, height, edge, rng));
+    this.wear = this.#layer((g) => {
+      tracePath(g, edge);
+      g.clip();
+      drawWear(g, width, height, rng);
+    });
+  }
+
+  #layer(draw) {
+    const canvas = new OffscreenCanvas(Math.round(this.width * this.ratio), Math.round(this.height * this.ratio));
+    const g = canvas.getContext('2d');
+    g.scale(this.ratio, this.ratio);
+    draw(g);
+    return canvas;
+  }
+
+  /** Where the title and the compass rose are, as left, top, right and bottom. */
+  get furniture() {
+    const [left, top, right, bottom] = this.window;
+    const boxes = [[right - 104 * this.roseSize, top, right, top + 116 * this.roseSize]];
+    const s = this.titleSize;
+    if (s) boxes.push([left, bottom - (TITLE_BOX.height + 22) * s, left + (TITLE_BOX.width + 22) * s, bottom]);
+    return boxes;
+  }
+
+  /** The border with its ticks, the compass rose, and the title with the scale. */
+  drawFurniture(g, { x, z, scale }) {
+    const { width, height, margin } = this;
+    const metres = [50, 100, 200, 500, 1000, 2000].find((m) => m * scale > 62) ?? 2000;
+    g.lineJoin = 'miter';
+    g.lineCap = 'butt';
+    g.setLineDash([]);
+    g.strokeStyle = INK;
+    for (const [inset, line] of [[margin, 2], [margin + 3, 0.8], [margin + SHEET_BORDER, 1]]) {
+      g.lineWidth = line;
+      g.strokeRect(inset, inset, width - inset * 2, height - inset * 2);
+    }
+    this.#ticks(g, { x, z, scale, step: metres / 2 });
+    for (const cx of [margin + SHEET_BORDER / 2, width - margin - SHEET_BORDER / 2]) for (const cy of [margin + SHEET_BORDER / 2, height - margin - SHEET_BORDER / 2]) inkCorner(g, cx, cy);
+    const [, top, right] = this.window;
+    inkRose(g, right - 54 * this.roseSize, top + 64 * this.roseSize, this.roseSize);
+    if (this.titleSize) this.#title(g, metres, scale);
+  }
+
+  /** Every second stretch of the border is dark. They move with the land. */
+  #ticks(g, { x, z, scale, step }) {
+    const { width, height, margin } = this;
+    const [near, far] = [margin + 3, margin + SHEET_BORDER];
+    g.fillStyle = INK;
+    for (const [middle, long, bar] of [
+      [x, width, (from, size) => [near, height - far].forEach((y) => g.fillRect(from, y, size, far - near))],
+      [z, height, (from, size) => [near, width - far].forEach((at) => g.fillRect(at, from, far - near, size))],
+    ]) {
+      const first = Math.floor((middle - long / 2 / scale) / step);
+      for (let i = first; (i * step - middle) * scale < long / 2; i++) {
+        if (i & 1) continue;
+        const from = clamp(long / 2 + (i * step - middle) * scale, far, long - far);
+        const to = clamp(long / 2 + ((i + 1) * step - middle) * scale, far, long - far);
+        if (to > from) bar(from, to - from);
+      }
+    }
+  }
+
+  #title(g, metres, scale) {
+    const [left, , , bottom] = this.window;
+    const { width, height } = TITLE_BOX;
+    const s = this.titleSize;
+    g.save();
+    g.translate(left + 12 * s, bottom - (height + 10) * s);
+    g.scale(s, s);
+    inkScroll(g, width, height);
+    g.textAlign = 'center';
+    g.fillStyle = '#4d2a1c';
+    g.font = `italic 29px ${SERIF}`;
+    g.fillText('Puddlewick', width / 2, 37);
+    g.font = `italic 14.5px ${SERIF}`;
+    g.fillText('and the Country Round About', width / 2, 56);
+    const long = (metres * scale) / s;
+    const [from, y] = [(width - long) / 2, 69];
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? '#f3e6c3' : INK;
+      g.fillRect(from + (i * long) / 4, y, long / 4, 5);
+    }
+    g.lineWidth = 1;
+    g.strokeStyle = INK;
+    g.strokeRect(from, y, long, 5);
+    g.fillStyle = INK;
+    g.font = `italic 13px ${SERIF}`;
+    g.fillText(metres < 1000 ? `${metres} paces` : `${metres / 1000} thousand paces`, width / 2, y + 18);
+    g.restore();
+  }
+}
+
+/** The outline of a sheet that has been carried in many pockets. */
+function tornEdge(width, height, rng) {
+  const sides = [[0, 0, 1, 0, width], [width, 0, 0, 1, height], [width, height, -1, 0, width], [0, height, 0, -1, height]];
+  const edge = [];
+  sides.forEach(([x, y, dx, dy, long], side) => {
+    const tears = Array.from({ length: Math.round(long / 260) }, () => ({ at: rng.range(40, long - 40), deep: rng.range(4, 9), wide: rng.range(4, 11) }));
+    for (let at = 18; at < long - 18; at += 3.5) {
+      let inset = 6 + valueNoise(at / 90, side * 7, 55) * 6 + valueNoise(at / 17, side * 7, 56) * 3.6 + rng.next() * 1.3;
+      for (const tear of tears) inset += tear.deep * Math.max(0, 1 - Math.abs(at - tear.at) / tear.wide);
+      // Corners are worn round.
+      inset += 7 * Math.max(0, 1 - (Math.min(at, long - at) - 18) / 24) ** 2;
+      edge.push([x + dx * at - dy * inset, y + dy * at + dx * inset]);
+    }
+  });
+  return edge;
+}
+
+function tracePath(g, points) {
+  g.beginPath();
+  for (const [x, y] of points) g.lineTo(x, y);
+  g.closePath();
+}
+
+function drawSheet(g, width, height, edge, rng) {
+  g.save();
+  Object.assign(g, { shadowColor: 'rgba(0, 0, 0, 0.7)', shadowBlur: 9, shadowOffsetY: 3 });
+  tracePath(g, edge);
+  // Where paper tears, its pale inside shows.
+  g.fillStyle = PAPER_TINTS.torn;
+  g.fill();
+  g.restore();
+  g.save();
+  tracePath(g, edge);
+  g.clip();
+  const [cx, cy] = [width / 2, height / 2];
+  tracePath(g, edge.map(([x, y], i) => {
+    const away = 1.4 + valueNoise(i / 5, 3, 57) * 2.6;
+    const long = Math.hypot(cx - x, cy - y);
+    return [x + ((cx - x) / long) * away, y + ((cy - y) / long) * away];
+  }));
+  g.fillStyle = PAPER_TINTS.middle;
+  g.fill();
+  g.clip();
+  const age = g.createRadialGradient(cx, cy, Math.min(width, height) * 0.3, cx, cy, Math.hypot(width, height) * 0.54);
+  age.addColorStop(0, 'rgba(211, 180, 123, 0)');
+  age.addColorStop(1, PAPER_TINTS.rim);
+  g.fillStyle = age;
+  g.fillRect(0, 0, width, height);
+  for (let i = 0; i < (width * height) / 20000; i++) {
+    const [x, y, r] = [rng.next() * width, rng.next() * height, rng.range(40, 210)];
+    inkBlot(g, x, y, r, rng.chance(0.55) ? 'rgba(160, 112, 58, 0.11)' : 'rgba(255, 247, 220, 0.2)');
+  }
+  // Hands and weather have browned the rim.
+  tracePath(g, edge);
+  for (const [line, alpha] of [[46, 0.05], [28, 0.07], [14, 0.1], [5, 0.16]]) {
+    g.strokeStyle = `rgba(112, 66, 26, ${alpha})`;
+    g.lineWidth = line;
+    g.stroke();
+  }
+  g.restore();
+}
+
+function inkBlot(g, x, y, r, color) {
+  const stain = g.createRadialGradient(x, y, 0, x, y, r);
+  stain.addColorStop(0, color);
+  stain.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  g.fillStyle = stain;
+  g.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function drawWear(g, width, height, rng) {
+  g.fillStyle = g.createPattern(grainTile(rng), 'repeat');
+  g.fillRect(0, 0, width, height);
+  for (let i = 0; i < (width * height) / 5200; i++) {
+    const [x, y, turn, long] = [rng.next() * width, rng.next() * height, rng.range(0, 6.3), rng.range(3, 11)];
+    g.globalAlpha = rng.range(0.06, 0.22);
+    stroke(g, [[x, y], [x + Math.cos(turn) * long, y + Math.sin(turn) * long], [x + Math.cos(turn + 0.5) * long * 1.7, y + Math.sin(turn + 0.5) * long * 1.7]], rng.chance(0.6) ? '#7a5530' : '#fff6dc', 0.7);
+  }
+  g.globalAlpha = 1;
+  mugRing(g, width * 0.71, height * 0.77, Math.min(46, width * 0.09));
+  const [across, down] = width > height ? [4, 2] : [2, height > width * 1.7 ? 4 : 3];
+  for (let i = 1; i < across; i++) inkFold(g, (width * i) / across + rng.range(-4, 4), height, false, i % 2, rng);
+  for (let i = 1; i < down; i++) inkFold(g, (height * i) / down + rng.range(-4, 4), width, true, i % 2, rng);
+  // Folds that cross wear thin.
+  for (let i = 1; i < across; i++) for (let j = 1; j < down; j++) inkBlot(g, (width * i) / across, (height * j) / down, 13, 'rgba(255, 248, 226, 0.36)');
+}
+
+/** A fold across the sheet: one side catches the light, the other lies in shade, and the ink has flaked off the edge. */
+function inkFold(g, at, long, level, up, rng) {
+  g.save();
+  if (level) g.transform(0, 1, 1, 0, 0, 0);
+  const shade = g.createLinearGradient(at - 64, 0, at + 64, 0);
+  const [before, after] = up ? ['rgba(255, 246, 218, 0.24)', 'rgba(92, 54, 20, 0.19)'] : ['rgba(92, 54, 20, 0.16)', 'rgba(255, 246, 218, 0.26)'];
+  const gone = (color) => color.replace(/[\d.]+\)$/, '0)');
+  shade.addColorStop(0, gone(before));
+  shade.addColorStop(0.495, before);
+  shade.addColorStop(0.505, after);
+  shade.addColorStop(1, gone(after));
+  g.fillStyle = shade;
+  g.fillRect(at - 64, 0, 128, long);
+  const wobble = (y) => at + (valueNoise(y / 60, at, 58) - 0.5) * 2.4;
+  for (let y = 0; y < long; y += 7) {
+    const worn = rng.next();
+    stroke(g, [[wobble(y), y], [wobble(y + 7), y + 7]], `rgba(255, 249, 230, ${lerp(0.18, 0.75, worn * worn)})`, 0.7 + worn);
+    stroke(g, [[wobble(y) + 1.3, y], [wobble(y + 7) + 1.3, y + 7]], 'rgba(84, 48, 18, 0.26)', 0.8);
+  }
+  g.restore();
+}
+
+/** Somebody put a mug of tea on it. */
+function mugRing(g, x, y, r) {
+  g.setLineDash([]);
+  for (let i = 0; i < 60; i++) {
+    const turn = (i / 60) * Math.PI * 2;
+    const wet = valueNoise(i / 6, 2, 59);
+    g.strokeStyle = `rgba(122, 76, 34, ${0.05 + 0.2 * wet * wet})`;
+    g.lineWidth = 1.5 + wet * 3;
+    g.beginPath();
+    g.arc(x, y, r + (wet - 0.5) * 1.5, turn, turn + 0.12);
+    g.stroke();
+  }
+}
+
+/** Fine grain that repeats. */
+function grainTile(rng) {
+  const canvas = new OffscreenCanvas(GRAIN_TILE, GRAIN_TILE);
+  const image = new ImageData(GRAIN_TILE, GRAIN_TILE);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const light = rng.next();
+    image.data.set(light > 0.5 ? [255, 246, 216, (light - 0.5) * 62] : [88, 54, 24, (0.5 - light) * 74], i);
+  }
+  canvas.getContext('2d').putImageData(image, 0, 0);
+  return canvas;
+}
+
+/** A parchment with rolled ends for the title. */
+function inkScroll(g, width, height) {
+  g.setLineDash([]);
+  g.lineJoin = 'round';
+  g.save();
+  Object.assign(g, { shadowColor: 'rgba(70, 40, 14, 0.5)', shadowBlur: 7, shadowOffsetY: 2 });
+  fillShape(g, [[0, 9], [width, 9], [width, height - 3], [0, height - 3]], '#efdfb6');
+  g.restore();
+  stroke(g, [[0, 9], [width, 9]], INK, 1.3);
+  stroke(g, [[0, height - 3], [width, height - 3]], INK, 1.3);
+  stroke(g, [[14, 14], [width - 14, 14], [width - 14, height - 8], [14, height - 8], [14, 14]], 'rgba(74, 50, 32, 0.55)', 0.7);
+  for (const [x, turned] of [[0, 1], [width, -1]]) {
+    g.fillStyle = '#d9bf88';
+    g.strokeStyle = INK;
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.roundRect(x - 6, 4, 12, height - 2, 6);
+    g.fill();
+    g.stroke();
+    stroke(g, [[x + turned * 2, 10], [x + turned * 2, height - 8]], 'rgba(74, 50, 32, 0.5)', 0.8);
+  }
+  inkMoth(g, width / 2, 8, 0.95);
+}
+
+/** A moth with open wings. It marks the title and the north. */
+function inkMoth(g, x, y, s) {
+  const at = ([mx, my]) => [x + mx * s, y + my * s];
+  for (const side of [-1, 1]) {
+    const upper = [[0, -2], [side * 6, -8], [side * 15, -8], [side * 13, -1], [side * 2, 2]].map(at);
+    const lower = [[side * 1, 1], [side * 10, 1], [side * 8, 7], [side * 3, 6]].map(at);
+    for (const wing of [lower, upper]) {
+      fillShape(g, wing, '#f4e7c6');
+      stroke(g, [...wing, wing[0]], INK, 1.1);
+    }
+    stroke(g, [[side * 5, -4], [side * 10, -5]].map(at), INK, 1.6);
+    stroke(g, [[0, -5], [side * 2, -10], [side * 5, -12]].map(at), INK, 0.8);
+  }
+  stroke(g, [[0, -5], [0, 6]].map(at), INK, 2.6 * s);
+}
+
+function inkCorner(g, x, y) {
+  const r = SHEET_BORDER / 2 + 2.5;
+  fillShape(g, [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], '#ecd9ab');
+  stroke(g, [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r], [x - r, y - r]], INK, 1.2);
+  fillShape(g, [[x, y - r + 2], [x + r - 2, y], [x, y + r - 2], [x - r + 2, y]], INK);
+}
+
+/** The compass rose: sixteen points, and a moth in the north. */
+function inkRose(g, x, y, s) {
+  g.save();
+  g.translate(x, y);
+  g.scale(s, s);
+  g.setLineDash([]);
+  g.lineJoin = 'miter';
+  const at = (turn, r) => [Math.sin(turn) * r, -Math.cos(turn) * r];
+  const circle = (r, line, color) => {
+    g.beginPath();
+    g.arc(0, 0, r, 0, 7);
+    if (color) {
+      g.fillStyle = color;
+      g.fill();
+    }
+    g.strokeStyle = INK;
+    g.lineWidth = line;
+    g.stroke();
+  };
+  circle(29, 1, 'rgba(244, 231, 198, 0.8)');
+  circle(26, 0.7);
+  for (let i = 0; i < 32; i++) stroke(g, [at((i * Math.PI) / 16, 26), at((i * Math.PI) / 16, 29)], INK, 0.8);
+  for (const [first, long, foot] of [[1, 20, 4.5], [0, 27, 6], [-1, 41, 8]]) {
+    const many = first === 1 ? 8 : 4;
+    const offset = first === 1 ? Math.PI / 8 : first === 0 ? Math.PI / 4 : 0;
+    for (let i = 0; i < many; i++) {
+      const turn = offset + (i * Math.PI * 2) / many;
+      for (const [side, color] of [[-1, '#f4e7c6'], [1, first === -1 ? '#a8402c' : INK]]) {
+        const half = [at(turn, long), at(turn + side * (Math.PI / many), foot), [0, 0]];
+        fillShape(g, half, color);
+        stroke(g, [...half, half[0]], INK, 0.8);
+      }
+    }
+  }
+  circle(4, 1, '#e0b25a');
+  inkMoth(g, 0, -49, 0.8);
+  g.textAlign = 'center';
+  g.font = `italic 13px ${SERIF}`;
+  g.fillStyle = INK;
+  for (const [letter, lx, ly] of [['E', 47, 4.5], ['S', 0, 54], ['W', -48, 4.5]]) g.fillText(letter, lx, ly);
+  g.restore();
+}
+
+// ---- ui/map.js
+/**
+ * The map: ink and watercolour on old paper. It starts with what people in Puddlewick know,
+ * and a little hearsay in faint ink. The rest is drawn in as you walk.
+ *
+ * In src/ui/map/: `known.js` holds what you know, `lay.js` what the land looks like from far
+ * away, `growth.js` which plant stands where, `ink.js` and `icons.js` how things are drawn,
+ * `names.js` finds room for the lettering, and `paper.js` makes the sheet.
+ */
+
+
+/** Places everyone in Puddlewick can point to. */
+const KNOWN = new Set(['town', 'city', 'bridge', 'ferry', 'cottage', 'sitters', 'bench', 'falls']);
+/** Who gets room for a name first, and the size of the letters. */
+const RANKS = [['town', 21], ['city', 21], ['creepwood', 20], ['bridge', 15], ['cottage', 15], ['ferry', 15], ['gate', 15], ['halfway', 15], ['forge', 15]];
+const COMMON = 14;
+
+/** Pixels around what the map shows first. The top needs room for a name and a note. */
+const FRAMING = { sides: 62, top: 92, bottom: 40 };
+const REGION_INK = '#5f3219';
+const ZOOM = { most: 3, first: [0.25, 0.64] };
+/** From this scale on you see single houses. */
+const CLOSE = { town: 0.58, city: 0.42, farms: 0.26, spans: 0.2 };
+/** What is drawn in the sea, and how large in metres. */
+const AT_SEA = [{ draw: drawShip, x: -2620, z: -900, size: 210 }, { draw: drawBeast, x: -2590, z: 930, size: 300 }];
+/** Names of wide stretches of land, along lines. */
+const REGIONS = [
+  { name: 'THE GRINDSTONES', size: 23, spread: 15, line: [[3690, 1900], [3600, 900], [3640, -200], [3600, -1400], [3660, -3000], [3640, -4000]] },
+  { name: 'THE COLD SOUP', size: 15, spread: 9, line: [[-2580, 740], [-2640, 0], [-2580, -720]], seen: true },
+];
+
+class WorldMap {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.known = new Known();
+    this.view = { x: 0, z: 0, scale: 0.72 };
+    this.ink = new OffscreenCanvas(1, 1);
+    this.washed = new OffscreenCanvas(1, 1);
+    this.forget();
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      this.zoom(Math.exp(-clamp(event.deltaY, -60, 60) * 0.0025), event.offsetX, event.offsetY);
+    }, { passive: false });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!event.buttons) return;
+      this.pan(-event.movementX / this.view.scale, -event.movementY / this.view.scale);
+    });
+  }
+
+  /** Back to what everyone in Puddlewick knows. */
+  forget() {
+    this.#survey();
+    this.known.startAtHome();
+  }
+
+  /** Looks the country over once, which takes a moment. */
+  #survey() {
+    if (this.lay?.roads === LAND.roads) return;
+    this.lay = new Lay();
+    this.growth = new Growth(this.lay);
+    this.rivers = allRivers();
+    // Nobody at home has seen the Mickle. They draw it roughly where it must be.
+    const mickle = LAND.rivers.list[0].points;
+    const guess = mickle.filter((_, i) => i % 55 === 0).map(({ x, z }, i) => ({ x: x + (hash2(i, 1, 60) - 0.5) * 420, z }));
+    this.hearsay = evenly(rounded(guess));
+  }
+
+  reveal(x, z, radius) {
+    this.known.reveal(x, z, radius);
+  }
+
+  knows(x, z) {
+    return this.known.has(x, z);
+  }
+
+  /** Marks places you were told about, such as `['forge']`. */
+  learn(ids) {
+    this.known.learn(ids);
+  }
+
+  /** Copies everything from a mapmaker's good map. */
+  study() {
+    this.known.study();
+  }
+
+  pack() {
+    return this.known.pack();
+  }
+
+  unpack(saved) {
+    this.known.unpack(saved);
+  }
+
+  /** @param {number} [px] @param {number} [py] the point on the canvas that stays where it is */
+  zoom(factor, px = this.size[0] / 2, py = this.size[1] / 2) {
+    const { view } = this;
+    const before = view.scale;
+    view.scale = clamp(before * factor, this.#widest(), ZOOM.most);
+    const shift = 1 / before - 1 / view.scale;
+    this.pan((px - this.size[0] / 2) * shift, (py - this.size[1] / 2) * shift);
+  }
+
+  /** The scale at which the whole country fits on the sheet. */
+  #widest() {
+    const [left, top, right, bottom] = this.paper.window;
+    return Math.min((right - left) / (SHEET.east - SHEET.west), (bottom - top) / (SHEET.south - SHEET.north)) * 0.97;
   }
 
   pan(x, z) {
-    this.view.x = clamp(this.view.x + x, WEST, EAST);
-    this.view.z = clamp(this.view.z + z, NORTH, SOUTH);
+    this.view.x = clamp(this.view.x + x, SHEET.west, SHEET.east);
+    this.view.z = clamp(this.view.z + z, SHEET.north, SHEET.south);
     this.draw();
   }
 
   /** @param {{hero, found:Set<string>, friendsWait:boolean, ponies:{x,z}|null, hunch:{x,z,far:number}|null}} marks what to show besides the land */
   open(marks) {
     Object.assign(this, marks);
+    this.#survey();
     const { hero } = marks;
     Object.assign(this.view, { x: hero.x + 120, z: hero.z });
-    if (marks.friendsWait) {
+    if (marks.friendsWait && this.#fitSheet()) {
       // Show the whole way to them, whether you take the bridge or the ferry.
-      const { width, height: tall } = this.canvas.getBoundingClientRect();
+      const [left, top, right, bottom] = this.paper.window;
       const ends = [hero, { x: 0, z: 0 }, FERRY, placeById('cottage')];
       const [west, east] = [Math.min, Math.max].map((most) => most(...ends.map(({ x }) => x)));
       const [north, south] = [Math.min, Math.max].map((most) => most(...ends.map(({ z }) => z)));
-      const scale = clamp(Math.min(((width || 800) - FRAMING.sides * 2) / (east - west), ((tall || 600) - FRAMING.top - FRAMING.bottom) / (south - north)), 0.3, 1);
+      const scale = clamp(Math.min((right - left - FRAMING.sides * 2) / (east - west), (bottom - top - FRAMING.top - FRAMING.bottom) / (south - north)), ...ZOOM.first);
       Object.assign(this.view, { scale, x: (west + east) / 2, z: (north + south) / 2 - (FRAMING.top - FRAMING.bottom) / 2 / scale });
     }
     this.draw();
   }
 
-  draw() {
+  /** Keeps the canvas and the paper as large as they look on screen. Returns false while they are hidden. */
+  #fitSheet() {
     const { canvas } = this;
+    const { width, height } = canvas.getBoundingClientRect();
+    if (width < 80 || height < 80) return false;
     const ratio = Math.min(2, devicePixelRatio || 1);
-    const box = canvas.getBoundingClientRect();
-    if (!box.width) return;
-    canvas.width = Math.round(box.width * ratio);
-    canvas.height = Math.round(box.height * ratio);
+    this.size = [width, height];
+    if (this.paper?.width === width && this.paper.height === height && this.paper.ratio === ratio) return true;
+    this.paper = new Paper(width, height, ratio);
+    for (const sheet of [canvas, this.ink]) Object.assign(sheet, { width: Math.round(width * ratio), height: Math.round(height * ratio) });
+    return true;
+  }
+
+  draw() {
+    if (!this.#fitSheet()) return;
+    const { canvas, paper, size: [width, height] } = this;
+    this.view.scale = Math.max(this.view.scale, this.#widest());
     const g = canvas.getContext('2d');
-    g.scale(ratio, ratio);
-    this.size = [box.width, box.height];
-    /** What is written or drawn so far, as `[left, top, right, bottom]`: names keep clear of it. */
-    this.taken = [[box.width - 110, 24, box.width - 30, 118], [30, box.height - 74, 170, box.height - 30]];
-    this.#paper(g);
-    g.lineCap = g.lineJoin = 'round';
-    this.#coast(g);
-    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * sillWidth(z)]);
-    stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
-    this.#line(g, river, (path) => this.#river(g, path));
-    for (const { points } of LAND.rivers.list) this.#line(g, points.map(({ x, z, wide }) => [x, z, 26 * wide]), (path) => this.#river(g, path));
-    for (const { points, size } of LAND.roads.list) {
-      const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
-      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps), Math.min(6, points.length));
-    }
-    this.#glyphs(g);
-    this.#places(g);
-    this.#hero(g);
-    this.#frame(g);
+    g.setTransform(paper.ratio, 0, 0, paper.ratio, 0, 0);
+    Object.assign(g, { lineCap: 'round', lineJoin: 'round', textAlign: 'center' });
+    g.clearRect(0, 0, width, height);
+    g.drawImage(paper.sheet, 0, 0, width, height);
+
+    const [left, top, right, bottom] = paper.window;
+    g.save();
+    g.beginPath();
+    g.rect(left, top, right - left, bottom - top);
+    g.clip();
+    this.#drawWashes(g);
+    const places = this.#shownPlaces();
+    const names = this.#letter(g, places);
+    const growth = this.#growthInView(names);
+    this.#drawHearsay(g, growth);
+    this.#drawInk(growth);
+    g.drawImage(this.ink, 0, 0, width, height);
+    this.#drawMarks(g, places);
+    names.write();
+    g.restore();
+
+    paper.drawFurniture(g, this.view);
+    g.drawImage(paper.wear, 0, 0, width, height);
+    this.#drawHero(g);
   }
 
   #at(x, z) {
     return [this.size[0] / 2 + (x - this.view.x) * this.view.scale, this.size[1] / 2 + (z - this.view.z) * this.view.scale];
   }
 
-  #paper(g) {
-    const [w, h] = this.size;
-    g.fillStyle = '#e4cf9f';
-    g.fillRect(0, 0, w, h);
-    const rng = createRng(5);
-    for (let i = 0; i < 46; i++) {
-      const [x, y, r] = [rng.next() * w, rng.next() * h, 40 + rng.next() * 190];
-      const stain = g.createRadialGradient(x, y, 0, x, y, r);
-      stain.addColorStop(0, rng.chance(0.5) ? 'rgba(150, 104, 52, 0.10)' : 'rgba(255, 244, 214, 0.16)');
-      stain.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      g.fillStyle = stain;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    g.fillStyle = 'rgba(96, 62, 30, 0.10)';
-    for (let i = 0; i < 900; i++) g.fillRect(rng.next() * w, rng.next() * h, 1 + rng.next() * 2, 1);
+  /** The land in view, and some metres more on all sides. */
+  #inView(more = 0) {
+    const { size: [width, height], view: { x, z, scale } } = this;
+    return { west: x - width / 2 / scale - more, east: x + width / 2 / scale + more, north: z - height / 2 / scale - more, south: z + height / 2 / scale + more };
   }
 
-  /** Splits a line into the stretches you have explored. Scraps of less than `least` points are left out. */
-  #line(g, points, drawPath, least = 2) {
-    let path = [];
-    const flush = () => {
-      if (path.length >= least) drawPath(path);
-      path = [];
+  /** Puts a picture of the whole country where it belongs. */
+  #spread(g, picture) {
+    const { scale } = this.view;
+    g.drawImage(picture, ...this.#at(SHEET.west, SHEET.north), (SHEET.east - SHEET.west) * scale, (SHEET.south - SHEET.north) * scale);
+  }
+
+  #drawWashes(g) {
+    const soft = this.known.soft();
+    if (this.washedFrom !== soft.version || this.washedLay !== this.lay) {
+      const { wash } = this.lay;
+      Object.assign(this.washed, { width: wash.width, height: wash.height });
+      const w = this.washed.getContext('2d');
+      w.drawImage(wash, 0, 0);
+      w.globalCompositeOperation = 'destination-in';
+      w.drawImage(soft.canvas, 0, 0, wash.width, wash.height);
+      Object.assign(this, { washedFrom: soft.version, washedLay: this.lay });
+    }
+    g.globalCompositeOperation = 'multiply';
+    this.#spread(g, this.washed);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  // ---- what is written where
+
+  #shownPlaces() {
+    const { known, found, friendsWait, view: { scale } } = this;
+    const shown = PLACES.filter(({ id, x, z }) => found.has(id) || known.learned.has(id) || (KNOWN.has(id) && known.has(x, z)) || id === 'creepwood' || (id === 'cottage' && friendsWait));
+    const grown = clamp(0.8 + scale * 0.3, 0.82, 1.25);
+    return shown.map((place) => {
+      const rank = RANKS.findIndex(([id]) => id === place.id);
+      const close = scale > (CLOSE[place.id] ?? Infinity);
+      // The raft belongs in the middle of the river.
+      const [x, y] = this.#at(...(place.id === 'ferry' ? [FERRY.x, FERRY.z] : [place.x, place.z]));
+      const [half, tall] = extentOf(place.icon).map((length) => length * grown);
+      const around = close ? place.radius * scale * 0.8 : 0;
+      return { place, x, y, close, grown, half: Math.max(half, around), tall: Math.max(tall, around), rank: rank < 0 ? RANKS.length : rank, letters: RANKS[rank]?.[1] ?? COMMON };
+    }).sort((a, b) => a.rank - b.rank);
+  }
+
+  #letter(g, places) {
+    const { view: { scale }, friendsWait, ponies, hunch, known } = this;
+    const names = new Names(g, this.paper.window.map((edge, i) => edge + (i < 2 ? 3 : -3)));
+    for (const box of this.paper.furniture) names.take(...box);
+    for (const { place, x, y, half, tall } of places) if (place.icon !== 'wood') names.take(x - half, y - tall, x + half, y + Math.max(10, tall * 0.7));
+    // Everything that is drawn takes its room before the first name.
+    const notes = [];
+    if (friendsWait) notes.push({ text: 'your friends are here', at: this.#crossAt(), half: 9, size: 15, below: -14, color: RED });
+    if (ponies) notes.push({ text: 'ponies', at: this.#horseshoeAt(), half: 10, size: 14, below: 22, color: RED });
+    if (hunch && !known.learned.has('forge')) notes.push({ text: 'a smith, about here?', at: this.#at(hunch.x, hunch.z), half: 12, size: COMMON, below: 24 });
+    for (const { at: [x, y], half } of notes) names.take(x - half, y - half, x + half, y + half);
+    const putPlace = ({ place, x, y, close, half, tall, letters }) => {
+      const wood = place.icon === 'wood';
+      const below = wood ? 6 : close ? place.radius * scale + 14 : Math.max(10, tall * 0.7) + letters * 0.9;
+      names.put(place.name, x, y, letters, { below, beside: place.id === 'ferry' ? 34 * scale + 8 : half + 5, spread: wood ? 2 : 0 });
     };
-    for (const [x, z, wide] of points) {
-      if (this.knows(x, z)) path.push([...this.#at(x, z), wide]);
-      else flush();
+    const first = places.filter(({ place }) => place.id === 'town' || place.id === 'cottage');
+    first.forEach(putPlace);
+    for (const { text, at, half, size, below, color } of notes) names.put(text, ...at, size, { below, beside: half + 5, color });
+    places.filter((entry) => !first.includes(entry)).forEach(putPlace);
+    if (scale > 1.2) names.put('home', ...this.#at(HOME.x, HOME.z + 7), 13, { below: 8 });
+    this.#letterWater(names);
+    for (const { name, size, spread, line, seen } of REGIONS) {
+      const path = evenly(rounded(line.map(([x, z]) => ({ x, z })))).map(({ x, z }) => [...this.#at(x, z), 0, !seen || known.has(x, z)]);
+      const letters = clamp(size * (0.75 + scale * 0.5), 13, 30);
+      // On a small sheet the letters move together.
+      [1, 0.5, 0.15].some((tight) => names.along(name, path, letters, { color: REGION_INK, spread: spread * tight * clamp(0.6 + scale, 0.7, 1.6) }));
     }
-    flush();
+    if (this.found.has('halfway')) {
+      const { x, z } = placeById('halfway');
+      names.put('THE UNHEDGED', ...this.#at(x + 300, z - 330), 17, { below: 0, spread: 7, color: REGION_INK });
+    }
+    return names;
   }
 
-  #river(g, path) {
-    for (const [color, edge, least] of [[INK, 0, 3], ['#c9c3a4', 2.4, 1.4]]) {
-      for (let i = 0; i + 1 < path.length; i++) stroke(g, path.slice(i, i + 2), color, Math.max(least, path[i][2] * this.view.scale - edge));
-    }
-  }
-
-  #coast(g) {
-    for (const [index, offset] of [0, 26, 60].entries()) {
-      const points = rangeOf(NORTH, SOUTH, 40).map((z) => {
-        let x = -1000;
-        while (x > WEST && height(x, z) > 0) x -= 12;
-        return [x - offset, z];
-      });
-      this.#line(g, points, (path) => stroke(g, path, index ? FADED : INK, index ? 1 : 1.8));
-    }
-  }
-
-  #glyphs(g) {
-    const gap = this.view.scale < 0.24 ? 150 : 75;
-    const [w, h] = this.size;
-    const [left, top] = [this.view.x - w / 2 / this.view.scale, this.view.z - h / 2 / this.view.scale];
-    const right = left + w / this.view.scale;
-    const bottom = top + h / this.view.scale;
-    for (let row = Math.floor(top / gap) - 1; row <= bottom / gap + 2; row++) {
-      for (let column = Math.floor(left / gap) - 1; column <= right / gap + 1; column++) {
-        const x = (column + hash2(column, row, 4) * 0.8) * gap;
-        const z = (row + hash2(column, row, 5) * 0.8) * gap;
-        if (x < WEST || x > EAST || z < NORTH || z > SOUTH) continue;
-        const known = this.knows(x, z);
-        const mountain = x > 3750;
-        const rumour = creep(x, z) > 0.05;
-        if (!known && !mountain && !rumour) continue;
-        if (Math.abs(x - riverX(z)) < 45 || PLACES.some((p) => p.id !== 'creepwood' && Math.hypot(p.x - x, p.z - z) < 75)) continue;
-        if (roadEdge(x, z) < 22) continue;
-        const y = height(x, z);
-        const wet = bog(x, z) > 0.35;
-        if (y < 1.2 && !wet) continue;
-        const [px, py] = this.#at(x, z);
-        const size = gap * this.view.scale;
-        const ink = known ? INK : FADED;
-        const seed = hash2(column, row, 6);
-        if (mountain && y > 90) peak(g, px, py, size * (0.75 + Math.min(y, 900) / 800), ink, seed);
-        else if (rumour) gnarled(g, px, py, size * 0.5, seed, ink);
-        else if (known && wet) reeds(g, px, py, size * 0.2);
-        else if (known && woodland(x, z) > 0.45) tree(g, px, py, size * (0.27 + 0.1 * woodland(x, z)), seed);
-        else if (known && seed < 0.34) hill(g, px, py, size * (0.28 + y / 190));
+  #letterWater(names) {
+    const { view: { scale }, known } = this;
+    if (scale > 0.3) for (const z of FORDS) if (known.has(riverX(z), z)) names.put('ford', ...this.#at(riverX(z), z), 13, { below: NaN, beside: 16 * scale + 6, color: BLUE });
+    for (const { name, points, wide } of this.rivers) {
+      const great = name === 'the Sill' || name === 'the Mickle';
+      const letters = great ? clamp(13 + scale * 5, 14, 19) : clamp(11 + scale * 4, 11.5, 15);
+      const path = this.#pathOf(points, (i) => this.#waterWidth(wide(i)));
+      if (!names.along(name, path, letters, { color: BLUE, spread: great ? 3 : 1.5 }) && name === 'the Mickle') {
+        const guess = this.hearsay.map(({ x, z }) => [...this.#at(x, z), 6, !known.isNear(x, z)]);
+        names.along(name, guess, letters, { color: 'rgba(61, 97, 115, 0.62)', spread: 3 });
       }
     }
   }
 
-  #places(g) {
-    g.textAlign = 'center';
-    const near = this.view.scale > 0.7;
-    const shown = PLACES.filter((p) => this.found.has(p.id) || (this.knows(p.x, p.z) && KNOWN.has(p.id)) || p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait));
-    for (const p of shown) {
-      const [x, y] = this.#spotOf(p);
-      if (p.id === 'ferry') stroke(g, [-38, 38].map((along) => onCrossing(FERRY, along)).map((end) => this.#at(end.x, end.z)), INK, 1);
-      if (p.id === 'town' && near) this.#village(g);
-      else icon(g, p.icon, x, y);
-      if (p.icon !== 'wood') this.taken.push([x - 13, y - 13, x + 13, y + 9]);
+  // ---- the land
+
+  #waterWidth = (wide) => Math.max(26 * wide * this.view.scale, 1.2 + 2.2 * wide);
+
+  /** A river or road on the sheet: `[x, y, width, known]`, without points that are too close to matter. */
+  #pathOf(points, widthAt = () => 0) {
+    const every = Math.max(1, Math.round(3 / (8 * this.view.scale)));
+    const path = [];
+    for (let i = 0; i < points.length; i += every) {
+      const { x, z } = points[i];
+      path.push([...this.#at(x, z), widthAt(i), this.known.has(x, z)]);
     }
-    if (this.friendsWait) this.#mark(g, ...this.#spotOf(placeById('cottage')), 'your friends are here');
-    if (this.ponies) this.#horseshoe(g, this.ponies);
-    if (this.hunch) this.#guess(g, this.hunch);
-    for (const p of shown) {
-      const [x, y] = this.#spotOf(p);
-      const below = p.icon === 'wood' ? 0 : p.id === 'town' && near ? 76 * this.view.scale + 12 : 24;
-      this.#name(g, p.name, x, y, p.id === 'town' || p.id === 'creepwood' ? 18 : 14, { below, aside: p.id === 'ferry' ? 34 * this.view.scale + 6 : 20 });
+    const last = points.length - 1;
+    if (last % every) path.push([...this.#at(points[last].x, points[last].z), widthAt(last), this.known.has(points[last].x, points[last].z)]);
+    return path;
+  }
+
+  /** Cuts a path into the stretches that are in view. */
+  #stretches(path) {
+    const [width, height] = this.size;
+    const far = 40;
+    const runs = [];
+    let run = null;
+    path.forEach((point, i) => {
+      const inside = [point, path[i + 1] ?? point, path[i - 1] ?? point].some(([x, y]) => x > -far && y > -far && x < width + far && y < height + far);
+      if (!inside) run = null;
+      else if (run) run.push(point);
+      else runs.push(run = [point]);
+    });
+    return runs.filter((points) => points.length > 1);
+  }
+
+  /** Everything that grows or rises from the land in view, from north to south. It keeps clear of names. */
+  #growthInView(names) {
+    const { lay, known, view: { scale } } = this;
+    const area = this.#inView(60 / scale);
+    const within = ({ x, z }) => x > area.west && x < area.east && z > area.north && z < area.south + 60 / scale;
+    const all = this.growth.in(area, scale);
+    for (const { x, z, up, reign, rise } of [...lay.peaks, ...lay.hills].filter(within)) {
+      const mountain = up > 130 && x > 3500;
+      const wide = Math.min(reign, 900) * scale;
+      if (wide < (mountain ? 15 : 34) || (!mountain && riverDistance(x, z) * scale < 18)) continue;
+      const size = mountain ? clamp(wide * 0.85, 17, 88) * lerp(0.55, 1.1, clamp(up / 900, 0, 1)) : clamp(wide * 0.13, 6, 16) * lerp(0.7, 1.1, clamp(rise / 30, 0, 1));
+      all.push({ kind: mountain ? 'peak' : 'hill', x, z: z + (size * 0.35) / scale, seed: hash2(x, z, 61), size });
     }
-    const [x, y] = this.#at(4650, -560);
-    this.#label(g, 'T H E   G R I N D S T O N E S', x, y, 20);
-    const [sx, sy] = this.#at(riverX(370), 370);
-    this.#name(g, 'the Sill', sx, sy, 14, { below: NaN, aside: 13 * this.view.scale + 8 });
-    const halfway = placeById('halfway');
-    if (this.found.has('halfway')) this.#label(g, 'T H E   U N H E D G E D', ...this.#at(halfway.x - 420, halfway.z + 210), 18);
+    return all.sort((a, b) => a.z - b.z).map((glyph) => {
+      const [px, py] = this.#at(glyph.x, glyph.z);
+      return { ...glyph, px, py, known: known.has(glyph.x, glyph.z), near: known.isNear(glyph.x, glyph.z) };
+    }).filter(({ kind, px, py, size }) => !names.covers(px, py - (kind === 'peak' ? size * 0.5 : 0), Math.min(size, 16) * 0.45));
   }
 
-  /** Where a place is drawn. The raft belongs in the middle of the river. */
-  #spotOf(place) {
-    const { x, z } = place.id === 'ferry' ? FERRY : place;
-    return this.#at(x, z);
+  /** In faint ink: what everyone has heard of and nobody has seen. */
+  #drawHearsay(g, growth) {
+    for (const run of this.#stretches(this.hearsay.map(({ x, z }) => [...this.#at(x, z), 0, !this.known.isNear(x, z)]))) {
+      let part = [];
+      const flush = () => {
+        if (part.length > 3) {
+          stroke(g, part, 'rgba(96, 150, 165, 0.2)', 9);
+          stroke(g, part, 'rgba(61, 97, 115, 0.45)', 1.5, [9, 7]);
+        }
+        part = [];
+      };
+      for (const point of run) {
+        if (point[3]) part.push(point);
+        else flush();
+      }
+      flush();
+    }
+    for (const glyph of growth) if (!glyph.known && glyph.z < SHEET.south && (glyph.kind === 'peak' || glyph.kind === 'gnarled')) drawGlyph(g, glyph, glyph.px, glyph.py, glyph.size, true);
   }
 
-  /** Writes a name below its spot, or wherever else there is room. If there is none, it waits until you look closer. */
-  #name(g, text, x, y, size, { below = 24, aside = 20, color } = {}) {
-    g.font = `italic ${size}px ${SERIF}`;
-    const half = g.measureText(text).width / 2;
-    const [w, h] = this.size;
-    const inside = (left, top, right, bottom) => left > FRAME && top > FRAME && right < w - FRAME && bottom < h - FRAME;
-    const choices = [[x, y + below], [x + aside + half, y + 5], [x - aside - half, y + 5], [x, y - 20], [x, y + below + 15]];
-    for (const [cx, cy] of choices) {
-      const box = [cx - half - 3, cy - size * 0.8, cx + half + 3, cy + size * 0.3];
-      if (!inside(...box) && inside(x, y, x, y)) continue;
-      if (Number.isNaN(cy) || this.taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
-      this.taken.push(box);
-      this.#label(g, text, cx, cy, size, color);
-      return;
+  /** Everything you know for certain goes on a layer of its own, which then fades out where your knowledge ends. */
+  #drawInk(growth) {
+    const { ink, paper, lay, view: { scale } } = this;
+    const g = ink.getContext('2d');
+    g.setTransform(paper.ratio, 0, 0, paper.ratio, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, ...this.size);
+    g.lineCap = g.lineJoin = 'round';
+    for (const run of this.#stretches(lay.coast.map(({ x, z }) => this.#at(x, z)))) drawCoast(g, run);
+    if (scale > CLOSE.farms * 0.6) this.#drawFields(g);
+    drawWater(g, this.rivers.flatMap(({ points, wide }) => this.#stretches(this.#pathOf(points, (i) => this.#waterWidth(wide(i))))));
+    for (const z of FORDS) drawFord(g, this.#at(riverX(z), z), scale);
+    g.lineCap = 'butt';
+    drawRoads(g, LAND.roads.list.flatMap(({ points, size }) => this.#stretches(this.#pathOf(points)).map((path) => ({ path, size }))), scale);
+    if (scale > CLOSE.spans) {
+      for (const bridge of BRIDGES) {
+        const ends = [-1, 1].map((side) => onCrossing(bridge, side * Math.max(bridge.halfLength, 7 / scale))).map(({ x, z }) => this.#at(x, z));
+        drawSpan(g, ends, Math.max(2.6, (bridge.halfWidth + 0.6) * scale), bridge.kind === 'wood');
+      }
+    }
+    g.lineCap = 'round';
+    stroke(g, [-38, 38].map((along) => onCrossing(FERRY, along)).map(({ x, z }) => this.#at(x, z)), INK, 1);
+    for (const { draw, x, z, size } of AT_SEA) draw(g, ...this.#at(x, z), clamp((size * scale) / 60, 0.55, 2.2));
+    for (const glyph of growth) if (glyph.near) drawGlyph(g, glyph, glyph.px, glyph.py, glyph.size);
+    if (scale > CLOSE.farms) {
+      for (const { x, z, barn } of LAND.farms.list) {
+        inkHouse(g, ...this.#at(barn.x, barn.z), clamp(4 * scale, 2.4, 14), '#8f6a48');
+        inkHouse(g, ...this.#at(x, z), clamp(4.2 * scale, 2.8, 15), '#cba765');
+      }
+    }
+    g.globalCompositeOperation = 'destination-in';
+    this.#spread(g, this.known.soft().canvas);
+  }
+
+  #drawFields(g) {
+    const { west, east, north, south } = this.#inView(40);
+    for (const field of LAND.farms.fields) {
+      if (field.x < west || field.x > east || field.z < north || field.z > south) continue;
+      const [s, c] = [Math.sin(field.yaw), Math.cos(field.yaw)];
+      const inside = (side, out) => this.#at(field.x + c * side * field.halfWide + s * out * field.halfDeep, field.z - s * side * field.halfWide + c * out * field.halfDeep);
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([side, out]) => inside(side, out));
+      drawField(g, corners, field.crop, inside, field.halfWide * 2 * this.view.scale, field.halfDeep * 2 * this.view.scale);
     }
   }
 
-  /** Every house in Puddlewick, where it really stands. Yours has the red roof. */
-  #village(g) {
-    const size = 4.2 * this.view.scale;
-    for (const [hx, hz] of TOWN_HUTS) roof(g, ...this.#at(hx, hz), size, '#c9a865');
-    roof(g, ...this.#at(HOME.x, HOME.z), size * 1.15, '#b0563f');
-    const [wx, wy] = this.#at(0, 0);
-    g.setLineDash([]);
-    g.beginPath();
-    g.arc(wx, wy, Math.max(2, 1.4 * this.view.scale), 0, 7);
-    g.stroke();
-    if (this.view.scale > 1.2) this.#label(g, 'home', ...this.#at(HOME.x, HOME.z + 9), 12);
+  // ---- marks
+
+  #drawMarks(g, places) {
+    const { view: { scale }, hunch, known } = this;
+    if (hunch && !known.learned.has('forge')) drawSmudge(g, ...this.#at(hunch.x, hunch.z), hunch.far * scale);
+    for (const { place, x, y, close, grown } of [...places].reverse()) {
+      if (!close) drawIcon(g, place.icon, x, y, grown);
+      else (place.id === 'town' ? inkVillage : inkCity)(g, (...spot) => this.#at(...spot), scale);
+    }
+    if (this.friendsWait) drawCross(g, ...this.#crossAt());
+    if (this.ponies) drawHorseshoe(g, ...this.#horseshoeAt());
   }
 
-  /** Somewhere you only know roughly: a smudge that is darkest where it most likely is. */
-  #guess(g, { x, z, far }) {
+  #crossAt() {
+    const { x, z } = placeById('cottage');
     const [px, py] = this.#at(x, z);
-    const reach = far * this.view.scale;
-    const smudge = g.createRadialGradient(px, py, 0, px, py, reach);
-    smudge.addColorStop(0, 'rgba(122, 74, 34, 0.34)');
-    smudge.addColorStop(0.6, 'rgba(122, 74, 34, 0.15)');
-    smudge.addColorStop(1, 'rgba(122, 74, 34, 0)');
-    g.fillStyle = smudge;
-    g.fillRect(px - reach, py - reach, reach * 2, reach * 2);
-    g.setLineDash([4, 6]);
-    g.strokeStyle = FADED;
-    g.beginPath();
-    g.arc(px, py, reach * 0.8, 0, 7);
-    g.stroke();
-    roof(g, px, py - 2, 8);
-    this.taken.push([px - 10, py - 15, px + 10, py + 8]);
-    this.#name(g, 'a smith, about here?', px, py, 14);
+    return [px, py - 27];
   }
 
-  /** A cross and a note in red ink, as if you had added it yourself. */
-  #mark(g, x, y, text) {
-    for (const side of [-1, 1]) stroke(g, [[x - 6 * side, y - 30], [x + 6 * side, y - 18]], RED, 2.6);
-    this.taken.push([x - 9, y - 33, x + 9, y - 15]);
-    this.#name(g, text, x, y - 63, 14, { aside: 16, color: RED });
+  /** Close to the cottage the ponies stand beside it. */
+  #horseshoeAt() {
+    const [x, y] = this.#at(this.ponies.x, this.ponies.z);
+    const cottage = placeById('cottage');
+    const [hx, hy] = this.#at(cottage.x, cottage.z);
+    return Math.hypot(x - hx, y - hy) < 30 ? [hx + (x < hx ? -28 : 28), hy] : [x, y];
   }
 
-  /** Where the ponies are, in red ink too. Close to a house it stands beside it. */
-  #horseshoe(g, { x, z }) {
-    let [px, py] = this.#at(x, z);
-    const [hx, hy] = this.#spotOf(placeById('cottage'));
-    if (Math.hypot(px - hx, py - hy) < 30) [px, py] = [hx + (px < hx ? -30 : 30), hy];
-    g.setLineDash([]);
-    g.strokeStyle = RED;
-    g.lineWidth = 2.8;
-    g.beginPath();
-    g.arc(px, py - 3, 5.5, 2.3, 0.84);
-    g.lineTo(px + 4.4, py + 6);
-    g.moveTo(px - 3.7, py + 1);
-    g.lineTo(px - 4.4, py + 6);
-    g.stroke();
-    this.taken.push([px - 9, py - 11, px + 9, py + 8]);
-    this.#name(g, 'ponies', px, py, 14, { below: NaN, aside: 12, color: RED });
-  }
-
-  #label(g, text, x, y, size, color = '#5a2a1a') {
-    g.font = `italic ${size}px ${SERIF}`;
-    g.lineWidth = 4;
-    g.strokeStyle = 'rgba(228, 207, 159, 0.85)';
-    g.strokeText(text, x, y);
-    g.fillStyle = color;
-    g.fillText(text, x, y);
-  }
-
-  #hero(g) {
+  #drawHero(g) {
     const [x, y] = this.#at(this.hero.x, this.hero.z);
+    const [left, top, right, bottom] = this.paper.window;
+    if (x < left || y < top || x > right || y > bottom) return;
     g.save();
     g.translate(x, y);
     g.rotate(Math.PI - this.hero.yaw);
-    g.fillStyle = '#b8321f';
-    g.strokeStyle = '#f4e8c8';
-    g.lineWidth = 2;
+    g.setLineDash([]);
+    g.fillStyle = RED;
+    g.strokeStyle = '#f7ecd0';
+    g.lineWidth = 2.4;
     g.beginPath();
     g.moveTo(0, -11);
     g.lineTo(7, 8);
@@ -6012,160 +7706,6 @@ class WorldMap {
     g.fill();
     g.restore();
   }
-
-  #frame(g) {
-    const [w, h] = this.size;
-    const edge = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.68);
-    edge.addColorStop(0, 'rgba(90, 52, 20, 0)');
-    edge.addColorStop(1, 'rgba(90, 52, 20, 0.5)');
-    g.fillStyle = edge;
-    g.fillRect(0, 0, w, h);
-    g.setLineDash([]);
-    g.strokeStyle = INK;
-    for (const [inset, width] of [[14, 2.4], [20, 0.9]]) {
-      g.lineWidth = width;
-      g.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
-    }
-    compass(g, w - 74, 82);
-    const metres = [100, 200, 500, 1000, 2000].find((m) => m * this.view.scale > 70) ?? 2000;
-    const length = metres * this.view.scale;
-    stroke(g, [[40, h - 44], [40 + length, h - 44]], INK, 2);
-    for (const x of [40, 40 + length / 2, 40 + length]) stroke(g, [[x, h - 49], [x, h - 39]], INK, 1.4);
-    g.textAlign = 'left';
-    this.#label(g, metres < 1000 ? `${metres} paces` : `${metres / 1000} thousand paces`, 40, h - 54, 13);
-  }
-}
-
-function rangeOf(from, to, step) {
-  return Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
-}
-
-function stroke(g, points, color, width, dash = []) {
-  g.setLineDash(dash);
-  g.strokeStyle = color;
-  g.lineWidth = width;
-  g.beginPath();
-  points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.stroke();
-}
-
-function peak(g, x, y, size, ink, seed) {
-  const [w, h] = [size * 0.55, size * (0.75 + seed * 0.35)];
-  const tip = [x + (seed - 0.5) * w * 0.4, y - h];
-  g.fillStyle = ink === INK ? '#e0ca98' : '#e2cd9c';
-  g.beginPath();
-  g.moveTo(x - w, y);
-  g.lineTo(...tip);
-  g.lineTo(x + w, y);
-  g.fill();
-  stroke(g, [[x - w, y], [x - w * 0.45, y - h * 0.52], [x - w * 0.3, y - h * 0.5], tip, [x + w * 0.35, y - h * 0.55], [x + w * 0.5, y - h * 0.5], [x + w, y]], ink, 1.3);
-  for (let i = 1; i < 6; i++) {
-    const t = i / 6;
-    stroke(g, [[tip[0] + w * 0.9 * t, tip[1] + h * t], [tip[0] + w * (0.9 * t - 0.16), tip[1] + h * Math.min(1, t + 0.24)]], ink, 0.8);
-  }
-  stroke(g, [tip, [tip[0] - w * 0.1, tip[1] + h * 0.3], [tip[0] + w * 0.07, tip[1] + h * 0.52]], ink, 0.8);
-}
-
-function hill(g, x, y, size) {
-  g.setLineDash([]);
-  g.strokeStyle = INK;
-  g.lineWidth = 1;
-  g.beginPath();
-  g.moveTo(x - size, y);
-  g.quadraticCurveTo(x, y - size * 1.1, x + size, y);
-  g.stroke();
-  stroke(g, [[x + size * 0.45, y - size * 0.3], [x + size * 0.6, y - size * 0.02]], INK, 0.7);
-}
-
-function tree(g, x, y, size, seed) {
-  stroke(g, [[x, y], [x, y - size * 0.6]], INK, 1.1);
-  g.fillStyle = '#cdbd86';
-  g.beginPath();
-  if (seed < 0.5) g.ellipse(x, y - size * 1.05, size * 0.52, size * 0.6, 0, 0, 7);
-  else {
-    g.moveTo(x - size * 0.48, y - size * 0.45);
-    g.lineTo(x, y - size * 1.7);
-    g.lineTo(x + size * 0.48, y - size * 0.45);
-    g.closePath();
-  }
-  g.fill();
-  g.lineWidth = 1.1;
-  g.stroke();
-  stroke(g, [[x + size * 0.2, y - size * 1.1], [x + size * 0.28, y - size * 0.7]], INK, 0.8);
-}
-
-function gnarled(g, x, y, size, seed, ink) {
-  const lean = (seed - 0.5) * size * 0.5;
-  stroke(g, [[x, y], [x + lean, y - size * 0.7]], ink, 2);
-  for (const side of [-1, -0.4, 0.5, 1]) {
-    stroke(g, [[x + lean, y - size * 0.6], [x + lean + side * size * 0.35, y - size * (1 + 0.2 * (1 - Math.abs(side)))], [x + lean + side * size * 0.55, y - size * 0.95]], ink, 1);
-  }
-}
-
-/** A bog: a few reeds over a line of water. */
-function reeds(g, x, y, size) {
-  stroke(g, [[x - size * 1.5, y], [x + size * 1.5, y]], INK, 0.8);
-  stroke(g, [[x - size * 0.8, y + size * 0.5], [x + size * 0.9, y + size * 0.5]], INK, 0.8);
-  for (const side of [-1, 0, 1]) stroke(g, [[x + side * size * 0.4, y], [x + side * size * 0.7, y - size * (1.5 - Math.abs(side) * 0.4)]], INK, 0.9);
-}
-
-/** A little house. */
-function roof(g, x, y, s, color = '#b0563f') {
-  g.fillStyle = '#e9d8ae';
-  g.fillRect(x - s * 0.7, y - s * 0.1, s * 1.4, s);
-  stroke(g, [[x - s * 0.7, y], [x - s * 0.7, y + s * 0.9], [x + s * 0.7, y + s * 0.9], [x + s * 0.7, y]], INK, 1.2);
-  g.fillStyle = color;
-  g.beginPath();
-  g.moveTo(x - s, y);
-  g.lineTo(x + s * 0.2, y - s * 1.5);
-  g.lineTo(x + s, y);
-  g.closePath();
-  g.fill();
-  g.stroke();
-}
-
-function icon(g, kind, x, y) {
-  if (kind === 'huts') [[-13, -4, 7], [12, -6, 7], [0, 1, 8]].forEach(([ox, oy, s]) => roof(g, x + ox, y + oy, s));
-  if (kind === 'hut') roof(g, x, y - 2, 8);
-  if (kind === 'camp') stroke(g, [[x - 9, y + 5], [x, y - 9], [x + 9, y + 5], [x - 9, y + 5]], INK, 1.5);
-  if (kind === 'bridge') {
-    stroke(g, [[x - 14, y - 3], [x, y - 7], [x + 14, y - 3]], INK, 2);
-    stroke(g, [[x - 14, y + 4], [x, y], [x + 14, y + 4]], INK, 2);
-  }
-  if (kind === 'ferry') {
-    stroke(g, [[x - 15, y - 6], [x + 15, y - 6]], INK, 0.9);
-    stroke(g, [[x - 8, y], [x + 8, y], [x + 6, y + 5], [x - 6, y + 5], [x - 8, y]], INK, 1.6);
-    stroke(g, [[x, y], [x, y - 6]], INK, 1.4);
-  }
-  if (kind === 'stones') for (let i = 0; i < 5; i++) stroke(g, [[x + Math.sin(i * 1.257) * 9, y + Math.cos(i * 1.257) * 6], [x + Math.sin(i * 1.257) * 8, y + Math.cos(i * 1.257) * 6 - 8]], INK, 3);
-  if (kind === 'falls') [-5, 0, 5].forEach((o) => stroke(g, [[x + o, y - 11], [x + o + 1, y - 3], [x + o - 1, y + 6]], INK, 1.5));
-  if (kind === 'bench') stroke(g, [[x - 8, y + 4], [x - 8, y - 2], [x + 8, y - 2], [x + 8, y + 4]], INK, 2);
-  if (kind === 'mine') {
-    g.fillStyle = '#b9683e';
-    g.fillRect(x - 5, y - 8, 10, 14);
-    stroke(g, [[x - 5, y + 6], [x - 5, y - 8], [x + 5, y - 8], [x + 5, y + 6]], INK, 1.6);
-  }
-}
-
-function compass(g, x, y) {
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    const long = i % 2 ? 18 : 34;
-    const at = (turn, r) => [x + Math.sin(a + turn) * r, y - Math.cos(a + turn) * r];
-    g.fillStyle = INK;
-    g.beginPath();
-    g.moveTo(...at(0, long));
-    g.lineTo(...at(0.4, 7));
-    g.lineTo(x, y);
-    g.fill();
-    stroke(g, [at(0, long), at(-0.4, 7), [x, y]], INK, 1);
-  }
-  g.beginPath();
-  g.arc(x, y, 24, 0, 7);
-  g.stroke();
-  g.font = `italic 16px ${SERIF}`;
-  g.textAlign = 'center';
-  g.fillText('N', x, y - 39);
 }
 
 // ---- ui/wheel.js
@@ -6541,129 +8081,6 @@ function isInField(field, x, z, margin = 0) {
 /** Nine points spread over a field, its corners among them. */
 function cornersOf(field) {
   return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => beside(field, a * field.halfWide, b * field.halfDeep)));
-}
-
-// ---- world/lines.js
-/** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
-
-
-const BUCKET = 48;
-const SPACING = 8;
-
-/** Knows which pieces of which lines are close to a point. */
-class LineIndex {
-  /** @param {{west:number, east:number, north:number, south:number}} bounds @param {number} reach how far off a line is still found */
-  constructor(bounds, reach) {
-    Object.assign(this, { bounds, reach, columns: Math.ceil((bounds.east - bounds.west) / BUCKET), buckets: [] });
-  }
-
-  #bucket(x, z) {
-    const column = Math.floor((x - this.bounds.west) / BUCKET);
-    const row = Math.floor((z - this.bounds.north) / BUCKET);
-    return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
-  }
-
-  add(line, points) {
-    const { reach } = this;
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [a, b] = [points[i], points[i + 1]];
-      const piece = { line, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
-      piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
-      for (let x = Math.min(a.x, b.x) - reach; x < Math.max(a.x, b.x) + reach + BUCKET; x += BUCKET) {
-        for (let z = Math.min(a.z, b.z) - reach; z < Math.max(a.z, b.z) + reach + BUCKET; z += BUCKET) {
-          const at = this.#bucket(x, z);
-          if (at >= 0) (this.buckets[at] ??= []).push(piece);
-        }
-      }
-    }
-  }
-
-  remove(line) {
-    this.buckets = this.buckets.map((pieces) => pieces.filter((piece) => piece.line !== line));
-  }
-
-  /** Every piece that may be within reach of a point. */
-  at(x, z) {
-    return this.buckets[this.#bucket(x, z)] ?? null;
-  }
-}
-
-/** How far along a piece the closest point lies, from 0 to 1. */
-const alongPiece = ({ a, dx, dz, long }, x, z) => clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
-
-/** Takes the edge off corners. The ends stay where they are. */
-function rounded(points) {
-  let line = points;
-  for (let pass = 0; pass < 3; pass++) {
-    line = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : {
-      x: (line[i - 1].x + 2 * p.x + line[i + 1].x) / 4, z: (line[i - 1].z + 2 * p.z + line[i + 1].z) / 4,
-    }));
-  }
-  for (let pass = 0; pass < 2; pass++) {
-    const cut = [line[0]];
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [a, b] = [line[i], line[i + 1]];
-      for (const t of [0.25, 0.75]) cut.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) });
-    }
-    line = [...cut, line[line.length - 1]];
-  }
-  return line;
-}
-
-/** The same line with its points `SPACING` metres apart. */
-function evenly(line) {
-  const out = [{ ...line[0] }];
-  let left = SPACING;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [a, b] = [line[i], line[i + 1]];
-    const long = Math.hypot(b.x - a.x, b.z - a.z);
-    let gone = 0;
-    while (long - gone >= left) {
-      gone += left;
-      out.push({ x: lerp(a.x, b.x, gone / long), z: lerp(a.z, b.z, gone / long) });
-      left = SPACING;
-    }
-    left -= long - gone;
-  }
-  const [end, last] = [line[line.length - 1], out[out.length - 1]];
-  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
-  out.push({ ...end });
-  return out;
-}
-
-/** A queue that hands out the cheapest thing first. */
-class Queue {
-  items = [];
-
-  get size() {
-    return this.items.length;
-  }
-
-  push(item, cost) {
-    const { items } = this;
-    let i = items.push([item, cost]) - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if (items[up][1] <= items[i][1]) break;
-      [items[up], items[i]] = [items[i], items[up]];
-      i = up;
-    }
-  }
-
-  pop() {
-    const { items } = this;
-    const [first] = items[0];
-    const last = items.pop();
-    if (!items.length) return first;
-    items[0] = last;
-    for (let i = 0; ;) {
-      let low = i;
-      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down][1] < items[low][1]) low = down;
-      if (low === i) return first;
-      [items[low], items[i]] = [items[i], items[low]];
-      i = low;
-    }
-  }
 }
 
 // ---- world/rivers.js
