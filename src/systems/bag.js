@@ -66,6 +66,24 @@ export class Bag {
     return this.#reach.reduce((sum, store) => sum + this[store][item], 0);
   }
 
+  /** Everything you can use right now, one by one. */
+  get things() {
+    return Object.keys(GOODS).flatMap((item) => Array(this.count(item)).fill(item));
+  }
+
+  /** How many things to eat that makes. */
+  get bites() {
+    return this.things.filter((item) => GOODS[item].food).length;
+  }
+
+  /** Gives away some food, the smallest things first. Returns false if there is not enough. */
+  share(many) {
+    const food = this.things.filter((item) => GOODS[item].food).sort((a, b) => GOODS[a].food - GOODS[b].food);
+    if (food.length < many) return false;
+    for (const item of food.slice(0, many)) this.take(item);
+    return true;
+  }
+
   /** How many meals for everyone that makes, apples included. */
   get meals() {
     return Math.floor(Object.keys(GOODS).reduce((sum, item) => sum + this.count(item) * (GOODS[item].food ?? 0), 0) / GOODS.cheese.food);

@@ -91,6 +91,26 @@ export class Sound {
   yelp(near, pan) { for (const at of [0, 0.2]) this.#cry([[0, 820], [0.05, 1350 - at * 900], [0.16, 560]], 0.13 * near, { shade: 3200, delay: at, pan }); }
   growl(near, pan) { this.#cry([[0, 74], [0.5, 92], [1.3, 66]], 0.3 * near, { type: 'sawtooth', wobble: [27, 16], shade: 420, pan }); }
 
+  /** A troll asleep: one long rattle in, and a sigh out. */
+  snore(near, pan) {
+    this.#cry([[0, 44], [0.8, 62], [1.5, 50]], 0.3 * near, { type: 'sawtooth', wobble: [19, 11], shade: 300, pan });
+    this.#thud(420, 0.22 * near, 1.3, 1.9, pan);
+  }
+  /** A troll that has noticed something. */
+  grunt(near, pan) { this.#cry([[0, 82], [0.12, 108], [0.42, 58]], 0.5 * near, { type: 'sawtooth', wobble: [31, 9], shade: 520, pan }); }
+  roar(near, pan) { this.#cry([[0, 58], [0.35, 118], [0.9, 96], [1.5, 46]], 0.6 * near, { type: 'sawtooth', wobble: [24, 22], shade: 700, pan }); }
+  /** A troll that is pleased. */
+  purr(near, pan) { this.#cry([[0, 70], [0.3, 92], [0.7, 78], [1.1, 104]], 0.42 * near, { type: 'triangle', wobble: [6, 4], shade: 600, pan }); }
+  stomp(near, pan) { this.#tone(74, 0.8 * near, 0.28, 'triangle', 34, 0, pan); this.#thud(190, 1.5 * near, 0.22, 0, pan); }
+  /** Goblins, all talking at once. */
+  chatter(near, pan) {
+    const many = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < many; i++) {
+      const pitch = 520 + Math.random() * 520;
+      this.#tone(pitch, 0.05 * near, 0.07, 'square', pitch * (Math.random() < 0.5 ? 1.5 : 0.7), i * 0.085 + Math.random() * 0.03, pan);
+    }
+  }
+
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
   pick() { this.#tone(660, 0.09, 0.14, 'triangle', 990); }
