@@ -10,6 +10,7 @@ const HERD = [
 ];
 const AMBLE = 0.7;
 const HURRY = 7.5;
+const LED = 10;
 /** How far away a pony still hears you call. */
 const EARSHOT = 70;
 const ARRIVED = 3.4;
@@ -19,7 +20,8 @@ export class Herd {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0 }));
+    // `led` is where a pony is being led right now, such as onto the ferry.
+    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0, led: null }));
   }
 
   of(owner) {
@@ -55,8 +57,9 @@ export class Herd {
       if (called) {
         pony.goal = distance(pony, call.to) > ARRIVED ? call.to : null;
         here &&= !pony.goal;
-      } else this.#graze(pony, dt);
-      this.#walk(pony, called ? HURRY : AMBLE, dt);
+      } else if (pony.led) pony.goal = distance(pony, pony.led) > 0.4 ? pony.led : null;
+      else this.#graze(pony, dt);
+      this.#walk(pony, called ? HURRY : pony.led ? LED : AMBLE, dt);
     }
     return here;
   }

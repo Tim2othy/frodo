@@ -1,12 +1,12 @@
 /**
- * The map: ink on old paper. It starts with Puddlewick, house by house, and what people
- * there know by hearsay, in faint ink: the river, the deep wood and the mountains. The
- * rest is drawn in as you walk.
+ * The map: ink on old paper. It starts with what people in Puddlewick know: their village,
+ * the roads to the river, and the way to Kettle Cottage. The deep wood and the mountains
+ * are hearsay, in faint ink. The rest is drawn in as you walk.
  */
 
 import { clamp } from '../core/math.js';
 import { createRng, hash2 } from '../core/rng.js';
-import { BRIDGE, FERRY, LAND, bog, creep, height, riverBank, riverX, roadEdge, woodland } from '../world/land.js';
+import { BRIDGE, FERRY, LAND, bog, creep, height, onCrossing, riverBank, riverWidth, riverX, roadEdge, woodland } from '../world/land.js';
 import { HOME, PLACES, TOWN_HUTS, placeById } from '../world/places.js';
 
 const WEST = -1750;
@@ -20,6 +20,10 @@ const INK = '#4a3220';
 const RED = '#b8321f';
 const FADED = 'rgba(74, 50, 32, 0.28)';
 const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
+
+/** The inked border, and the room around what the map shows first, in pixels. */
+const FRAME = 22;
+const FRAMING = { sides: 105, top: 178, bottom: 70 };
 
 /** Places everyone in Puddlewick can point to. */
 const KNOWN = new Set(['town', 'bridge', 'ferry', 'cottage', 'sitters', 'bench', 'falls']);
@@ -42,7 +46,7 @@ export class WorldMap {
 
   /**
    * Back to what everyone in Puddlewick knows: the village, the roads on this side of the
-   * river, the river itself with its bridge and ferry, and Kettle Cottage.
+   * river, the river itself with its bridge and ferry, and the way to Kettle Cottage.
    */
   forget() {
     this.seen.fill(0);
@@ -52,8 +56,15 @@ export class WorldMap {
         if (i % 6 === 0 && riverBank(x, z) === 'west') this.reveal(x, z, 130);
       });
     }
-    for (let z = -780; z <= FERRY.z + 260; z += 60) this.reveal(riverX(z), z, 110);
-    for (const { x, z } of [BRIDGE, FERRY, placeById('cottage')]) this.reveal(x, z, 210);
+    for (let z = -780; z <= FERRY.z + 260; z += 10) this.reveal(riverX(z), z, 0);
+    const landing = onCrossing(BRIDGE, BRIDGE.landing);
+    const cottage = placeById('cottage');
+    for (const { x, z } of [BRIDGE, landing, onCrossing(FERRY, FERRY.halfLength)]) this.reveal(x, z, 75);
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const way = LAND.roads.list.find(({ size, points }) => size === 'big' && points.length > 2 && gap(points[0], landing) < 12)?.points ?? [];
+    const door = way.reduce((best, point, i) => (gap(point, cottage) < gap(way[best], cottage) ? i : best), 0);
+    for (const { x, z } of way.slice(0, door + 1)) this.reveal(x, z, 55);
+    this.reveal(cottage.x, cottage.z, 130);
   }
 
   reveal(x, z, radius = 190) {
@@ -116,10 +127,13 @@ export class WorldMap {
     const { hero } = marks;
     Object.assign(this.view, { x: hero.x + 120, z: hero.z });
     if (marks.friendsWait) {
-      // Show the way to them: both ends of it, with some room around.
-      const to = placeById('cottage');
-      const fit = (this.canvas.getBoundingClientRect().width || 800) / (Math.abs(to.x - hero.x) + 260);
-      Object.assign(this.view, { x: (hero.x + to.x) / 2, z: (hero.z + to.z) / 2, scale: clamp(fit, 0.3, 1) });
+      // Show the whole way to them, whether you take the bridge or the ferry.
+      const { width, height: tall } = this.canvas.getBoundingClientRect();
+      const ends = [hero, { x: 0, z: 0 }, FERRY, placeById('cottage')];
+      const [west, east] = [Math.min, Math.max].map((most) => most(...ends.map(({ x }) => x)));
+      const [north, south] = [Math.min, Math.max].map((most) => most(...ends.map(({ z }) => z)));
+      const scale = clamp(Math.min(((width || 800) - FRAMING.sides * 2) / (east - west), ((tall || 600) - FRAMING.top - FRAMING.bottom) / (south - north)), 0.3, 1);
+      Object.assign(this.view, { scale, x: (west + east) / 2, z: (north + south) / 2 - (FRAMING.top - FRAMING.bottom) / 2 / scale });
     }
     this.draw();
   }
@@ -134,15 +148,17 @@ export class WorldMap {
     const g = canvas.getContext('2d');
     g.scale(ratio, ratio);
     this.size = [box.width, box.height];
+    /** What is written or drawn so far, as `[left, top, right, bottom]`: names keep clear of it. */
+    this.taken = [[box.width - 110, 24, box.width - 30, 118], [30, box.height - 74, 170, box.height - 30]];
     this.#paper(g);
     g.lineCap = g.lineJoin = 'round';
     this.#coast(g);
-    const river = rangeOf(NORTH, SOUTH, 20).map((z) => [riverX(z), z]);
+    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * riverWidth(z)]);
     stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
     this.#line(g, river, (path) => this.#river(g, path));
     for (const { points, size } of LAND.roads.list) {
       const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
-      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps));
+      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps), Math.min(6, points.length));
     }
     this.#glyphs(g);
     this.#places(g);
@@ -171,23 +187,24 @@ export class WorldMap {
     for (let i = 0; i < 900; i++) g.fillRect(rng.next() * w, rng.next() * h, 1 + rng.next() * 2, 1);
   }
 
-  /** Splits a line into the stretches you have explored. */
-  #line(g, points, drawPath) {
+  /** Splits a line into the stretches you have explored. Scraps of less than `least` points are left out. */
+  #line(g, points, drawPath, least = 2) {
     let path = [];
     const flush = () => {
-      if (path.length > 1) drawPath(path);
+      if (path.length >= least) drawPath(path);
       path = [];
     };
-    for (const [x, z] of points) {
-      if (this.knows(x, z)) path.push(this.#at(x, z));
+    for (const [x, z, wide] of points) {
+      if (this.knows(x, z)) path.push([...this.#at(x, z), wide]);
       else flush();
     }
     flush();
   }
 
   #river(g, path) {
-    stroke(g, path, INK, Math.max(3, 26 * this.view.scale));
-    stroke(g, path, '#c9c3a4', Math.max(1.4, 26 * this.view.scale - 2.4));
+    for (const [color, edge, least] of [[INK, 0, 3], ['#c9c3a4', 2.4, 1.4]]) {
+      for (let i = 0; i + 1 < path.length; i++) stroke(g, path.slice(i, i + 2), color, Math.max(least, path[i][2] * this.view.scale - edge));
+    }
   }
 
   #coast(g) {
@@ -236,26 +253,52 @@ export class WorldMap {
 
   #places(g) {
     g.textAlign = 'center';
-    for (const p of PLACES) {
-      const near = this.knows(p.x, p.z);
-      const hearsay = p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait);
-      if (!this.found.has(p.id) && !(near && KNOWN.has(p.id)) && !hearsay) continue;
-      const [x, y] = this.#at(p.x, p.z);
-      if (p.id === 'town' && this.view.scale > 0.7) this.#village(g);
+    const near = this.view.scale > 0.7;
+    const shown = PLACES.filter((p) => this.found.has(p.id) || (this.knows(p.x, p.z) && KNOWN.has(p.id)) || p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait));
+    for (const p of shown) {
+      const [x, y] = this.#spotOf(p);
+      if (p.id === 'ferry') stroke(g, [-38, 38].map((along) => onCrossing(FERRY, along)).map((end) => this.#at(end.x, end.z)), INK, 1);
+      if (p.id === 'town' && near) this.#village(g);
       else icon(g, p.icon, x, y);
-      this.#label(g, p.name, x, y + (p.icon === 'wood' ? 0 : p.id === 'town' && this.view.scale > 0.7 ? 76 * this.view.scale + 12 : 24), p.id === 'town' || p.id === 'creepwood' ? 18 : 14);
+      if (p.icon !== 'wood') this.taken.push([x - 13, y - 13, x + 13, y + 9]);
+    }
+    if (this.friendsWait) this.#mark(g, ...this.#spotOf(placeById('cottage')), 'your friends are here');
+    if (this.ponies) this.#horseshoe(g, this.ponies);
+    if (this.hunch) this.#guess(g, this.hunch);
+    for (const p of shown) {
+      const [x, y] = this.#spotOf(p);
+      const below = p.icon === 'wood' ? 0 : p.id === 'town' && near ? 76 * this.view.scale + 12 : 24;
+      this.#name(g, p.name, x, y, p.id === 'town' || p.id === 'creepwood' ? 18 : 14, { below, aside: p.id === 'ferry' ? 34 * this.view.scale + 6 : 20 });
     }
     const [x, y] = this.#at(4650, -560);
     this.#label(g, 'T H E   G R I N D S T O N E S', x, y, 20);
-    this.#label(g, 'the Sill', ...this.#at(riverX(370) + 60, 370), 14);
-    if (this.friendsWait) {
-      const { x: cx, z: cz } = placeById('cottage');
-      this.#mark(g, cx, cz, 'your friends are here', -24);
-    }
-    if (this.hunch) this.#guess(g, this.hunch);
-    if (this.ponies) this.#mark(g, this.ponies.x, this.ponies.z, 'ponies', -14);
+    const [sx, sy] = this.#at(riverX(370), 370);
+    this.#name(g, 'the Sill', sx, sy, 14, { below: NaN, aside: 13 * this.view.scale + 8 });
     const halfway = placeById('halfway');
     if (this.found.has('halfway')) this.#label(g, 'T H E   U N H E D G E D', ...this.#at(halfway.x - 420, halfway.z + 210), 18);
+  }
+
+  /** Where a place is drawn. The raft belongs in the middle of the river. */
+  #spotOf(place) {
+    const { x, z } = place.id === 'ferry' ? FERRY : place;
+    return this.#at(x, z);
+  }
+
+  /** Writes a name below its spot, or wherever else there is room. If there is none, it waits until you look closer. */
+  #name(g, text, x, y, size, { below = 24, aside = 20, color } = {}) {
+    g.font = `italic ${size}px ${SERIF}`;
+    const half = g.measureText(text).width / 2;
+    const [w, h] = this.size;
+    const inside = (left, top, right, bottom) => left > FRAME && top > FRAME && right < w - FRAME && bottom < h - FRAME;
+    const choices = [[x, y + below], [x + aside + half, y + 5], [x - aside - half, y + 5], [x, y - 20], [x, y + below + 15]];
+    for (const [cx, cy] of choices) {
+      const box = [cx - half - 3, cy - size * 0.8, cx + half + 3, cy + size * 0.3];
+      if (!inside(...box) && inside(x, y, x, y)) continue;
+      if (Number.isNaN(cy) || this.taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
+      this.taken.push(box);
+      this.#label(g, text, cx, cy, size, color);
+      return;
+    }
   }
 
   /** Every house in Puddlewick, where it really stands. Yours has the red roof. */
@@ -287,14 +330,33 @@ export class WorldMap {
     g.arc(px, py, reach * 0.8, 0, 7);
     g.stroke();
     roof(g, px, py - 2, 8);
-    this.#label(g, 'a smith, about here?', px, py + 24, 14);
+    this.taken.push([px - 10, py - 15, px + 10, py + 8]);
+    this.#name(g, 'a smith, about here?', px, py, 14);
   }
 
-  /** A note in red ink, as if you had added it yourself. */
-  #mark(g, x, z, text, up) {
-    const [px, py] = this.#at(x, z);
-    for (const side of [-1, 1]) stroke(g, [[px - 6 * side, py + up - 6], [px + 6 * side, py + up + 6]], RED, 2.6);
-    this.#label(g, text, px, py + up - 13, 14, RED);
+  /** A cross and a note in red ink, as if you had added it yourself. */
+  #mark(g, x, y, text) {
+    for (const side of [-1, 1]) stroke(g, [[x - 6 * side, y - 30], [x + 6 * side, y - 18]], RED, 2.6);
+    this.taken.push([x - 9, y - 33, x + 9, y - 15]);
+    this.#name(g, text, x, y - 63, 14, { aside: 16, color: RED });
+  }
+
+  /** Where the ponies are, in red ink too. Close to a house it stands beside it. */
+  #horseshoe(g, { x, z }) {
+    let [px, py] = this.#at(x, z);
+    const [hx, hy] = this.#spotOf(placeById('cottage'));
+    if (Math.hypot(px - hx, py - hy) < 30) [px, py] = [hx + (px < hx ? -30 : 30), hy];
+    g.setLineDash([]);
+    g.strokeStyle = RED;
+    g.lineWidth = 2.8;
+    g.beginPath();
+    g.arc(px, py - 3, 5.5, 2.3, 0.84);
+    g.lineTo(px + 4.4, py + 6);
+    g.moveTo(px - 3.7, py + 1);
+    g.lineTo(px - 4.4, py + 6);
+    g.stroke();
+    this.taken.push([px - 9, py - 11, px + 9, py + 8]);
+    this.#name(g, 'ponies', px, py, 14, { below: NaN, aside: 12, color: RED });
   }
 
   #label(g, text, x, y, size, color = '#5a2a1a') {

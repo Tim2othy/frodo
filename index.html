@@ -467,6 +467,7 @@ const VILLAGERS = [
     { when: (c) => c.night, lines: [['hodge', "You'll want to be indoors. They don't come into town, mind. Too many lit windows."]] },
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
     { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
+    { lines: [['hodge', 'The south road ends at Dabble Ferry. There is no ferryman. There is a rope, and there is you. If the raft is on the wrong side, haul it over.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -528,6 +529,8 @@ const FRIEND_TALK = [
   { id: 'mountains', when: (c) => c.x > 3300, lines: [['fig', 'They got bigger.'], ['brindle', 'That is how walking toward things works.'], ['fig', 'I do not like how much bigger.']] },
   { id: 'nightTalk', when: (c) => c.night, lines: [['tansy', 'If we camp, we camp early. If we walk, we walk quiet.']] },
   { id: 'river', when: (c) => c.place === 'bridge', lines: [['brindle', 'If one of those straw things comes, get across. Any water will do. Wet straw falls off the bone. If it has bones.']] },
+  { id: 'ferryTwo', when: (c) => c.place === 'ferry' && !c.present('fig'), lines: [['tansy', 'It goes by rope. We pull, and the other side comes to us.'], ['pell', 'And the riders?'], ['tansy', 'Straw, on a raft, over deep water. I would pay to watch that.']] },
+  { id: 'ferry', when: (c) => c.place === 'ferry', lines: [['fig', 'Who drives it?'], ['tansy', 'We do. You hold the rope and walk, and the river goes past.'], ['brindle', 'It is a good rope. Somebody looked after it. I would like to thank them.'], ['fig', 'I am going to drive it.']] },
   { id: 'home', when: (c) => c.place === 'town', lines: [['tansy', "You don't need a reason to go somewhere, Pell. 'I wanted to see it' is a reason."]] },
   { id: 'fetch', repeat: true, when: (c) => !c.present('fig'), lines: [['tansy', 'Kettle Cottage first, if you ask me. Over the bridge, then look for the chimney by the road. Brindle will have the kettle on, and Fig will have the biscuits. Had.']] },
   { id: 'roads', when: () => true, lines: [['tansy', 'The big road is quick, and the riders know it is. Small tracks are quieter. Bogs are quietest of all, and you can guess why.'], ['pell', 'And the Creepwood?'], ['tansy', 'No riders at all. Ask yourself what scares a rider.']] },
@@ -634,6 +637,10 @@ const REMARKS = {
   bitten: [['tansy', "It bit you! Get up, and don't run!"], ['brindle', 'Your sleeve! Is the rest of you still in it? Come here, close to us.'], ['fig', 'It BIT Pell! That is not allowed!']],
   smelled: [['brindle', "Take it off, Pell. They don't need to see you. They can smell you."], ['tansy', "That won't help. Wolves go by the nose, and you smell of apples."], ['fig', 'They can smell you. I can smell you.']],
   balked: [['brindle', 'It stopped! It will not touch the water!'], ['tansy', 'It stopped! It will not touch the water!']],
+  ferryOff: [['tansy', 'Hands on the rope. And pull.'], ['brindle', 'All aboard. Slowly, now. I have soup in this pack.'], ['fig', 'I am the captain. Pull, please.'], ['tansy', 'Everyone pulls. Yes, Fig, you too.']],
+  ferryChased: [['tansy', 'Pull! Do not look back, just PULL!'], ['brindle', 'It cannot follow us out here. Pull anyway!'], ['fig', 'Bye, big horse! BYE!']],
+  ferryHaul: [['tansy', 'It is on the far side. Lend me a hand with this rope.'], ['brindle', 'Here it comes. It is in no hurry. I respect that.'], ['fig', 'Come here, boat.']],
+  ferryLanded: [['tansy', 'There. Dry feet, and nobody paid a toll.'], ['brindle', 'We are across, and the soup is still inside the pot.'], ['fig', 'Again!']],
   stole: [['fig', 'The potato took an apple! THE POTATO TOOK AN APPLE!']],
   squashed: [['fig', 'Ha! Mashed!']],
   grubkins: [['fig', 'There are eyes in the grass. Low ones.'], ['tansy', 'Eyes, in the grass. Low ones. Mind your apples.']],
@@ -1157,10 +1164,24 @@ const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
 /** The river is this many times as wide at the ferry. The shaders use the same formula. */
 const riverWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
 
+/**
+ * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
+ * `low` from its tip to `foot`, and rises to `high` at `top`, where the bank begins.
+ */
+const STAGE = { tip: 28, foot: 30, top: 38.5, end: 41.5, halfWidth: 1.7, low: 0.72, high: 1.6 };
+/** The raft's deck. `along` is how far east of the middle it is. src/systems/ferry.js moves it. */
+const RAFT = { along: -24, y: 0.5, halfLength: 4, halfWidth: 2.1 };
+
 /** A point on a crossing: metres east along it, and metres to its right. */
 function onCrossing({ x, z, yaw }, along, across = 0) {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   return { x: x + s * along - c * across, z: z + c * along + s * across };
+}
+
+/** The same the other way round: where a point lies as seen from the crossing. */
+function alongCrossing({ x: cx, z: cz, yaw }, { x, z }) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { along: (x - cx) * s + (z - cz) * c, across: (z - cz) * s - (x - cx) * c };
 }
 
 /** Puts a crossing square over the river at `z`. */
@@ -1328,9 +1349,23 @@ function bridgeDeck(x, z) {
   return 1.3 + 2.4 * (1 - (along / BRIDGE.halfLength) ** 2);
 }
 
+/** The landing stages and the raft, wherever it is now. */
+function ferryDeck(x, z) {
+  if (Math.abs(z - FERRY.z) > STAGE.end || Math.abs(x - FERRY.x) > STAGE.end) return -Infinity;
+  const { along, across } = alongCrossing(FERRY, { x, z });
+  const out = Math.abs(along);
+  if (Math.abs(across) <= STAGE.halfWidth && out >= STAGE.tip && out <= STAGE.end) {
+    return lerp(STAGE.low, STAGE.high, clamp((out - STAGE.foot) / (STAGE.top - STAGE.foot), 0, 1));
+  }
+  return Math.abs(across) <= RAFT.halfWidth && Math.abs(along - RAFT.along) <= RAFT.halfLength + 0.01 ? RAFT.y : -Infinity;
+}
+
+const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
+
 /** Height that someone stands at. */
-const ground = (x, z) => Math.max(height(x, z), bridgeDeck(x, z));
-const onBridge = (x, z) => bridgeDeck(x, z) > -Infinity;
+const ground = (x, z) => Math.max(height(x, z), deck(x, z));
+/** True on the bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
+const onBridge = (x, z) => deck(x, z) > -Infinity;
 
 /** True where the water is too deep to wade. */
 const deepWater = (x, z) => ground(x, z) < -0.7;
@@ -1354,7 +1389,7 @@ const PLACES = [
   { id: 'town', name: 'Puddlewick', x: TOWN.x, z: TOWN.z, radius: TOWN.radius, icon: 'huts',
     text: 'Home. Eleven chimneys, one well, and an opinion about everything.' },
   { id: 'bridge', name: 'Sill Bridge', radius: 34, icon: 'bridge',
-    text: 'The only dry way over the Sill on foot. Straw riders do not like running water.' },
+    text: 'The quick dry way over the Sill. Straw riders do not like running water.' },
   { id: 'ferry', name: 'Dabble Ferry', radius: 30, icon: 'ferry',
     text: 'A raft, a rope, and no ferryman. You pull yourself across.' },
   { id: 'cottage', name: 'Kettle Cottage', radius: 26, icon: 'hut',
@@ -1491,6 +1526,7 @@ const HERD = [
 ];
 const AMBLE = 0.7;
 const HURRY = 7.5;
+const LED = 10;
 /** How far away a pony still hears you call. */
 const EARSHOT = 70;
 const ARRIVED = 3.4;
@@ -1500,7 +1536,8 @@ class Herd {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0 }));
+    // `led` is where a pony is being led right now, such as onto the ferry.
+    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0, led: null }));
   }
 
   of(owner) {
@@ -1536,8 +1573,9 @@ class Herd {
       if (called) {
         pony.goal = distance(pony, call.to) > ARRIVED ? call.to : null;
         here &&= !pony.goal;
-      } else this.#graze(pony, dt);
-      this.#walk(pony, called ? HURRY : AMBLE, dt);
+      } else if (pony.led) pony.goal = distance(pony, pony.led) > 0.4 ? pony.led : null;
+      else this.#graze(pony, dt);
+      this.#walk(pony, called ? HURRY : pony.led ? LED : AMBLE, dt);
     }
     return here;
   }
@@ -1877,7 +1915,8 @@ class Party {
     const room = smoothstep(HOME.radius + 1, HOME.radius + 4, distance(crumb, HOME));
     const wanted = this.#isFree(aside(side * spread)) ? side * spread * room : 0;
     friend.side = damp(friend.side, wanted, 3, dt);
-    return aside(friend.side);
+    const spot = aside(friend.side);
+    return deepWater(spot.x, spot.z) ? aside(0) : spot;
   }
 
   #isFree({ x, z }) {
@@ -2974,6 +3013,415 @@ class Creepwood {
   }
 }
 
+// ---- world/raft.js
+/** Shapes of the ferry: the raft, its rope, the landing stages and a shelter to wait in. */
+
+
+const PLANKS = ['#9a7650', '#8d6a4a', '#a58258', '#7c5c40'];
+const TIMBER = '#6b4c36';
+const WET_WOOD = '#4f3c30';
+const HEMP = '#cdb07a';
+const MOSS = '#6e8a4c';
+/** The rope runs this far to the north of the middle, and this high over the raft's deck. */
+const ROPE = { aside: 2.42, up: 0.92, guides: 3.65 };
+/** Where the rope is tied on each bank: metres from the middle of the river, and above the ground. */
+const ROPE_POST = { along: 37.5, up: 1.75, lamp: 2.35 };
+
+/** How far the shelter is turned from the river toward the road. */
+const HUT_TURN = TAU / 7;
+
+const ACROSS = { roll: -TAU / 4 };
+const LENGTHWISE = { pitch: TAU / 4 };
+
+/** Turns of rope lying on top of each other. */
+function coil(s, x, y, z, radius, turns) {
+  for (let i = 0; i < turns; i++) {
+    const r = radius - (i % 2) * 0.03;
+    s.tube(x + (i % 3) * 0.015, y + i * 0.085, z, r, r * 0.97, 0.08, 9, i % 2 ? HEMP : '#b89a66');
+  }
+  return s.tube(x, y + turns * 0.085 - 0.03, z, radius * 0.55, radius * 0.55, 0.035, 8, WET_WOOD);
+}
+
+function lantern(s, x, y, z) {
+  return s.box(x, y, z, 0.2, 0.26, 0.2, '#ffd98a', { glow: 1 }).box(x, y - 0.15, z, 0.26, 0.05, 0.26, '#4d4440')
+    .tube(x, y + 0.13, z, 0.2, 0, 0.16, 4, '#4d4440', { yaw: TAU / 8 });
+}
+
+/** The raft. Its deck lies at y = 0, it is as long as z, and the rope runs over +x. */
+function raft() {
+  const s = new Shape();
+  const side = RAFT.halfWidth + 0.32;
+  for (let i = 0; i < 7; i++) {
+    const long = RAFT.halfLength + 0.1 + hash2(i, 1, 3) * 0.28;
+    const thick = 0.33 + hash2(i, 2, 3) * 0.06;
+    const x = ((i - 3) / 3) * 2.2;
+    s.tube(x, -0.48, -long, thick, thick * 0.94, long * 2, 7, i % 2 ? '#6f5540' : '#7a5f47', LENGTHWISE);
+    for (const end of [-1, 1]) s.tube(x, -0.48, end * long - 0.01, thick * 0.7, thick * 0.7, 0.03, 7, '#c2a070', LENGTHWISE);
+  }
+  for (let i = 0; i < 17; i++) {
+    const deep = (RAFT.halfLength * 2) / 17;
+    const wide = side * 2 + 0.1 + hash2(i, 4, 3) * 0.16;
+    // One plank has been replaced, and nobody tried to match it.
+    s.box((hash2(i, 5, 3) - 0.5) * 0.08, -0.06, (i - 8) * deep, wide, 0.12, deep - 0.045, i === 11 ? '#c9a878' : PLANKS[(i * 3) % 4]);
+  }
+  for (const x of [-side, side]) {
+    s.box(x, 0.07, 0, 0.15, 0.14, RAFT.halfLength * 2 - 0.1, TIMBER);
+    for (const z of [-ROPE.guides, -1.9, 1.9, ROPE.guides]) s.box(x, 0.32, z, 0.13, 0.64, 0.13, TIMBER, { roll: (hash2(z * 10, x, 3) - 0.5) * 0.12 });
+    s.box(x, x > 0 ? 0.42 : 0.62, 0, 0.11, 0.09, RAFT.halfLength * 2 - 0.4, PLANKS[1]);
+  }
+  s.box(-side, 0.36, 0, 0.07, 0.07, RAFT.halfLength * 2 - 0.5, PLANKS[3]);
+
+  // The pulley, with a post that also holds the lantern, and an iron eye at each end for the rope
+  s.box(side, 1.15, 0, 0.2, 2.5, 0.2, TIMBER, { roll: 0.03 });
+  for (const end of [-1, 1]) {
+    s.box(side, 0.4, end * 0.42, 0.11, 1, 0.11, PLANKS[3], { pitch: -end * 0.85 });
+    s.box(side, 0.75, end * ROPE.guides, 0.13, 0.4, 0.13, TIMBER).box(side, ROPE.up, end * ROPE.guides, 0.2, 0.2, 0.08, '#5d6068');
+  }
+  s.tube(side - 0.2, ROPE.up - 0.25, 0, 0.24, 0.24, 0.09, 9, '#b98a54', ACROSS).tube(side - 0.23, ROPE.up - 0.25, 0, 0.07, 0.07, 0.16, 6, '#5d6068', ACROSS);
+  s.box(side - 0.42, 2.25, 0, 0.95, 0.1, 0.1, TIMBER).box(side - 0.25, 2.05, 0, 0.42, 0.07, 0.07, TIMBER, { roll: -0.8 });
+  s.box(side - 0.8, 2.12, 0, 0.03, 0.2, 0.03, '#4d4440');
+  lantern(s, side - 0.8, 1.83, 0);
+
+  // What has gathered on board: a coil, a bucket, a pole for pushing off, and some moss
+  coil(s, -1.75, 0, 3.3, 0.36, 4);
+  s.tube(-1.85, 0, -3.35, 0.15, 0.2, 0.3, 7, '#8a8f94').tube(-1.85, 0.22, -3.35, 0.16, 0.16, 0.02, 7, '#3d5d66');
+  s.tube(-side + 0.14, 0.72, -3.1, 0.045, 0.035, 5.6, 5, '#b08a58', { pitch: TAU / 4 - 0.02 });
+  for (const z of [-2.6, 1.9]) s.box(-side + 0.07, 0.68, z, 0.26, 0.12, 0.07, HEMP);
+  return s.ball(-side, 0.13, 2.7, 0.14, 0.06, 0.4, MOSS, { lump: 0.5, rows: 3 }).ball(side, 0.13, -2.9, 0.13, 0.05, 0.34, MOSS, { lump: 0.5, rows: 3 });
+}
+
+/** A landing stage. Water lies at y = 0, the tip at z = 0, and the land toward -z. */
+function landingStage() {
+  const s = new Shape();
+  const { tip, foot, top, end, halfWidth, low, high } = STAGE;
+  const at = (z) => lerp(low, high, clamp((-z - (foot - tip)) / (top - foot), 0, 1));
+  const slope = Math.atan((high - low) / (top - foot));
+  const count = 27;
+  const deep = (end - tip) / count;
+  const side = halfWidth + 0.16;
+  for (let i = 0; i < count; i++) {
+    const z = -(i + 0.5) * deep;
+    const wide = side * 2 + 0.12 + hash2(i, 7, 3) * 0.22;
+    const pitch = -z > foot - tip && -z < top - tip ? slope : 0;
+    s.box((hash2(i, 8, 3) - 0.5) * 0.1, at(z) - 0.06, z, wide, 0.12, deep - 0.05, PLANKS[(i * 3 + (i % 5)) % 4], { pitch, yaw: (hash2(i, 9, 3) - 0.5) * 0.035 });
+  }
+  for (const x of [-side, side]) {
+    [-0.3, -3.1, -5.9, -8.7].forEach((z, i) => {
+      const above = i ? 0.16 : 0.85;
+      s.tube(x * 1.04, -3.4, z, 0.17, 0.14, at(z) + above + 3.4, 7, i % 2 ? '#5f4a3a' : TIMBER, { bendX: x * 0.03 });
+      s.tube(x * 1.04, -0.35, z, 0.185, 0.18, 0.55, 7, WET_WOOD);
+    });
+    for (const turn of [0, 1, 2]) s.tube(x * 1.07, low + 0.32 + turn * 0.085, -0.3, 0.185, 0.185, 0.07, 8, turn % 2 ? HEMP : '#b89a66');
+    s.box(x * 0.94, low - 0.24, -1.5, 0.16, 0.24, 3, WET_WOOD).box(x * 0.94, (low + high) / 2 - 0.24, -(top + foot) / 2 + tip, 0.16, 0.24, (top - foot) / Math.cos(slope), WET_WOOD, { pitch: slope });
+  }
+  for (const z of [-0.3, -3.1, -5.9]) s.box(0, at(z) - 0.3, z, side * 2, 0.2, 0.18, TIMBER);
+  // Bundles of old rope take the knock when the raft comes in.
+  for (const x of [-0.9, 0.9]) s.tube(x, 0.05, 0.03, 0.1, 0.1, 0.52, 6, '#a98c5c');
+  return s.ball(-side, low + 0.02, -2.2, 0.13, 0.05, 0.5, MOSS, { lump: 0.5, rows: 3 }).ball(side, 1.02, -5.1, 0.12, 0.05, 0.4, MOSS, { lump: 0.5, rows: 3 });
+}
+
+/** What the rope is tied to. The river lies toward +z. */
+function ropePost() {
+  const s = new Shape().tube(0, -0.8, 0, 0.24, 0.18, 3.6, 7, TIMBER, { bendZ: -0.16 })
+    .tube(0, -0.2, 0, 0.42, 0.3, 0.35, 7, '#8a8588').ball(0.3, 0.02, 0.15, 0.24, 0.2, 0.22, '#77727a', { lump: 0.4 });
+  for (let i = 0; i < 4; i++) s.tube(0, ROPE_POST.up - 0.17 + i * 0.09, -0.11, 0.245, 0.245, 0.075, 8, i % 2 ? HEMP : '#b89a66');
+  // A stay keeps it from leaning into the river.
+  s.tube(0, ROPE_POST.up, -0.1, 0.04, 0.04, 3.4, 5, HEMP, { pitch: -2.05 }).tube(0, -0.3, -3.05, 0.1, 0.08, 0.75, 6, TIMBER, { bendZ: -0.15 });
+  s.box(0, 2.62, 0.25, 0.1, 0.1, 1.05, TIMBER).box(0, 2.42, 0.08, 0.08, 0.08, 0.5, TIMBER, { pitch: -0.8 }).box(0, 2.5, 0.68, 0.03, 0.2, 0.03, '#4d4440');
+  return lantern(s, 0, 2.2, 0.68);
+}
+
+/** A crooked shelter with a bench and a signpost. Its open side looks toward +z. */
+function ferryHut() {
+  const s = new Shape();
+  for (const [x, z, tall, lean] of [[-1.5, 0.7, 2.1, 0.07], [1.5, 0.7, 1.95, 0.03], [-1.5, -0.8, 1.7, 0.05], [1.5, -0.8, 1.5, 0.08]]) {
+    s.tube(x, -0.4, z, 0.1, 0.08, tall + 0.4, 6, TIMBER, { bendX: -lean * 3 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const tall = 1.25 + hash2(i, 11, 3) * 0.25;
+    s.box(-1.32 + i * 0.44, tall / 2 - 0.02, -0.82, 0.38, tall, 0.07, PLANKS[(i * 3) % 4], { roll: (hash2(i, 12, 3) - 0.5) * 0.09 });
+  }
+  for (let i = 0; i < 3; i++) s.box(-1.5, 0.3 + i * 0.36, -0.05, 0.07, 0.3, 1.4, PLANKS[i], { pitch: (i - 1) * 0.04 });
+  // Shingles, in rows from the low back to the high front, and none of it level
+  for (let row = 0; row < 5; row++) {
+    for (let i = 0; i < 6; i++) {
+      const x = -1.68 + i * 0.66 + (row % 2) * 0.14;
+      s.box(x - 0.12, 1.62 + row * 0.13 - x * 0.07, -1.02 + row * 0.5, 0.62, 0.09, 0.6, ['#8a5a3c', '#7c5040', '#96654a'][(i + row * 2) % 3], { pitch: -0.32, roll: -0.07 + (hash2(i, row, 3) - 0.5) * 0.07 });
+    }
+  }
+  s.ball(-0.9, 1.86, -0.3, 0.55, 0.1, 0.4, MOSS, { lump: 0.5, rows: 3 }).ball(0.8, 1.94, 0.45, 0.35, 0.09, 0.3, '#7d9a55', { lump: 0.5, rows: 3 });
+  // A bench, a coil on a peg, a barrel, and a pair of boots that somebody will want back
+  s.box(0.05, 0.38, -0.5, 2.6, 0.09, 0.46, '#a58258').box(-1, 0.17, -0.5, 0.12, 0.4, 0.4, TIMBER).box(1.1, 0.17, -0.5, 0.12, 0.4, 0.4, TIMBER);
+  s.tube(0.85, 1.02, -0.77, 0.19, 0.19, 0.07, 9, HEMP, LENGTHWISE).tube(0.85, 1.02, -0.76, 0.1, 0.1, 0.08, 8, TIMBER, LENGTHWISE);
+  for (const x of [-0.5, -0.32]) s.box(x, 0.1, -0.32, 0.11, 0.24, 0.12, '#4a3a32').box(x, 0.02, -0.25, 0.11, 0.09, 0.24, '#4a3a32');
+  s.tube(1.95, -0.1, -0.3, 0.3, 0.27, 0.4, 9, '#8a5a3c').tube(1.95, 0.28, -0.3, 0.27, 0.3, 0.4, 9, '#96654a').tube(1.95, 0.22, -0.3, 0.315, 0.315, 0.07, 9, '#5d6068')
+    .tube(1.95, 0.67, -0.3, 0.25, 0.25, 0.02, 9, '#35545c');
+  // The signpost: one arm to the raft, one back to the village, each with its picture
+  s.tube(2.7, -0.4, 1.5, 0.09, 0.07, 2.5, 6, TIMBER, { bendX: 0.16 });
+  const board = (along, y, front, wide, tall, deep, color, roll = 0) =>
+    s.box(2.83 + Math.cos(HUT_TURN) * along + Math.sin(HUT_TURN) * front, y, 1.5 - Math.sin(HUT_TURN) * along + Math.cos(HUT_TURN) * front, wide, tall, deep, color, { yaw: HUT_TURN, roll });
+  const ink = '#3a2f2c';
+  for (const [y, way, color] of [[1.78, -1, '#b08a58'], [1.42, 1, '#9a7650']]) {
+    board(way * 0.38, y, 0.1, 0.86, 0.25, 0.06, color);
+    board(way * 0.81, y, 0.1, 0.18, 0.18, 0.058, color, TAU / 8);
+  }
+  board(-0.45, 1.74, 0.14, 0.34, 0.05, 0.02, ink);
+  board(-0.45, 1.81, 0.14, 0.03, 0.12, 0.02, ink);
+  board(-0.45, 1.86, 0.14, 0.5, 0.02, 0.02, ink);
+  board(0.42, 1.39, 0.14, 0.15, 0.1, 0.02, ink);
+  board(0.42, 1.455, 0.14, 0.1, 0.1, 0.02, ink, TAU / 8);
+  return s;
+}
+
+/** These stay solid when they are in front of you, since you are standing on them. */
+const DECKS = new Set(['raft', 'landingStage']);
+
+/** `rope` is one metre of it, along +z. */
+const FERRY_SHAPES = {
+  raft: raft(), landingStage: landingStage(), ropePost: ropePost(), ferryHut: ferryHut(),
+  rope: new Shape().tube(0, 0, 0, 0.055, 0.055, 1, 5, HEMP, LENGTHWISE),
+};
+
+// ---- systems/ferry.js
+/**
+ * Dabble Ferry: a raft on a rope. You pull yourself across, and everyone with you comes
+ * along: friends always, ponies if you ride them or if they stand near the raft. If it
+ * lies on the other side, you can haul it over. Nothing made of straw sets foot on it.
+ */
+
+
+const TRIP_SECONDS = { pull: 18, haul: 14 };
+/** Where the raft lies at a stage, in metres from the middle of the river. */
+const MOORED_AT = STAGE.tip - RAFT.halfLength;
+const DECK = RAFT.y;
+/** Seconds between two pulls on the rope. */
+const HEAVE = 1.5;
+/** The raft waits this long for friends and ponies who are still on their way. */
+const PATIENCE = 3.5;
+/** Ponies this close to you walk onto the raft by themselves. */
+const PONIES_COME = 34;
+const HASTE = 8.5;
+/** Nobody comes closer than this to the ends of the raft while it moves. */
+const MARGIN = { foot: 0.35, pony: 1.1 };
+
+/** Where everyone stands: metres east and south of the middle of the raft. */
+const AT_ROPE = [[1.35, -1.5], [-1.35, -1.5], [2.8, -1.45]];
+const MOUNTED = [[-1.8, -1.2], [-1.8, 1.25], [1.9, 1.25]];
+const PONIES = [[1.7, 0.3], [-1.9, 0.3], [1.7, 1.45], [-1.9, 1.45]];
+/** Where ponies go when they leave the raft: metres from the middle of the river, and south. */
+const PASTURE = [[45, -5], [47, -8.5], [49.5, -5], [51, -8]];
+const LANTERN_LIGHT = [1.5, 0.95, 0.45];
+const NORTHWARD = TAU / 4;
+
+const isAboard = (spot) => {
+  const { along, across } = alongCrossing(FERRY, spot);
+  return Math.abs(along - RAFT.along) <= RAFT.halfLength + 0.05 && Math.abs(across) <= RAFT.halfWidth + 0.05;
+};
+
+/** The stage that someone stands on, or close to its end: -1 west, 1 east, 0 neither. */
+function stageAt(spot, room = 0) {
+  const { along, across } = alongCrossing(FERRY, spot);
+  const out = Math.abs(along);
+  return out >= STAGE.tip - 0.1 && out <= STAGE.end + room && Math.abs(across) <= STAGE.halfWidth + room ? Math.sign(along) : 0;
+}
+
+/** One metre of rope, stretched from `p` to `q`. */
+function stretched(p, q) {
+  const d = [0, 1, 2].map((i) => q[i] - p[i]);
+  const flat = Math.hypot(d[0], d[2]) || 1;
+  const long = Math.hypot(...d) || 1;
+  const right = [d[2] / flat, 0, -d[0] / flat];
+  const up = [(d[1] * right[2]) / long, (d[2] * right[0] - d[0] * right[2]) / long, (-d[1] * right[0]) / long];
+  return [0, 1, 2].flatMap((i) => [right[i], up[i], d[i], p[i]]);
+}
+
+class Ferry {
+  /** moored, boarding, crossing (with you), coming (without you) */
+  mood = 'moored';
+  time = 0;
+  /** Seconds since you gave the word, and how long this trip takes in all. */
+  spent = 0;
+  long = TRIP_SECONDS.pull;
+  /** Where your friends should stand, while you are on the raft. */
+  stations = null;
+  leaving = new Set();
+
+  /** @param {{along:number}} [left] where the raft was when the journey was saved */
+  constructor({ along = -1 } = {}) {
+    /** The bank where the raft lies, or where it is going: -1 west, 1 east. */
+    this.side = along < 0 ? -1 : 1;
+    Object.assign(RAFT, { along: this.side * MOORED_AT, y: DECK });
+    this.ties = [-1, 1].map((side) => {
+      const { x, z } = onCrossing(FERRY, side * ROPE_POST.along, -ROPE.aside);
+      return [x, height(x, z) + ROPE_POST.up, z];
+    });
+  }
+
+  get moving() {
+    return this.mood === 'crossing' || this.mood === 'coming';
+  }
+
+  gapTo(spot) {
+    return distance(spot, onCrossing(FERRY, RAFT.along));
+  }
+
+  /** What you can do where you stand. @returns {null|'pull'|'haul'} */
+  offer(hero) {
+    if (this.mood !== 'moored') return null;
+    return isAboard(hero) ? 'pull' : stageAt(hero, 2) === -this.side ? 'haul' : null;
+  }
+
+  /** You cast off as soon as everyone is aboard. */
+  pull() {
+    Object.assign(this, { mood: 'boarding', spent: 0 });
+  }
+
+  haul() {
+    Object.assign(this, { mood: 'coming', spent: 0, long: TRIP_SECONDS.haul, side: -this.side });
+  }
+
+  /** @returns {{left:boolean, landed:boolean, heaved:boolean}} what happened in this step */
+  update(dt, party) {
+    const news = { left: false, landed: false, heaved: false };
+    const { hero, friends, herd } = party;
+    this.time += dt;
+    this.spent += dt;
+    if (!isAboard(hero)) this.mood = { boarding: 'moored', crossing: 'coming' }[this.mood] ?? this.mood;
+    else if (this.mood === 'boarding' && (this.spent > PATIENCE || this.#allAboard(party))) {
+      this.#seatTheLate(party);
+      Object.assign(this, { mood: 'crossing', spent: 0, long: TRIP_SECONDS.pull, side: -this.side });
+      news.left = true;
+    }
+
+    const aboard = [hero, ...friends, ...herd.ponies].filter(isAboard);
+    const before = RAFT.along;
+    RAFT.y = DECK + Math.sin(this.time * 1.25) * 0.03;
+    if (this.moving) {
+      const share = this.spent / this.long;
+      RAFT.along = lerp(-this.side, this.side, smoothstep(0, 1, share)) * MOORED_AT;
+      news.heaved = share < 0.92 && Math.floor(this.spent / HEAVE) !== Math.floor((this.spent - dt) / HEAVE);
+      for (const one of aboard) this.#carry(one, RAFT.along - before, party.riding || herd.ponies.includes(one));
+      if (this.mood === 'crossing') {
+        // What you leave behind you stays on the raft too, or friends would walk back along it.
+        for (const crumb of party.trail) this.#carry(crumb, RAFT.along - before, false);
+        if (!party.riding) for (const friend of friends) Object.assign(friend, { swing: 0.55, stride: friend.stride + dt * 3.2 });
+      }
+      if (share >= 1) {
+        news.landed = this.mood === 'crossing';
+        this.mood = 'moored';
+      }
+    }
+    this.#muster(party);
+    return news;
+  }
+
+  /** Moves someone with the raft, and keeps them on it. */
+  #carry(one, by, mounted) {
+    const { along, across } = alongCrossing(FERRY, one);
+    const room = RAFT.halfLength - MARGIN[mounted ? 'pony' : 'foot'] * Math.min(1, this.spent);
+    const [to, aside] = [clamp(along + by, RAFT.along - room, RAFT.along + room), clamp(across, -RAFT.halfWidth, RAFT.halfWidth)];
+    Object.assign(one, onCrossing(FERRY, to, aside));
+  }
+
+  /** Sends friends and ponies to their places, on the raft or off it. */
+  #muster({ hero, friends, herd, riding }) {
+    const here = isAboard(hero);
+    const elbow = riding ? 1.5 : 0.8;
+    this.stations = here ? friends.map((friend, i) => {
+      const spot = this.#berth((riding ? MOUNTED : AT_ROPE)[i]);
+      // They make room for you.
+      const gap = distance(spot, hero);
+      if (gap < elbow) spot.x += Math.sin(FERRY.yaw) * (elbow - gap);
+      if (gap < elbow) spot.z += Math.cos(FERRY.yaw) * (elbow - gap);
+      return { ...this.#way(friend, spot), yaw: FERRY.yaw + (riding ? (this.side < 0 ? TAU / 2 : 0) : NORTHWARD - this.side * 0.5), pace: HASTE };
+    }) : null;
+    if (here) this.leaving.clear();
+    const ashore = !here && !stageAt(hero);
+    herd.ponies.forEach((pony, i) => {
+      pony.led = null;
+      if (riding) return;
+      const on = isAboard(pony);
+      if (here && (on || (!this.moving && distance(pony, hero) < PONIES_COME))) pony.led = this.#way(pony, this.#berth(PONIES[i]));
+      if (on && ashore && !this.moving) this.leaving.add(pony);
+      if (!this.leaving.has(pony)) return;
+      const [out, south] = PASTURE[i];
+      const grass = onCrossing(FERRY, this.side * out, south);
+      pony.led = this.#way(pony, grass);
+      if (distance(pony, grass) < 1) this.leaving.delete(pony);
+    });
+  }
+
+  #berth([along, across]) {
+    return onCrossing(FERRY, RAFT.along + along, across);
+  }
+
+  /** The next steps toward a spot, by way of the stage and never through the water. */
+  #way(one, spot) {
+    const [from, to] = [alongCrossing(FERRY, one), alongCrossing(FERRY, spot)];
+    const on = isAboard(one);
+    const inward = isAboard(spot);
+    if (on === inward && (on || !stageAt(one))) return spot;
+    const lane = clamp(to.across, -0.8, 0.8);
+    const far = Math.abs(from.along);
+    let out = on ? STAGE.tip + 1 : STAGE.end + 1;
+    if (inward) out = stageAt(one) && far < STAGE.end - 2 ? STAGE.tip - 1 : STAGE.end - 3;
+    // The shelter is in the way from the south. Go round it, by the road.
+    if (inward && this.side < 0 && from.across > 2.2 && far > STAGE.end) out = Math.max(far, 51);
+    return onCrossing(FERRY, this.side * out, lane);
+  }
+
+  #allAboard({ friends, herd }) {
+    return friends.every(isAboard) && herd.ponies.every((pony) => !pony.led || isAboard(pony));
+  }
+
+  /** Nobody is left behind, however slow they were. */
+  #seatTheLate({ friends, herd, riding }) {
+    friends.forEach((friend, i) => isAboard(friend) || Object.assign(friend, this.#berth((riding ? MOUNTED : AT_ROPE)[i])));
+    herd.ponies.forEach((pony, i) => !pony.led || isAboard(pony) || Object.assign(pony, this.#berth(PONIES[i])));
+  }
+
+  /** After loading: a journey that was saved in the middle of the river goes on at the nearest bank. */
+  bringAshore(party) {
+    const { hero, friends, herd } = party;
+    if (deepWater(hero.x, hero.z)) {
+      const { x, z } = onCrossing(FERRY, this.side * (STAGE.end - 1));
+      party.moveTo(x, z, FERRY.yaw + (this.side < 0 ? TAU / 2 : 0));
+    }
+    for (const friend of friends) if (deepWater(friend.x, friend.z)) Object.assign(friend, { x: hero.x, z: hero.z });
+    herd.ponies.forEach((pony, i) => {
+      const [out, south] = PASTURE[i];
+      if (deepWater(pony.x, pony.z)) herd.put(pony.owner, { ...onCrossing(FERRY, this.side * out, south), yaw: pony.yaw });
+    });
+  }
+
+  pack() {
+    return { along: Math.round(RAFT.along) };
+  }
+
+  draw(batches, lights, night) {
+    const pull = this.moving ? Math.sin((this.spent / HEAVE) * TAU) * 0.012 : 0;
+    const { x, z } = onCrossing(FERRY, RAFT.along);
+    batches.raft.add(jointed(placed(x, RAFT.y, z, FERRY.yaw), 0, 0, 0, Math.sin(this.time * 0.9) * 0.006 + pull, Math.sin(this.time * 1.1) * 0.009));
+    const lamp = onCrossing(FERRY, RAFT.along, -1.6);
+    if (night > 0.3) lights.push({ ...lamp, y: RAFT.y + 1.8, reach: 9, color: LANTERN_LIGHT.map((c) => c * night) });
+
+    const held = [-1, 0, 1].map((end) => {
+      const at = onCrossing(FERRY, RAFT.along + end * ROPE.guides, -ROPE.aside);
+      return [at.x, RAFT.y + ROPE.up, at.z];
+    });
+    const knots = [this.ties[0], ...held, this.ties[1]];
+    for (let i = 0; i + 1 < knots.length; i++) this.#hang(batches.rope, knots[i], knots[i + 1]);
+  }
+
+  /** A length of rope that sags by its own weight. */
+  #hang(batch, from, to) {
+    const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
+    const pieces = Math.max(1, Math.round(long / 4));
+    const at = (t) => from.map((v, i) => lerp(v, to[i], t) - (i === 1 ? long * long * 0.0011 * t * (1 - t) : 0));
+    for (let i = 0; i < pieces; i++) batch.add(stretched(at(i / pieces), at((i + 1) / pieces)));
+  }
+}
+
 // ---- systems/hunger.js
 /** Hunger. Everyone shares it, and one meal feeds all. Three a day are plenty. Going without is slow, never deadly. */
 
@@ -3564,6 +4012,13 @@ class Sound {
   hurt() { this.#thud(140, 0.9, 0.3); this.#tone(190, 0.2, 0.35, 'sawtooth', 70); }
   found() { [0, 4, 7, 12].forEach((n, i) => this.#tone(392 * 2 ** (n / 12), 0.07, 1.2, 'triangle', null, i * 0.13)); }
   necklace(on) { [0, 7, 14].forEach((n, i) => this.#tone(587 * 2 ** ((on ? n : 14 - n) / 12), 0.05, 0.9, 'sine', null, i * 0.07)); }
+  /** One pull on the ferry's rope: it creaks, and water slaps the logs. @param {number} near 0 to 1 */
+  heave(near) {
+    const pitch = 92 + Math.random() * 26;
+    this.#tone(pitch, 0.05 * near, 0.5, 'sawtooth', pitch * 1.5, 0.05);
+    this.#tone(pitch * 2.9, 0.016 * near, 0.34, 'square', pitch * 3.7, 0.16);
+    [0.3, 0.62, 0.8].forEach((at) => this.#thud(500 + Math.random() * 500, 0.2 * near, 0.2, at + Math.random() * 0.1));
+  }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
@@ -3759,7 +4214,7 @@ class Threshers {
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
-      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30) {
+      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30 * riverWidth(rider.z)) {
         news.balked = true;
         this.rest = Math.max(this.rest, 60);
       }
@@ -4645,9 +5100,9 @@ class Menus {
 
 // ---- ui/map.js
 /**
- * The map: ink on old paper. It starts with Puddlewick, house by house, and what people
- * there know by hearsay, in faint ink: the river, the deep wood and the mountains. The
- * rest is drawn in as you walk.
+ * The map: ink on old paper. It starts with what people in Puddlewick know: their village,
+ * the roads to the river, and the way to Kettle Cottage. The deep wood and the mountains
+ * are hearsay, in faint ink. The rest is drawn in as you walk.
  */
 
 
@@ -4662,6 +5117,10 @@ const INK = '#4a3220';
 const RED = '#b8321f';
 const FADED = 'rgba(74, 50, 32, 0.28)';
 const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
+
+/** The inked border, and the room around what the map shows first, in pixels. */
+const FRAME = 22;
+const FRAMING = { sides: 105, top: 178, bottom: 70 };
 
 /** Places everyone in Puddlewick can point to. */
 const KNOWN = new Set(['town', 'bridge', 'ferry', 'cottage', 'sitters', 'bench', 'falls']);
@@ -4684,7 +5143,7 @@ class WorldMap {
 
   /**
    * Back to what everyone in Puddlewick knows: the village, the roads on this side of the
-   * river, the river itself with its bridge and ferry, and Kettle Cottage.
+   * river, the river itself with its bridge and ferry, and the way to Kettle Cottage.
    */
   forget() {
     this.seen.fill(0);
@@ -4694,8 +5153,15 @@ class WorldMap {
         if (i % 6 === 0 && riverBank(x, z) === 'west') this.reveal(x, z, 130);
       });
     }
-    for (let z = -780; z <= FERRY.z + 260; z += 60) this.reveal(riverX(z), z, 110);
-    for (const { x, z } of [BRIDGE, FERRY, placeById('cottage')]) this.reveal(x, z, 210);
+    for (let z = -780; z <= FERRY.z + 260; z += 10) this.reveal(riverX(z), z, 0);
+    const landing = onCrossing(BRIDGE, BRIDGE.landing);
+    const cottage = placeById('cottage');
+    for (const { x, z } of [BRIDGE, landing, onCrossing(FERRY, FERRY.halfLength)]) this.reveal(x, z, 75);
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const way = LAND.roads.list.find(({ size, points }) => size === 'big' && points.length > 2 && gap(points[0], landing) < 12)?.points ?? [];
+    const door = way.reduce((best, point, i) => (gap(point, cottage) < gap(way[best], cottage) ? i : best), 0);
+    for (const { x, z } of way.slice(0, door + 1)) this.reveal(x, z, 55);
+    this.reveal(cottage.x, cottage.z, 130);
   }
 
   reveal(x, z, radius = 190) {
@@ -4758,10 +5224,13 @@ class WorldMap {
     const { hero } = marks;
     Object.assign(this.view, { x: hero.x + 120, z: hero.z });
     if (marks.friendsWait) {
-      // Show the way to them: both ends of it, with some room around.
-      const to = placeById('cottage');
-      const fit = (this.canvas.getBoundingClientRect().width || 800) / (Math.abs(to.x - hero.x) + 260);
-      Object.assign(this.view, { x: (hero.x + to.x) / 2, z: (hero.z + to.z) / 2, scale: clamp(fit, 0.3, 1) });
+      // Show the whole way to them, whether you take the bridge or the ferry.
+      const { width, height: tall } = this.canvas.getBoundingClientRect();
+      const ends = [hero, { x: 0, z: 0 }, FERRY, placeById('cottage')];
+      const [west, east] = [Math.min, Math.max].map((most) => most(...ends.map(({ x }) => x)));
+      const [north, south] = [Math.min, Math.max].map((most) => most(...ends.map(({ z }) => z)));
+      const scale = clamp(Math.min(((width || 800) - FRAMING.sides * 2) / (east - west), ((tall || 600) - FRAMING.top - FRAMING.bottom) / (south - north)), 0.3, 1);
+      Object.assign(this.view, { scale, x: (west + east) / 2, z: (north + south) / 2 - (FRAMING.top - FRAMING.bottom) / 2 / scale });
     }
     this.draw();
   }
@@ -4776,15 +5245,17 @@ class WorldMap {
     const g = canvas.getContext('2d');
     g.scale(ratio, ratio);
     this.size = [box.width, box.height];
+    /** What is written or drawn so far, as `[left, top, right, bottom]`: names keep clear of it. */
+    this.taken = [[box.width - 110, 24, box.width - 30, 118], [30, box.height - 74, 170, box.height - 30]];
     this.#paper(g);
     g.lineCap = g.lineJoin = 'round';
     this.#coast(g);
-    const river = rangeOf(NORTH, SOUTH, 20).map((z) => [riverX(z), z]);
+    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * riverWidth(z)]);
     stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
     this.#line(g, river, (path) => this.#river(g, path));
     for (const { points, size } of LAND.roads.list) {
       const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
-      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps));
+      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps), Math.min(6, points.length));
     }
     this.#glyphs(g);
     this.#places(g);
@@ -4813,23 +5284,24 @@ class WorldMap {
     for (let i = 0; i < 900; i++) g.fillRect(rng.next() * w, rng.next() * h, 1 + rng.next() * 2, 1);
   }
 
-  /** Splits a line into the stretches you have explored. */
-  #line(g, points, drawPath) {
+  /** Splits a line into the stretches you have explored. Scraps of less than `least` points are left out. */
+  #line(g, points, drawPath, least = 2) {
     let path = [];
     const flush = () => {
-      if (path.length > 1) drawPath(path);
+      if (path.length >= least) drawPath(path);
       path = [];
     };
-    for (const [x, z] of points) {
-      if (this.knows(x, z)) path.push(this.#at(x, z));
+    for (const [x, z, wide] of points) {
+      if (this.knows(x, z)) path.push([...this.#at(x, z), wide]);
       else flush();
     }
     flush();
   }
 
   #river(g, path) {
-    stroke(g, path, INK, Math.max(3, 26 * this.view.scale));
-    stroke(g, path, '#c9c3a4', Math.max(1.4, 26 * this.view.scale - 2.4));
+    for (const [color, edge, least] of [[INK, 0, 3], ['#c9c3a4', 2.4, 1.4]]) {
+      for (let i = 0; i + 1 < path.length; i++) stroke(g, path.slice(i, i + 2), color, Math.max(least, path[i][2] * this.view.scale - edge));
+    }
   }
 
   #coast(g) {
@@ -4878,26 +5350,52 @@ class WorldMap {
 
   #places(g) {
     g.textAlign = 'center';
-    for (const p of PLACES) {
-      const near = this.knows(p.x, p.z);
-      const hearsay = p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait);
-      if (!this.found.has(p.id) && !(near && KNOWN.has(p.id)) && !hearsay) continue;
-      const [x, y] = this.#at(p.x, p.z);
-      if (p.id === 'town' && this.view.scale > 0.7) this.#village(g);
+    const near = this.view.scale > 0.7;
+    const shown = PLACES.filter((p) => this.found.has(p.id) || (this.knows(p.x, p.z) && KNOWN.has(p.id)) || p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait));
+    for (const p of shown) {
+      const [x, y] = this.#spotOf(p);
+      if (p.id === 'ferry') stroke(g, [-38, 38].map((along) => onCrossing(FERRY, along)).map((end) => this.#at(end.x, end.z)), INK, 1);
+      if (p.id === 'town' && near) this.#village(g);
       else icon(g, p.icon, x, y);
-      this.#label(g, p.name, x, y + (p.icon === 'wood' ? 0 : p.id === 'town' && this.view.scale > 0.7 ? 76 * this.view.scale + 12 : 24), p.id === 'town' || p.id === 'creepwood' ? 18 : 14);
+      if (p.icon !== 'wood') this.taken.push([x - 13, y - 13, x + 13, y + 9]);
+    }
+    if (this.friendsWait) this.#mark(g, ...this.#spotOf(placeById('cottage')), 'your friends are here');
+    if (this.ponies) this.#horseshoe(g, this.ponies);
+    if (this.hunch) this.#guess(g, this.hunch);
+    for (const p of shown) {
+      const [x, y] = this.#spotOf(p);
+      const below = p.icon === 'wood' ? 0 : p.id === 'town' && near ? 76 * this.view.scale + 12 : 24;
+      this.#name(g, p.name, x, y, p.id === 'town' || p.id === 'creepwood' ? 18 : 14, { below, aside: p.id === 'ferry' ? 34 * this.view.scale + 6 : 20 });
     }
     const [x, y] = this.#at(4650, -560);
     this.#label(g, 'T H E   G R I N D S T O N E S', x, y, 20);
-    this.#label(g, 'the Sill', ...this.#at(riverX(370) + 60, 370), 14);
-    if (this.friendsWait) {
-      const { x: cx, z: cz } = placeById('cottage');
-      this.#mark(g, cx, cz, 'your friends are here', -24);
-    }
-    if (this.hunch) this.#guess(g, this.hunch);
-    if (this.ponies) this.#mark(g, this.ponies.x, this.ponies.z, 'ponies', -14);
+    const [sx, sy] = this.#at(riverX(370), 370);
+    this.#name(g, 'the Sill', sx, sy, 14, { below: NaN, aside: 13 * this.view.scale + 8 });
     const halfway = placeById('halfway');
     if (this.found.has('halfway')) this.#label(g, 'T H E   U N H E D G E D', ...this.#at(halfway.x - 420, halfway.z + 210), 18);
+  }
+
+  /** Where a place is drawn. The raft belongs in the middle of the river. */
+  #spotOf(place) {
+    const { x, z } = place.id === 'ferry' ? FERRY : place;
+    return this.#at(x, z);
+  }
+
+  /** Writes a name below its spot, or wherever else there is room. If there is none, it waits until you look closer. */
+  #name(g, text, x, y, size, { below = 24, aside = 20, color } = {}) {
+    g.font = `italic ${size}px ${SERIF}`;
+    const half = g.measureText(text).width / 2;
+    const [w, h] = this.size;
+    const inside = (left, top, right, bottom) => left > FRAME && top > FRAME && right < w - FRAME && bottom < h - FRAME;
+    const choices = [[x, y + below], [x + aside + half, y + 5], [x - aside - half, y + 5], [x, y - 20], [x, y + below + 15]];
+    for (const [cx, cy] of choices) {
+      const box = [cx - half - 3, cy - size * 0.8, cx + half + 3, cy + size * 0.3];
+      if (!inside(...box) && inside(x, y, x, y)) continue;
+      if (Number.isNaN(cy) || this.taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
+      this.taken.push(box);
+      this.#label(g, text, cx, cy, size, color);
+      return;
+    }
   }
 
   /** Every house in Puddlewick, where it really stands. Yours has the red roof. */
@@ -4929,14 +5427,33 @@ class WorldMap {
     g.arc(px, py, reach * 0.8, 0, 7);
     g.stroke();
     roof(g, px, py - 2, 8);
-    this.#label(g, 'a smith, about here?', px, py + 24, 14);
+    this.taken.push([px - 10, py - 15, px + 10, py + 8]);
+    this.#name(g, 'a smith, about here?', px, py, 14);
   }
 
-  /** A note in red ink, as if you had added it yourself. */
-  #mark(g, x, z, text, up) {
-    const [px, py] = this.#at(x, z);
-    for (const side of [-1, 1]) stroke(g, [[px - 6 * side, py + up - 6], [px + 6 * side, py + up + 6]], RED, 2.6);
-    this.#label(g, text, px, py + up - 13, 14, RED);
+  /** A cross and a note in red ink, as if you had added it yourself. */
+  #mark(g, x, y, text) {
+    for (const side of [-1, 1]) stroke(g, [[x - 6 * side, y - 30], [x + 6 * side, y - 18]], RED, 2.6);
+    this.taken.push([x - 9, y - 33, x + 9, y - 15]);
+    this.#name(g, text, x, y - 63, 14, { aside: 16, color: RED });
+  }
+
+  /** Where the ponies are, in red ink too. Close to a house it stands beside it. */
+  #horseshoe(g, { x, z }) {
+    let [px, py] = this.#at(x, z);
+    const [hx, hy] = this.#spotOf(placeById('cottage'));
+    if (Math.hypot(px - hx, py - hy) < 30) [px, py] = [hx + (px < hx ? -30 : 30), hy];
+    g.setLineDash([]);
+    g.strokeStyle = RED;
+    g.lineWidth = 2.8;
+    g.beginPath();
+    g.arc(px, py - 3, 5.5, 2.3, 0.84);
+    g.lineTo(px + 4.4, py + 6);
+    g.moveTo(px - 3.7, py + 1);
+    g.lineTo(px - 4.4, py + 6);
+    g.stroke();
+    this.taken.push([px - 9, py - 11, px + 9, py + 8]);
+    this.#name(g, 'ponies', px, py, 14, { below: NaN, aside: 12, color: RED });
   }
 
   #label(g, text, x, y, size, color = '#5a2a1a') {
@@ -5128,7 +5645,7 @@ function compass(g, x, y) {
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -5179,6 +5696,20 @@ function furnish(batches) {
 
   // The bridge
   batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+
+  // The ferry: a stage on each bank, and a shelter on this side
+  for (const side of [-1, 1]) {
+    const tip = onCrossing(FERRY, side * STAGE.tip);
+    batches.landingStage.add(placed(tip.x, 0, tip.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0)));
+    const tie = onCrossing(FERRY, side * ROPE_POST.along, -ROPE.aside);
+    put('ropePost', tie.x, tie.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0), 1, 0.3);
+    light(tie.x, tie.z, ROPE_POST.lamp, 12, LAMP_LIGHT);
+  }
+  const wait = { ...onCrossing(FERRY, -47.5, 6.2), yaw: FERRY.yaw + HUT_TURN };
+  put('ferryHut', wait.x, wait.z, wait.yaw);
+  for (const [side, out, solid] of [[-1.3, -0.8, 0.4], [-0.45, -0.8, 0.4], [0.45, -0.8, 0.4], [1.3, -0.8, 0.4], [-1.5, 0, 0.3], [-1.5, 0.7, 0.15], [1.5, 0.7, 0.15], [1.95, -0.3, 0.35], [2.7, 1.5, 0.15]]) {
+    solids.push({ ...beside(wait, side, out), solid });
+  }
 
   // Kettle Cottage, with its door to the road
   const cottage = placeById('cottage');
@@ -6651,7 +7182,7 @@ const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25),
+  falls: waterfall(25), ...FERRY_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
@@ -7399,6 +7930,7 @@ const TALES = {
   swords: ['Four Short Swords', 'Wendle Clinker lent us iron, and some arithmetic.'],
   fight: ['Cutlery', "We stood our ground against Ha'penny Joss."],
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
+  ferry: ['Hand Over Hand', 'We pulled ourselves across the Sill on a raft. Nobody fell in.'],
   mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
@@ -7538,7 +8070,7 @@ class Game {
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
-      tales: this.story.tales, map: this.map.pack(),
+      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(),
     });
   }
 
@@ -7578,6 +8110,7 @@ class Game {
     this.#drawFolk();
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
+    this.ferry.draw(batches, lamps, night);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
     this.wolves.draw(batches, renderer.dots, hero, night);
@@ -7619,6 +8152,7 @@ class Game {
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
+    this.#ferrying(dt);
     party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
@@ -7865,6 +8399,12 @@ class Game {
     for (const villager of this.#folk()) if (villager.talk) offer(villager, 2.4, `Talk to ${['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1)}`, () => this.#talkTo(villager));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
+    const way = this.ferry.offer(hero);
+    if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
+    if (way === 'haul') offer(hero, 1, 'Haul the ferry over', () => {
+      this.ferry.haul();
+      this.#remark('ferryHaul');
+    });
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
@@ -8037,6 +8577,19 @@ class Game {
     }
     party.stations = near ? party.friends.map((_, i) => camp.mat(i + 1)) : null;
     if (camp?.update(dt, party.hero)) this.#remark(!camp.lit && this.bag.count('wood') < FIREWOOD ? 'noWood' : 'campDone');
+  }
+
+  /** The raft goes on while you talk. */
+  #ferrying(dt) {
+    const { ferry, party: { hero } } = this;
+    const { left, landed, heaved } = ferry.update(dt, this.party);
+    if (ferry.stations) this.party.stations = ferry.stations;
+    if (heaved) this.sound.heave(clamp(1 - ferry.gapTo(hero) / 90, 0, 1));
+    if (left) this.#remark(this.threshers.nearest(hero) < 120 ? 'ferryChased' : 'ferryOff');
+    if (!landed) return;
+    this.sound.land();
+    if (!this.story.tales.includes('ferry')) this.#remark('ferryLanded');
+    this.#tell('ferry');
   }
 
   #lightFire() {
@@ -8222,7 +8775,7 @@ class Game {
       this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
-      this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: together && !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
+      this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
     }
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
@@ -8266,6 +8819,7 @@ class Game {
     this.creepwood = new Creepwood();
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
+    this.ferry = new Ferry();
     this.mire = new Mire();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
@@ -8313,10 +8867,12 @@ class Game {
     Object.assign(this, { wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
+    this.ferry = new Ferry(journey.ferry);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
-    this.camera.yaw = journey.yaw + Math.PI;
+    this.ferry.bringAshore(this.party);
+    this.camera.yaw = this.party.hero.yaw + Math.PI;
   }
 
   #applySettings(change) {
@@ -8330,7 +8886,7 @@ class Game {
   #makeBatches() {
     const { renderer } = this;
     this.batches = {};
-    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true, warp: WARP[name] });
+    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: !DECKS.has(name), warp: WARP[name] });
     const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire };
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
@@ -8338,7 +8894,7 @@ class Game {
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
   }
 
   // ---- camera

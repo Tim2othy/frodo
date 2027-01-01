@@ -83,7 +83,7 @@ export class Threshers {
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
-      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30) {
+      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30 * riverWidth(rider.z)) {
         news.balked = true;
         this.rest = Math.max(this.rest, 60);
       }

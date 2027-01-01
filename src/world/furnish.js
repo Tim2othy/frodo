@@ -1,12 +1,13 @@
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 import { TAU, placed } from '../core/math.js';
-import { BRIDGE, FALLS, height, roadEdge } from './land.js';
+import { BRIDGE, FALLS, FERRY, STAGE, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
+import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -57,6 +58,20 @@ export function furnish(batches) {
 
   // The bridge
   batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+
+  // The ferry: a stage on each bank, and a shelter on this side
+  for (const side of [-1, 1]) {
+    const tip = onCrossing(FERRY, side * STAGE.tip);
+    batches.landingStage.add(placed(tip.x, 0, tip.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0)));
+    const tie = onCrossing(FERRY, side * ROPE_POST.along, -ROPE.aside);
+    put('ropePost', tie.x, tie.z, FERRY.yaw + (side > 0 ? TAU / 2 : 0), 1, 0.3);
+    light(tie.x, tie.z, ROPE_POST.lamp, 12, LAMP_LIGHT);
+  }
+  const wait = { ...onCrossing(FERRY, -47.5, 6.2), yaw: FERRY.yaw + HUT_TURN };
+  put('ferryHut', wait.x, wait.z, wait.yaw);
+  for (const [side, out, solid] of [[-1.3, -0.8, 0.4], [-0.45, -0.8, 0.4], [0.45, -0.8, 0.4], [1.3, -0.8, 0.4], [-1.5, 0, 0.3], [-1.5, 0.7, 0.15], [1.5, 0.7, 0.15], [1.95, -0.3, 0.35], [2.7, 1.5, 0.15]]) {
+    solids.push({ ...beside(wait, side, out), solid });
+  }
 
   // Kettle Cottage, with its door to the road
   const cottage = placeById('cottage');

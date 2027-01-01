@@ -7,7 +7,7 @@ export const PLACES = [
   { id: 'town', name: 'Puddlewick', x: TOWN.x, z: TOWN.z, radius: TOWN.radius, icon: 'huts',
     text: 'Home. Eleven chimneys, one well, and an opinion about everything.' },
   { id: 'bridge', name: 'Sill Bridge', radius: 34, icon: 'bridge',
-    text: 'The only dry way over the Sill on foot. Straw riders do not like running water.' },
+    text: 'The quick dry way over the Sill. Straw riders do not like running water.' },
   { id: 'ferry', name: 'Dabble Ferry', radius: 30, icon: 'ferry',
     text: 'A raft, a rope, and no ferryman. You pull yourself across.' },
   { id: 'cottage', name: 'Kettle Cottage', radius: 26, icon: 'hut',

@@ -281,7 +281,8 @@ export class Party {
     const room = smoothstep(HOME.radius + 1, HOME.radius + 4, distance(crumb, HOME));
     const wanted = this.#isFree(aside(side * spread)) ? side * spread * room : 0;
     friend.side = damp(friend.side, wanted, 3, dt);
-    return aside(friend.side);
+    const spot = aside(friend.side);
+    return deepWater(spot.x, spot.z) ? aside(0) : spot;
   }
 
   #isFree({ x, z }) {

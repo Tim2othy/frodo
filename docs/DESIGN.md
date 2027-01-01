@@ -37,7 +37,7 @@ What people say about the world is true in all of them.
 | Gull Bench | 1.4 km west | A view of the sea |
 | The Five Sitters | 0.6 km south | Five leaning rocks. Safe to sleep |
 | The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords in the north and far south |
-| Dabble Ferry | 0.6 km east, 0.6 km south | The other way over, and a wide, quiet piece of river |
+| Dabble Ferry | 0.6 km east, 0.6 km south | The other dry way over, by raft, where the river is widest |
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
 | Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
@@ -104,6 +104,8 @@ So it is good for a short escape and bad for a long walk.
     a galloping pony 13.5, you 7.6. Water is the way out. They never enter it or cross
     the bridge, and the wet parts of a bog stop them too. The necklace buys some seconds.
   - They keep 150 m from Puddlewick.
+- **The ferry** is the other way to lose one. Nothing made of straw steps on the stages or
+  the raft.
 - **Thickets** line the roads on both sides and fill woods and bogs, so there is nearly always
   one within 20 m.
 - **The Creepwood**: five seconds deep inside, and a ring of trees starts to close. They
@@ -189,14 +191,29 @@ Button is yours, Duchess is Tansy's, Mister Oats is Brindle's and Gravy is Fig's
 stay where you get down and wander slowly in a random walk, also while you sleep. Call
 them within 70 m and they come. Further off, the map shows where they are.
 
+## The ferry
+
+There is no ferryman. On the raft you pull yourself across, in 18 seconds. If the raft is
+on the other side, you haul it over from the stage, in 14. Meanwhile you can walk about on
+it, look around and talk. Everyone arrives together:
+
+- Friends always come. They take the rope.
+- Ponies come if you ride them, or if they stand within 34 m when you step on the raft.
+  They walk ashore by themselves once you are on land.
+- The raft waits up to 3.5 seconds for whoever is still on the way.
+
+The raft stays where you leave it. A journey saved in the middle of the river goes on at
+the nearest bank.
+
 ## The map
 
-It starts with what everyone in Puddlewick knows: the village house by house, the roads on
-this side of the river and where they meet, the river with its bridge and ferry, and Kettle
-Cottage with the land around it. The Creepwood and the mountains are there by hearsay, in
-faint ink. The smith's house is a smudge: the guess is up to 190 m off and different in each
-journey, until you find the place. A red cross shows where your friends wait, until you
-fetch them. You draw the rest by walking.
+It starts with what everyone in Puddlewick knows: the village, house by house, all roads
+on this side of the river, the river with its bridge and ferry, and the road to Kettle
+Cottage. In faint ink there is hearsay: the Creepwood and the mountains. Names keep
+clear of each other, and wait until you look closer where there is no room. The smith's
+house is a smudge: the guess is up to 190 m off and different in each journey, until you
+find the place. A red cross shows where your friends wait and a horseshoe where the
+ponies graze, until you fetch them. You draw the rest by walking.
 
 ## The look
 
