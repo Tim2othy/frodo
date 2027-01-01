@@ -7,7 +7,7 @@ import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -56,7 +56,12 @@ export function furnish(batches) {
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
 
-  for (const { model = 'bridge', x, z, yaw } of BRIDGES) batches[model].add(placed(x, 0, z, yaw));
+  for (const { model = 'bridge', kind, x, z, yaw, rise } of BRIDGES) {
+    batches[model].add(placed(x, 0, z, yaw));
+    if (kind !== 'gate') continue;
+    batches.gatePosts.add(placed(x, 1.3 + rise, z, yaw));
+    lights.push({ x, y: 1.3 + rise + 2.5, z, reach: 14, color: LAMP_LIGHT, night: true });
+  }
 
   // The ferry: a stage on each bank, and a shelter on this side
   for (const side of [-1, 1]) {

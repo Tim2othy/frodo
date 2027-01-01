@@ -437,6 +437,75 @@ function defaultKeys() {
   return Object.fromEntries(Object.entries(ACTIONS).map(([id, action]) => [id, [...action.keys]]));
 }
 
+// ---- content/river.js
+/** What everyone says at the Mickle, the river nobody can wade. Which lines are used depends on where you stand. */
+
+/** You come to the bank and see no bridge. */
+const AT_MICKLE = [
+  ['brindle', 'So this is the Mickle. I thought it would be smaller. I hoped it would be smaller.'],
+  ['tansy', "Too deep to wade and too quick to swim. And I can't see a bridge. Not one, either way."],
+];
+const AT_MICKLE_AGAIN = [
+  ['fig', 'It is the same river. It followed us.'],
+  ['tansy', 'Still too deep. So we are between two ways over, and have to pick one.'],
+];
+
+/**
+ * What your friends make of each way, before you have been there and after, and what they say
+ * when you choose it. `{way}` is north or south.
+ */
+const RIVER_WAYS = {
+  wood: {
+    hint: ['brindle', 'If we go {way}, it is all forest. Old forest. Look how close the trees stand, and they stand closer further in.'],
+    known: ['brindle', 'There is the fallen oak, {way} of here, in among the old trees. It held us once.'],
+    chosen: ['tansy', 'Trees, then. Wolves like it in there, so we stay together. And we find a way over before dark, please.'],
+  },
+  bandits: {
+    hint: ['tansy', 'There is smoke to the {way}. A cooking fire, and somebody laughing. Nobody honest laughs that loudly out here.'],
+    known: ['tansy', "To the {way} it is Joss and his toll. At least we know what he likes."],
+    chosen: ['fig', 'What if they only have a fire and are nice? I am only saying it. Nobody has said it yet.'],
+  },
+  gate: {
+    hint: ['tansy', 'The big road comes to the water {way} of here. So there is a proper bridge, and a gate. If I were a straw rider, that is where I would wait.'],
+    known: ['tansy', 'The gate is {way} of here. Quick, dry, and in plain sight of everything on a horse.'],
+    chosen: ['brindle', 'Then we look at it from the bushes first. For a good long while.'],
+  },
+  goblins: {
+    hint: ['brindle', 'The wind comes from the {way}, and it smells of soup. Bad soup. Somebody boiled a boot. That is goblins.'],
+    known: ['fig', 'The goblins are {way}. They sleep in the day. I liked them best asleep.'],
+    chosen: ['tansy', 'By day, then, and on our toes. Goblins are up all night.'],
+  },
+  none: {
+    hint: ['tansy', 'To the {way} it only gets wider. I would not bet on a bridge there.'],
+    chosen: ['brindle', 'We can walk that way until we run out of bread. I would rather we did not.'],
+  },
+};
+const ELSEWHERE = { label: 'Neither. Somewhere else first', lines: [['tansy', 'Good. The river will still be here. There may be somebody who knows it better than we do.']] };
+
+/** Said once, when you come close to a way over for the first time. */
+const NEAR_WAYS = {
+  wood: [['fig', 'The trees are closer together than before. Did they do that just now?'], ['tansy', "It's getting tight in here. Stay where I can touch you."]],
+  bandits: [['tansy', 'Voices. Three, I think, and one pot. We can still go somewhere else.'], ['brindle', 'That is a camp, right next to a bridge. I do not think they are there for the view.']],
+  gate: [['tansy', "There's the gate. And the open road in front of it. Riders will come by here, if they come by anywhere."], ['brindle', 'I do not like how flat it is here. We would be seen from a mile off. We could go another way.']],
+  goblins: [['brindle', 'Softly now. I can smell the pot, so they can smell us.'], ['fig', 'That heap over there has ears. Many ears.']],
+};
+
+/** Short remarks about rivers and the gate. */
+const RIVER_REMARKS = {
+  watched: [
+    ['tansy', 'Look at the gate. There is a rider, and it is just standing there. Waiting. We could go somewhere else.'],
+    ['brindle', 'One of them is at the gate. It has all day. We have bread for two.'],
+  ],
+  stream: [
+    ['tansy', 'Too deep here. Follow it along, there will be a plank somewhere. Or go round by the spring.'],
+    ['brindle', 'It looked smaller from over there. Further up we could wade it.'], ['fig', 'I could jump that. I could jump half of that.'],
+  ],
+  creak: [
+    ['tansy', 'That gate could wake the whole country. Quick, through!'], ['brindle', 'Somebody should oil that. Not now. Somebody, some day.'],
+    ['fig', 'SHHH! Gate! Shhh!'],
+  ],
+};
+
 // ---- content/talk.js
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
@@ -3671,6 +3740,137 @@ class Hunger {
   }
 }
 
+// ---- systems/mickle.js
+/**
+ * The Mickle and its four ways over: when you stand at the bank and have to choose one, and
+ * the gate on the middle bridge. Its hinges creak, and straw riders know that sound.
+ */
+
+
+/** The place at each kind of crossing. */
+const PLACE_OF = { wood: 'fallen', bandits: 'camp', gate: 'gate', goblins: 'goblins' };
+/** This close to the middle of the river you stand at the bank. */
+const BANK = 34;
+/** A crossing this close is in plain sight, so there is nothing to guess. */
+const IN_SIGHT = 120;
+/** From this far your friends notice where they are going. */
+const NOTICED = 210;
+
+/** The gate opens in so many seconds, and falls shut again after a while. */
+const GATE = { swing: 4.5, stays: 30, reach: 4.5, hinge: 2.05 };
+/** How far off a rider hears the hinges. */
+const CREAK = 230;
+
+const wayOver = (kind) => BRIDGES.find((bridge) => bridge.kind === kind);
+
+class Mickle {
+  /** Stretches of the river where your friends have thought it over, and crossings they have noticed. */
+  said = new Set();
+  noticed = new Set();
+  /** How far the gate is open, from 0 to 1. */
+  open = 0;
+  opening = false;
+  left = 0;
+
+  constructor(saved) {
+    for (const [key, list] of Object.entries(saved ?? {})) this[key] = new Set(list);
+  }
+
+  pack() {
+    return { said: [...this.said], noticed: [...this.noticed] };
+  }
+
+  /**
+   * @param {Set<string>} found places you have been to
+   * @param {boolean} calm whether your friends have eyes for the country just now
+   * @returns {{near:string|null, stream:boolean, creak:boolean}} `near` is a crossing your friends
+   *   notice now, `stream` is true at a stream that is too deep, `creak` once as the gate begins to move
+   */
+  update(dt, hero, found, calm) {
+    const news = { near: null, stream: false, creak: false };
+    const near = calm && BRIDGES.find((bridge) => bridge.kind && !this.noticed.has(bridge.kind) && distance(bridge, hero) < NOTICED);
+    if (near) {
+      this.noticed.add(near.kind);
+      if (!found.has(PLACE_OF[near.kind])) news.near = near.kind;
+    }
+    const river = LAND.rivers.near(hero.x, hero.z);
+    news.stream = Boolean(river) && river.river.name !== MICKLE.name && river.gap < 15 * river.wide + 3 && deepWater(...this.#middleOf(river))
+      && BRIDGES.every((bridge) => distance(bridge, hero) > 70);
+    this.#swing(dt, hero, news);
+    return news;
+  }
+
+  #middleOf({ river, at }) {
+    const { x, z } = river.points[Math.round(at)];
+    return [x, z];
+  }
+
+  /**
+   * What is said when you reach the bank, or null if there is nothing to decide here.
+   * @param {Set<string>} found places you have been to
+   */
+  puzzle(hero, found) {
+    const river = LAND.rivers.near(hero.x, hero.z);
+    if (!river || river.river.name !== MICKLE.name || river.gap > BANK) return null;
+    const ways = Object.keys(PLACE_OF).map(wayOver).sort((a, b) => a.z - b.z);
+    if (ways.some((way) => distance(way, hero) < IN_SIGHT)) return null;
+    const stretch = ways.filter((way) => way.z < hero.z).length;
+    if (this.said.has(stretch)) return null;
+    const known = (way) => Boolean(way) && found.has(PLACE_OF[way.kind]);
+    const [north, south] = [ways[stretch - 1], ways[stretch]];
+    const first = !this.said.size;
+    this.said.add(stretch);
+    if (known(north) && known(south)) return null;
+    const hints = [[north, 'north'], [south, 'south']].map(([way, side]) => {
+      const { hint, known: seen, chosen } = RIVER_WAYS[way?.kind ?? 'none'];
+      const [who, text] = known(way) ? seen : hint;
+      return { line: [who, text.replace('{way}', side)], choice: { label: `Along the bank, to the ${side}`, lines: [chosen] } };
+    });
+    return { lines: [...(first ? AT_MICKLE : AT_MICKLE_AGAIN), ...hints.map(({ line }) => line)], choices: [...hints.map(({ choice }) => choice), ELSEWHERE] };
+  }
+
+  // ---- the gate
+
+  /** True if you stand at the gate and it is shut. */
+  atGate(hero) {
+    return !this.opening && this.open < 0.05 && distance(placeById('gate'), hero) < GATE.reach;
+  }
+
+  push() {
+    Object.assign(this, { opening: true, left: GATE.stays, creaks: true });
+  }
+
+  #swing(dt, hero, news) {
+    if (this.creaks) {
+      news.creak = true;
+      this.creaks = false;
+    }
+    if (this.opening) {
+      this.open = Math.min(1, this.open + dt / GATE.swing);
+      this.left -= dt;
+      // It never shuts on anybody.
+      if (this.left < 0 && distance(placeById('gate'), hero) > 9) this.opening = false;
+    } else this.open = clamp(damp(this.open, -0.05, 1.2, dt), 0, 1);
+  }
+
+  /** What stands in your way while the gate is shut. */
+  get solids() {
+    if (this.open > 0.6) return [];
+    const gate = wayOver('gate');
+    return [-1.5, 0, 1.5].map((across) => ({ ...onCrossing(gate, 0, across), solid: 0.75 }));
+  }
+
+  draw(batches) {
+    const gate = wayOver('gate');
+    const y = 1.3 + gate.rise;
+    for (const side of [-1, 1]) {
+      const { x, z } = onCrossing(gate, 0, side * GATE.hinge);
+      const turn = this.open * 1.45;
+      batches.gateLeaf.add(placed(x, y, z, gate.yaw + (side > 0 ? turn : Math.PI - turn)));
+    }
+  }
+}
+
 // ---- systems/mire.js
 /**
  * The soft ground of a bog. Green humps carry you; the dark, wet places between them do
@@ -4186,6 +4386,15 @@ class Sound {
     this.#tone(pitch * 2.9, 0.016 * near, 0.34, 'square', pitch * 3.7, 0.16);
     [0.3, 0.62, 0.8].forEach((at) => this.#thud(500 + Math.random() * 500, 0.2 * near, 0.2, at + Math.random() * 0.1));
   }
+  /** The hinges of the gate on the Mickle. */
+  creak() {
+    [0, 0.9, 1.5, 2.6].forEach((at, i) => {
+      const pitch = 210 + Math.random() * 90 + i * 40;
+      this.#tone(pitch, 0.06, 0.8, 'sawtooth', pitch * (i % 2 ? 0.7 : 1.6), at);
+      this.#tone(pitch * 3.1, 0.025, 0.6, 'square', pitch * 4.2, at + 0.08);
+    });
+    this.#thud(180, 0.5, 0.3, 3.9);
+  }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
@@ -4307,7 +4516,8 @@ class Sound {
  * long before they see you. If one hears you, it slows down and comes to look, but it only
  * has a rough idea where you are. Once it sees you nothing outruns it. Thickets hide you
  * and water stops it: wet straw falls apart, so they never cross the river, and bogs are
- * not for them either. They keep away from Puddlewick.
+ * not for them either. They keep away from people's houses, and often one of them waits at
+ * the gate on the Mickle, where every road ends.
  */
 
 
@@ -4349,6 +4559,12 @@ const PATROL_SECONDS = 80;
 
 const nearPeople = (spot, room = 0) => [TOWN, CITY].some((place) => distance(spot, place) < place.radius + PEACE + room);
 
+/** A rider at the gate: how likely one is there when you come, how far it strays, and how long it stays. */
+const WATCH = { day: 0.55, night: 0.85, far: 34, seconds: 260 };
+/** The post is filled, or not, when you come this close, and decided anew once you have been further away. */
+const WATCH_ZONE = { near: 330, far: 480 };
+const SEEN_WATCHING = 190;
+
 const passable = (x, z) =>
   ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverGap(x, z) > 18
   && !nearPeople({ x, z }) && creep(x, z) < 0.15;
@@ -4363,17 +4579,20 @@ function remoteness({ x, z }) {
 class Threshers {
   riders = [];
   rest = 30;
+  posted = false;
 
   /**
    * @param {{x,y,z}} hero
    * @param {{night:boolean, hidden:boolean, beckons:boolean, betrays:boolean, pace:string, riding:boolean, safe:boolean}} sense
-   * @returns {{hit:object|null, heard:boolean, listens:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[]}}
+   * @returns {{hit:object|null, heard:boolean, listens:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[], watched:boolean}}
    *   `heard` is true once per rider, when it comes within your earshot. `listens` is true when
-   *   one has just heard you. `beats` are this step's hoofbeats.
+   *   one has just heard you. `beats` are this step's hoofbeats. `watched` is true once, when
+   *   you can make out a rider at the gate.
    */
   update(dt, hero, sense) {
+    this.#watchGate(hero, sense);
     this.#spawn(dt, hero, sense);
-    const news = { hit: null, heard: false, listens: false, sighted: false, chasing: false, balked: false, beats: [] };
+    const news = { hit: null, heard: false, listens: false, sighted: false, chasing: false, balked: false, beats: [], watched: false };
     for (const rider of this.riders) {
       const gap = distance(rider, hero);
       const before = rider.mood;
@@ -4383,6 +4602,7 @@ class Threshers {
       this.#ride(rider, hero, dt);
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
+      if (rider.watch && !rider.noticed && gap < SEEN_WATCHING) news.watched = rider.noticed = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
       if (rider.mood === 'balk' && gap < 60 && riverGap(rider.x, rider.z) < 30) {
         news.balked = true;
@@ -4396,7 +4616,7 @@ class Threshers {
     }
     this.riders = this.riders.filter((rider) => {
       const gap = distance(rider, hero);
-      return gap < 430 && !(rider.mood === 'roam' && rider.age > PATROL_SECONDS && gap > 140);
+      return gap < (rider.watch ? WATCH_ZONE.far : 430) && !(rider.mood === 'roam' && rider.age > PATROL_SECONDS && gap > 140);
     });
     return news;
   }
@@ -4427,11 +4647,37 @@ class Threshers {
     if (Math.random() > dt / every) return;
     const start = this.#startOnRoad(hero) ?? this.#startAnywhere(hero);
     if (!start) return;
+    this.#add(start, hero);
+    this.rest = QUIET_SECONDS;
+  }
+
+  /** Somebody opened something that creaks. Riders in earshot come and look. */
+  hark({ x, z }, far) {
+    for (const rider of this.riders) {
+      if (distance(rider, { x, z }) > far || ['chase', 'balk'].includes(rider.mood)) continue;
+      Object.assign(rider, { mood: 'listen', lost: 0, still: PRICKS_UP, last: { x, z }, goal: this.#somewhereNear({ x, z }, GUESS) });
+    }
+    this.rest = Math.min(this.rest, 4);
+  }
+
+  /** Often a rider waits on your side of the gate. */
+  #watchGate(hero, sense) {
+    const gate = placeById('gate');
+    const gap = distance(gate, hero);
+    if (gap > WATCH_ZONE.far) this.posted = false;
+    if (this.posted || gap > WATCH_ZONE.near) return;
+    this.posted = true;
+    if (gap < 150 || this.riders.length || Math.random() > (sense.night ? WATCH.night : WATCH.day)) return;
+    const post = Array.from({ length: 30 }, () => this.#somewhereNear(gate, 75)).filter((spot) => distance(spot, gate) > 30 && this.#canStart(spot, hero))
+      .sort((a, b) => roadEdge(a.x, a.z) - roadEdge(b.x, b.z))[0];
+    if (post) this.#add({ ...post, road: null, at: 0, heading: 1, watch: post }, hero);
+  }
+
+  #add(start, hero) {
     this.riders.push({
       ...start, y: ground(start.x, start.z), yaw: Math.atan2(hero.x - start.x, hero.z - start.z),
       stride: 0, swing: 0, speed: RIDER_SPEED.roam, mood: 'roam', goal: null, wait: 0, lost: 0, stuck: 0, age: 0, heard: false,
     });
-    this.rest = QUIET_SECONDS;
   }
 
   /** Out of sight on a road near you, riding your way. Big roads are likelier. */
@@ -4509,7 +4755,10 @@ class Threshers {
       Object.assign(rider, { mood: 'search', lost: 0, last: { x: rider.x, z: rider.z } });
     }
     if (rider.mood !== 'roam') return;
-    if (rider.road) this.#patrol(rider);
+    if (rider.watch) {
+      if (!rider.goal || (distance(rider, rider.goal) < 4 && Math.random() < dt / 9)) rider.goal = this.#somewhereNear(rider.watch, WATCH.far * Math.random());
+      if (rider.age > WATCH.seconds) rider.watch = null;
+    } else if (rider.road) this.#patrol(rider);
     else if (!rider.goal || distance(rider, rider.goal) < 5) rider.goal = this.#somewhereNear(here, Math.random() < 0.5 ? 70 : 200);
   }
 
@@ -4545,7 +4794,8 @@ class Threshers {
     const top = RIDER_SPEED[rider.mood === 'balk' ? 'chase' : rider.mood];
     rider.yaw = dampAngle(rider.yaw, want, rider.mood === 'chase' ? 4.5 : 2.2, dt);
     const pricked = rider.mood === 'listen' && rider.still > 0;
-    rider.speed = damp(rider.speed, (rider.wait ? 5 : pricked ? 0 : top) * going(rider.x, rider.z, 'rider'), rider.mood === 'listen' ? 3 : 1.8, dt);
+    const waits = rider.watch && rider.mood === 'roam';
+    rider.speed = damp(rider.speed, (rider.wait ? 5 : pricked || (waits && distance(rider, goal) < 4) ? 0 : waits ? RIDER_SPEED.listen : top) * going(rider.x, rider.z, 'rider'), rider.mood === 'listen' ? 3 : 1.8, dt);
     const before = { x: rider.x, z: rider.z };
     const step = rider.speed * dt;
     let moved = false;
@@ -5816,7 +6066,7 @@ function compass(g, x, y) {
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -5865,7 +6115,12 @@ function furnish(batches) {
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
 
-  for (const { model = 'bridge', x, z, yaw } of BRIDGES) batches[model].add(placed(x, 0, z, yaw));
+  for (const { model = 'bridge', kind, x, z, yaw, rise } of BRIDGES) {
+    batches[model].add(placed(x, 0, z, yaw));
+    if (kind !== 'gate') continue;
+    batches.gatePosts.add(placed(x, 1.3 + rise, z, yaw));
+    lights.push({ x, y: 1.3 + rise + 2.5, z, reach: 14, color: LAMP_LIGHT, night: true });
+  }
 
   // The ferry: a stage on each bank, and a shelter on this side
   for (const side of [-1, 1]) {
@@ -7933,6 +8188,23 @@ function anvil() {
     .box(0, 0.72, 0, 0.34, 0.16, 0.8, '#7a7f88').tube(0, 0.72, 0.38, 0.1, 0, 0.34, 5, '#7a7f88', { pitch: Math.PI / 2 });
 }
 
+/** One half of the gate on the Mickle bridge. It hangs on a hinge at the origin and reaches toward +x. */
+function gateLeaf() {
+  const s = new Shape();
+  for (let i = 0; i < 5; i++) s.box(0.24 + i * 0.4, 1.05 + 0.06 * (i % 2), 0, 0.34, 1.95 + 0.12 * (i % 2), 0.1, i % 2 ? '#6b4c36' : '#7c5c40');
+  return s.box(1.02, 0.5, 0.08, 2, 0.16, 0.08, '#4d4440').box(1.02, 1.6, 0.08, 2, 0.16, 0.08, '#4d4440');
+}
+
+/** What the gate hangs on: two stone posts with a beam across, a lamp and a warning in red. */
+function gatePosts() {
+  const s = new Shape();
+  for (const side of [-1, 1]) {
+    s.box(side * 2.45, 1, 0, 0.7, 5, 0.8, '#7f7a78').box(side * 2.45, 3.55, 0, 0.9, 0.22, 1, '#8f8a86')
+      .box(side * 2.45, 2.55, 0.5, 0.26, 0.34, 0.24, '#ffd98a', { glow: 1 });
+  }
+  return s.box(0, 3.3, 0, 4.6, 0.26, 0.34, BARK).box(0, 2.95, 0, 1.5, 0.42, 0.08, '#e9dcc0').box(0, 2.95, 0.05, 1.1, 0.07, 0.03, '#a5543c').box(0, 2.95, -0.05, 1.1, 0.07, 0.03, '#a5543c');
+}
+
 /** Weapons are held at the origin and point up. */
 const WEAPONS = {
   sword: new Shape().box(0, 0.02, 0, 0.05, 0.16, 0.05, BARK).box(0, 0.11, 0, 0.26, 0.055, 0.08, '#e0b84a').box(0, 0.46, 0, 0.1, 0.66, 0.035, '#e6edf2').tube(0, 0.79, 0, 0.06, 0, 0.12, 4, '#e6edf2'),
@@ -7975,7 +8247,7 @@ const SCENERY = {
   rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
-  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19),
+  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
   falls: waterfall(25), ...FERRY_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
@@ -8854,7 +9126,7 @@ class Game {
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
-      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(),
+      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
     });
   }
 
@@ -8895,6 +9167,7 @@ class Game {
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
     this.ferry.draw(batches, lamps, night);
+    this.mickle.draw(batches);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
     this.wolves.draw(batches, renderer.dots, hero, night);
@@ -8951,6 +9224,7 @@ class Game {
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
     if (!held) this.#wade(dt);
+    if (!held) this.#atRivers(dt);
     this.#places();
     this.#offer(held);
     if (!held) this.#mutter(dt);
@@ -8978,6 +9252,7 @@ class Game {
     this.chased = rode.chasing;
     this.fear = damp(this.fear, rode.chasing ? 0.45 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
+    if (rode.watched) this.#remark('watched');
     if (rode.sighted) this.#first('thresher', 'thresher');
     if (rode.balked) this.#first('river', 'balked');
     if (rode.hit) this.#hurt(rode.hit, 11, 'A rake, a rush of straw, and then nothing.');
@@ -9052,6 +9327,26 @@ class Game {
     party.moveTo(x, z);
     Object.assign(party.hero, { breath: 0, winded: true });
     if (this.#wound('Cold black water, and then hands on your collar.')) this.#remark('pulledOut');
+  }
+
+  /** Rivers you can't wade, and the gate. */
+  #atRivers(dt) {
+    const { mickle, party: { hero }, story: { found } } = this;
+    const calm = !this.chased && this.calmFor >= 6;
+    const news = mickle.update(dt, hero, found, calm);
+    if (news.creak) {
+      this.sound.creak();
+      this.threshers.hark(hero, CREAK);
+      this.#remark('creak');
+    }
+    if (!calm) return;
+    if (news.near) this.#remark(NEAR_WAYS[news.near]);
+    if (news.stream && this.time > (this.streamAgain ?? 0)) {
+      this.streamAgain = this.time + 240;
+      this.#remark('stream');
+    }
+    const puzzle = hero.grounded && mickle.puzzle(hero, found);
+    if (puzzle) this.#say(puzzle);
   }
 
   /** Hoofbeats, and what your friends make of them. */
@@ -9189,6 +9484,7 @@ class Game {
       this.ferry.haul();
       this.#remark('ferryHaul');
     });
+    if (this.mickle.atGate(hero)) offer(hero, 1, 'Push the gate open', () => this.mickle.push());
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
@@ -9447,9 +9743,11 @@ class Game {
     return this.dialogue.play({ lines, choices });
   }
 
+  /** @param {string|string[][]} id which remarks to pick from, or the remarks themselves */
   #remark(id) {
-    const fitting = REMARKS[id].filter(([who]) => this.#present(who));
-    const [who, text] = pickOne(fitting.length ? fitting : REMARKS[id].map(([, line]) => ['tansy', line]));
+    const remarks = Array.isArray(id) ? id : REMARKS[id] ?? RIVER_REMARKS[id];
+    const fitting = remarks.filter(([who]) => this.#present(who));
+    const [who, text] = pickOne(fitting.length ? fitting : remarks.map(([, line]) => ['tansy', line]));
     this.hud.remark(who, text);
   }
 
@@ -9533,6 +9831,7 @@ class Game {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
     yield* this.creepwood.solids;
+    yield* this.mickle.solids;
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
@@ -9604,6 +9903,7 @@ class Game {
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
+    this.mickle = new Mickle();
     this.mire = new Mire();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
@@ -9652,6 +9952,7 @@ class Game {
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
     this.ferry = new Ferry(journey.ferry);
+    this.mickle = new Mickle(journey.mickle);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -9678,7 +9979,7 @@ class Game {
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
   }
 
   // ---- camera

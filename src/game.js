@@ -2,6 +2,7 @@
 
 import { TAU, clamp, damp, distance, placed } from './core/math.js';
 import { Input } from './core/input.js';
+import { NEAR_WAYS, RIVER_REMARKS } from './content/river.js';
 import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
@@ -13,6 +14,7 @@ import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
 import { Ferry } from './systems/ferry.js';
 import { Hunger } from './systems/hunger.js';
+import { CREAK, Mickle } from './systems/mickle.js';
 import { Mire, firmGround } from './systems/mire.js';
 import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
@@ -177,7 +179,7 @@ export class Game {
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
-      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(),
+      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
     });
   }
 
@@ -218,6 +220,7 @@ export class Game {
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
     this.ferry.draw(batches, lamps, night);
+    this.mickle.draw(batches);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
     this.wolves.draw(batches, renderer.dots, hero, night);
@@ -274,6 +277,7 @@ export class Game {
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
     if (!held) this.#wade(dt);
+    if (!held) this.#atRivers(dt);
     this.#places();
     this.#offer(held);
     if (!held) this.#mutter(dt);
@@ -301,6 +305,7 @@ export class Game {
     this.chased = rode.chasing;
     this.fear = damp(this.fear, rode.chasing ? 0.45 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
+    if (rode.watched) this.#remark('watched');
     if (rode.sighted) this.#first('thresher', 'thresher');
     if (rode.balked) this.#first('river', 'balked');
     if (rode.hit) this.#hurt(rode.hit, 11, 'A rake, a rush of straw, and then nothing.');
@@ -375,6 +380,26 @@ export class Game {
     party.moveTo(x, z);
     Object.assign(party.hero, { breath: 0, winded: true });
     if (this.#wound('Cold black water, and then hands on your collar.')) this.#remark('pulledOut');
+  }
+
+  /** Rivers you can't wade, and the gate. */
+  #atRivers(dt) {
+    const { mickle, party: { hero }, story: { found } } = this;
+    const calm = !this.chased && this.calmFor >= 6;
+    const news = mickle.update(dt, hero, found, calm);
+    if (news.creak) {
+      this.sound.creak();
+      this.threshers.hark(hero, CREAK);
+      this.#remark('creak');
+    }
+    if (!calm) return;
+    if (news.near) this.#remark(NEAR_WAYS[news.near]);
+    if (news.stream && this.time > (this.streamAgain ?? 0)) {
+      this.streamAgain = this.time + 240;
+      this.#remark('stream');
+    }
+    const puzzle = hero.grounded && mickle.puzzle(hero, found);
+    if (puzzle) this.#say(puzzle);
   }
 
   /** Hoofbeats, and what your friends make of them. */
@@ -512,6 +537,7 @@ export class Game {
       this.ferry.haul();
       this.#remark('ferryHaul');
     });
+    if (this.mickle.atGate(hero)) offer(hero, 1, 'Push the gate open', () => this.mickle.push());
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
@@ -770,9 +796,11 @@ export class Game {
     return this.dialogue.play({ lines, choices });
   }
 
+  /** @param {string|string[][]} id which remarks to pick from, or the remarks themselves */
   #remark(id) {
-    const fitting = REMARKS[id].filter(([who]) => this.#present(who));
-    const [who, text] = pickOne(fitting.length ? fitting : REMARKS[id].map(([, line]) => ['tansy', line]));
+    const remarks = Array.isArray(id) ? id : REMARKS[id] ?? RIVER_REMARKS[id];
+    const fitting = remarks.filter(([who]) => this.#present(who));
+    const [who, text] = pickOne(fitting.length ? fitting : remarks.map(([, line]) => ['tansy', line]));
     this.hud.remark(who, text);
   }
 
@@ -856,6 +884,7 @@ export class Game {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
     yield* this.creepwood.solids;
+    yield* this.mickle.solids;
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
@@ -927,6 +956,7 @@ export class Game {
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
+    this.mickle = new Mickle();
     this.mire = new Mire();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
@@ -975,6 +1005,7 @@ export class Game {
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
     this.ferry = new Ferry(journey.ferry);
+    this.mickle = new Mickle(journey.mickle);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -1001,7 +1032,7 @@ export class Game {
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
   }
 
   // ---- camera

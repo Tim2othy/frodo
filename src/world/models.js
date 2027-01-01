@@ -127,6 +127,23 @@ function anvil() {
     .box(0, 0.72, 0, 0.34, 0.16, 0.8, '#7a7f88').tube(0, 0.72, 0.38, 0.1, 0, 0.34, 5, '#7a7f88', { pitch: Math.PI / 2 });
 }
 
+/** One half of the gate on the Mickle bridge. It hangs on a hinge at the origin and reaches toward +x. */
+function gateLeaf() {
+  const s = new Shape();
+  for (let i = 0; i < 5; i++) s.box(0.24 + i * 0.4, 1.05 + 0.06 * (i % 2), 0, 0.34, 1.95 + 0.12 * (i % 2), 0.1, i % 2 ? '#6b4c36' : '#7c5c40');
+  return s.box(1.02, 0.5, 0.08, 2, 0.16, 0.08, '#4d4440').box(1.02, 1.6, 0.08, 2, 0.16, 0.08, '#4d4440');
+}
+
+/** What the gate hangs on: two stone posts with a beam across, a lamp and a warning in red. */
+function gatePosts() {
+  const s = new Shape();
+  for (const side of [-1, 1]) {
+    s.box(side * 2.45, 1, 0, 0.7, 5, 0.8, '#7f7a78').box(side * 2.45, 3.55, 0, 0.9, 0.22, 1, '#8f8a86')
+      .box(side * 2.45, 2.55, 0.5, 0.26, 0.34, 0.24, '#ffd98a', { glow: 1 });
+  }
+  return s.box(0, 3.3, 0, 4.6, 0.26, 0.34, BARK).box(0, 2.95, 0, 1.5, 0.42, 0.08, '#e9dcc0').box(0, 2.95, 0.05, 1.1, 0.07, 0.03, '#a5543c').box(0, 2.95, -0.05, 1.1, 0.07, 0.03, '#a5543c');
+}
+
 /** Weapons are held at the origin and point up. */
 export const WEAPONS = {
   sword: new Shape().box(0, 0.02, 0, 0.05, 0.16, 0.05, BARK).box(0, 0.11, 0, 0.26, 0.055, 0.08, '#e0b84a').box(0, 0.46, 0, 0.1, 0.66, 0.035, '#e6edf2').tube(0, 0.79, 0, 0.06, 0, 0.12, 4, '#e6edf2'),
@@ -169,7 +186,7 @@ export const SCENERY = {
   rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
-  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19),
+  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
   falls: waterfall(25), ...FERRY_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),

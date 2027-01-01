@@ -106,6 +106,15 @@ export class Sound {
     this.#tone(pitch * 2.9, 0.016 * near, 0.34, 'square', pitch * 3.7, 0.16);
     [0.3, 0.62, 0.8].forEach((at) => this.#thud(500 + Math.random() * 500, 0.2 * near, 0.2, at + Math.random() * 0.1));
   }
+  /** The hinges of the gate on the Mickle. */
+  creak() {
+    [0, 0.9, 1.5, 2.6].forEach((at, i) => {
+      const pitch = 210 + Math.random() * 90 + i * 40;
+      this.#tone(pitch, 0.06, 0.8, 'sawtooth', pitch * (i % 2 ? 0.7 : 1.6), at);
+      this.#tone(pitch * 3.1, 0.025, 0.6, 'square', pitch * 4.2, at + 0.08);
+    });
+    this.#thud(180, 0.5, 0.3, 3.9);
+  }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
