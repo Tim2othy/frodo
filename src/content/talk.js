@@ -4,9 +4,17 @@
  * A villager's `gift` goes into your bag. What is `daily` can be said again the next day.
  */
 
+import { CITY_NAMES } from './city.js';
+import { TROUBLE_REMARKS, TROUBLE_SCENES, TROUBLE_TALK } from './trouble.js';
+import { HANDS } from './farm.js';
+import { ROAD_NAMES } from './road.js';
+import { VILLAGE_NAMES } from './village.js';
+
 export const NAMES = {
+  ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
-  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
+  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
+  ...Object.fromEntries(HANDS.map((name, i) => [`hand${i}`, name])), ...ROAD_NAMES, ...VILLAGE_NAMES,
 };
 
 export const INTRO = {
@@ -28,6 +36,7 @@ export const VILLAGERS = [
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
     { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
     { lines: [['hodge', 'The south road ends at Dabble Ferry. There is no ferryman. There is a rope, and there is you. If the raft is on the wrong side, haul it over.']] },
+    { lines: [['hodge', 'The north-west road goes to Lanthorn, the city. Two miles and a bit. After dark you can steer by their Great Lantern. They will tell you so themselves.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -36,9 +45,10 @@ export const VILLAGERS = [
     { lines: [['wilma', 'Apples grow wild all round here. Shake the trees with red in them. It is not stealing if the tree lets go.']] },
     { lines: [['wilma', 'Watch for grubkins after dark. They look like potatoes. They eat like goats. Jump on them, they hate it.']] },
   ] },
-  { id: 'orrin', look: 'villagerB', x: 26, z: -3, yaw: -1.5, talk: [
+  { id: 'orrin', look: 'villagerB', x: 26, z: -7, yaw: -0.9, talk: [
     { when: (c) => c.flags.pruned, lines: [['orrin', 'You met the Pruner? And kept all your fingers? Well. Sit down. No, I will sit down.']] },
     { lines: [['orrin', "North-east, past the river, that's the Creepwood. The trees shuffle. Keep looking at them and they keep still. Mostly."]] },
+    { when: (c) => !c.flags.goodMap, lines: [['orrin', 'If you want to know what is out there, ask Ottoline Quire. She draws maps, in Lanthorn, in a house by the square. She never goes out. She knows more roads than I have socks.']] },
     { lines: [['orrin', "There's a good bench by the sea, if you go west. Nobody ever goes west. That's what is good about it."]] },
   ] },
   { id: 'sedge', look: 'villagerA', x: -24, z: 27, yaw: 2.4, talk: [
@@ -73,6 +83,7 @@ export const SMITH = { id: 'smith', look: 'smith', talk: [
 
 /** Friends' talk. The first unheard match wins, then the idle lines take turns. */
 export const FRIEND_TALK = [
+  ...TROUBLE_TALK,
   { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
   { id: 'wolvesNow', repeat: true, when: (c) => c.wolves, lines: [['tansy', 'Do not run. Stay close and walk. They want somebody who is by themselves.']] },
@@ -104,6 +115,7 @@ export const FRIEND_TALK = [
 ];
 
 export const SCENES = {
+  ...TROUBLE_SCENES,
   together: {
     lines: [
       ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
@@ -116,17 +128,7 @@ export const SCENES = {
       ['fig', 'Gravy told me she is ready. Gravy is mine.'],
     ],
   },
-  bandits: {
-    lines: [['bandit', "Evening, evening. Small travellers, and not one big one among you. That's a toll, that is. Three apples."], ['tansy', 'That is not a real toll.'], ['bandit', "It's as real as this stick."]],
-    choices: [
-      { label: 'Pay three apples', effect: 'payToll', lines: [['bandit', 'Lovely. Mind how you go. And if you see straw on the wind, get behind a river.']] },
-      { label: 'Draw your swords', effect: 'fight', when: (c) => c.flags.swords, lines: [['bandit', 'Oh, they have got cutlery. Lads! They have got CUTLERY!']] },
-      { label: 'Run for it', effect: 'runFromBandits' },
-      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was somebody THERE. Joss does not do ghosts. Joss is LEAVING."]] },
-    ],
-  },
   noApples: { lines: [['bandit', "That's not three apples. That is a hopeful face. Get them, lads!"]] },
-  banditsFriendly: { lines: [['bandit', 'You again! No toll for regulars. Sit by the fire if you want it.']] },
   creepClosing: { lines: [['fig', "Pell. That tree was further away. I'm certain that tree was further away."], ['tansy', 'Everyone keep looking at them. They stop when you look.']] },
   rescue: {
     lines: [
@@ -154,6 +156,7 @@ export const SCENES = {
 
 /** Short remarks that appear without stopping the game. */
 export const REMARKS = {
+  ...TROUBLE_REMARKS,
   thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
   hooves: [
     ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
@@ -168,7 +171,7 @@ export const REMARKS = {
   pulledOut: [['tansy', 'Got you. Nobody is to do that again.'], ['brindle', 'There. All of you, and both boots. Mostly.'], ['fig', 'We pulled and it made a NOISE.']],
   noSword: [['tansy', 'With what? Our bare hands?'], ['brindle', 'We have three pots. We have no sword.']],
   strawSword: [['tansy', 'It goes straight through the straw! Run!'], ['brindle', "You can't hurt straw! Water!"]],
-  won: [['tansy', 'Ha! And stay off the road!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
+  won: [['tansy', 'Ha! And it was never your bridge!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
   windy: [['tansy', "It's wide open here. It could get windy."], ['brindle', 'No bushes, no bank, no wall. We will feel the wind tonight.']],
   noWood: [['tansy', "We've no wood for a fire. It will be cold without one. Trees have sticks."], ['brindle', 'Three good sticks make a fire. We do not have three good sticks.']],
   campStart: [['tansy', 'Mats out, everyone. Give us half a minute.'], ['brindle', 'Here will do nicely. Let me find the flat bits.']],

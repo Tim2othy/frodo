@@ -28,30 +28,46 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | --- | --- |
 | `src/content/talk.js` | Every line anyone says, and the choices |
 | `src/world/land.js` | The shape of the world, as pure functions of position: height, river, woods, bogs |
-| `src/world/country.js` | Lays out one journey's country from its seed: crossings, roads, places |
+| `src/world/plan.js` | The plan of the country: a sketch in letters, fixed spots, and the one seed |
+| `src/world/country.js` | Grows the country from the plan: crossings, roads, places, farms, troll dens |
+| `src/world/rivers.js` | The Mickle and the streams, and the picture of water and fields for the shader |
+| `src/world/lines.js` | Long winding lines, and finding the closest one. Roads and rivers use it |
+| `src/world/farms.js`, `city.js` | Where farms, fields, streets and gates are |
 | `src/world/roads.js` | Finds ways over the land, and answers how far the closest road is |
 | `src/world/going.js` | How much greenery and bog slow you down |
+| `src/world/cityfurnish.js`, `citymodels.js` | What is built in the city, only when you are near; the shapes |
+| `src/world/walls.js` | Houses you can enter, and round walls with gaps |
 | `src/world/places.js` | Named places, your house, huts and lamps |
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
 | `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
 | `src/world/models.js`, `raft.js` | Shapes of huts, rocks and landmarks; of the ferry |
+| `src/world/hollow.js` | The goblins' camp |
+| `src/content/village.js`, `farm.js`, `road.js`, `city.js` | What neighbours, farm workers, travellers and city people say |
+| `src/world/village.js`, `farmyard.js`, `crops.js` | Gardens and signposts; houses, barns and yards; what grows in rows |
+| `src/actors/looks.js`, `chores.js`, `stroll.js` | How extra people look, what they hold while working, how they walk |
+| `src/systems/villagelife.js`, `farmhands.js`, `travellers.js` | People who go about their own business. `#company()` in `game.js` lists them |
+| `src/systems/hearsay.js` | What people know about places, and how far off they are |
+| `src/content/trouble.js` | What is said about trolls, goblins and the bandits' bridge |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
 | `src/actors/` | Figures, the party's movement, and the ponies |
-| `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
+| `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, trolls, goblins, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
-| `src/ui/` | HUD, dialogue, menus, the ink map |
+| `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
+| `src/systems/citizens.js` | People in the streets of the city |
+| `src/ui/` | HUD, dialogue, menus, the ring of choices, the map |
+| `src/ui/map/` | Parts of the map: what you know, the watercolour, ink, icons, lettering, paper |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
 
 ## Conventions
 
 - Units are metres. `x` grows east, `z` grows south, `y` is up. Water lies at 0.
 - Headings are `atan2(dx, dz)`; models face `+z`.
-- The river formulas exist twice: in `land.js` and in `COUNTRY` in `shaders.js`. Change
-  both. Roads reach the land shader as a picture, made by `Roads.paint`.
-- Every journey has its own country, grown from a seed that is saved with it. The same
-  seed must always give the same land, so world code uses `createRng`, `hash2` and the
-  noise functions with `LAND.salt`. Only creatures use `Math.random`.
+- Roads, rivers and fields reach the land shader as two pictures, made by `Roads.paint` and
+  `paintWater`. The shader knows no positions of its own.
+- There is one country for everybody, grown from `SEED` in `plan.js`. The same seed must always
+  give the same land, so world code uses `createRng`, `hash2` and the noise functions with
+  `LAND.salt`. Only creatures use `Math.random`. Saves from another seed start again at home.
 - Places move when a country is laid out (`settle`). Read `placeById(...)` when you need
   it, never at the top of a file. Put things next to a place with `beside(place, side, out)`.
 - After a change to `land.js`, `roads.js` or `country.js`, try many seeds, not one.
@@ -69,7 +85,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 2. `window.mothwander` is the running game. In the console:
    - `mothwander.party.moveTo(1180, -880)` goes to the Creepwood
    - `mothwander.placeById('forge')` says where a place is in this country
-   - `mothwander.grow(7)` lays out the country of seed 7
+   - `mothwander.grow(7)` lays out the country of seed 7, to compare. Players always get `SEED`
    - `mothwander.land.roads.list` holds the roads
    - `mothwander.clock.hour = 23` makes it night
    - `mothwander.update(1 / 60)` in a loop runs time forward

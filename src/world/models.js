@@ -2,9 +2,14 @@
 
 import { TAU } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
+import { CITY_SHAPES } from './citymodels.js';
+import { HOLLOW_SHAPES } from './hollow.js';
+import { CROPS_WITHOUT_SHADOW, CROP_SHAPES, CROP_WARP } from './crops.js';
+import { FARM_SHAPES } from './farmyard.js';
 import { FERRY_SHAPES } from './raft.js';
 import { TREE_SHAPES } from './trees.js';
 import { UNDERGROWTH } from './undergrowth.js';
+import { VILLAGE_SHAPES } from './village.js';
 
 const BARK = '#5b4436';
 
@@ -68,20 +73,32 @@ function well() {
     .tube(0, 2, 0, 1.4, 0, 0.9, 4, '#a5543c', { yaw: TAU / 8 }).box(0, 1.7, 0, 1.8, 0.1, 0.1, BARK);
 }
 
-function bridge(length) {
+/** Its shape follows `BRIDGES` in src/world/land.js: half its length and width, and how high it arches. */
+function bridge(length, wide, rise, planks) {
   const s = new Shape();
-  const planks = 30;
   for (let i = 0; i < planks; i++) {
     const t = ((i + 0.5) / planks) * 2 - 1;
-    const y = 1.3 + 2.4 * (1 - t * t);
-    const pitch = Math.atan((4.8 * t) / length);
-    s.box(0, y - 0.1, t * length, 4.6, 0.2, (length * 2) / planks - 0.12, i % 3 ? '#8d6a4a' : '#7c5c40', { pitch });
-    for (const side of [-2.2, 2.2]) {
+    const y = 1.3 + rise * (1 - t * t);
+    const pitch = Math.atan((2 * rise * t) / length);
+    s.box(0, y - 0.1, t * length, wide * 2, 0.2, (length * 2) / planks - 0.12, i % 3 ? '#8d6a4a' : '#7c5c40', { pitch });
+    for (const side of [0.1 - wide, wide - 0.1]) {
       if (i % 3 === 0) s.box(side, y + 0.45, t * length, 0.18, 1, 0.18, '#6b4c36');
       s.box(side, y + 0.85, t * length, 0.12, 0.12, (length * 2) / planks, '#7c5c40', { pitch });
     }
-    if (i % 6 === 3) s.box(0, y - 2.6, t * length, 4, 4.8, 0.5, '#7f7a78');
+    if (i % 6 === 3) s.box(0, y - 2.6, t * length, wide * 1.75, 4.8, 0.5, '#7f7a78');
   }
+  return s;
+}
+
+/** An oak that fell across the Mickle long ago. */
+function logBridge(length) {
+  const s = new Shape().limb(Array.from({ length: 9 }, (_, i) => {
+    const t = i / 4 - 1;
+    return [Math.sin(i * 1.3) * 0.12, 0.5 + 0.5 * (1 - t * t), t * (length + 1), 0.95 - 0.12 * t];
+  }), 9, [0.42, 0.33, 0.26]);
+  for (let i = 0; i < 7; i++) s.limb([[Math.cos(i * 2.1) * 0.8, 1.2, length - i * 1.1, 0.14], [Math.cos(i * 2.1) * 2, 1.9 + (i % 3) * 0.5, length - i * 0.8, 0.02]], 4, [0.38, 0.3, 0.24]);
+  for (let i = 0; i < 9; i++) s.puff([Math.sin(i * 2.4) * 0.7, 1.15, i * 4 - length + 2], [0.5, 0.2, 0.8], i + 5, [0.36, 0.46, 0.24]);
+  for (let i = 0; i < 6; i++) s.limb([[0, 0.7, -length, 0.3], [Math.sin(i * 1.05) * 2.1, 0.7 + Math.cos(i * 1.05) * 1.6, -length - 1.4, 0.03]], 4, [0.34, 0.27, 0.22]);
   return s;
 }
 
@@ -113,6 +130,23 @@ function mat() {
 function anvil() {
   return new Shape().tube(0, -0.2, 0, 0.34, 0.3, 0.65, 7, BARK).box(0, 0.55, 0, 0.3, 0.22, 0.34, '#5d6068')
     .box(0, 0.72, 0, 0.34, 0.16, 0.8, '#7a7f88').tube(0, 0.72, 0.38, 0.1, 0, 0.34, 5, '#7a7f88', { pitch: Math.PI / 2 });
+}
+
+/** One half of the gate on the Mickle bridge. It hangs on a hinge at the origin and reaches toward +x. */
+function gateLeaf() {
+  const s = new Shape();
+  for (let i = 0; i < 5; i++) s.box(0.24 + i * 0.4, 1.05 + 0.06 * (i % 2), 0, 0.34, 1.95 + 0.12 * (i % 2), 0.1, i % 2 ? '#6b4c36' : '#7c5c40');
+  return s.box(1.02, 0.5, 0.08, 2, 0.16, 0.08, '#4d4440').box(1.02, 1.6, 0.08, 2, 0.16, 0.08, '#4d4440');
+}
+
+/** What the gate hangs on: two stone posts with a beam across, a lamp and a warning in red. */
+function gatePosts() {
+  const s = new Shape();
+  for (const side of [-1, 1]) {
+    s.box(side * 2.45, 1, 0, 0.7, 5, 0.8, '#7f7a78').box(side * 2.45, 3.55, 0, 0.9, 0.22, 1, '#8f8a86')
+      .box(side * 2.45, 2.55, 0.5, 0.26, 0.34, 0.24, '#ffd98a', { glow: 1 });
+  }
+  return s.box(0, 3.3, 0, 4.6, 0.26, 0.34, BARK).box(0, 2.95, 0, 1.5, 0.42, 0.08, '#e9dcc0').box(0, 2.95, 0.05, 1.1, 0.07, 0.03, '#a5543c').box(0, 2.95, -0.05, 1.1, 0.07, 0.03, '#a5543c');
 }
 
 /** Weapons are held at the origin and point up. */
@@ -157,16 +191,17 @@ export const SCENERY = {
   rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
-  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
+  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES, ...HOLLOW_SHAPES, ...CROP_SHAPES, ...FARM_SHAPES, ...VILLAGE_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
-const castsNone = (name) => small.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
+const castsNone = (name) => small.includes(name) || CROPS_WITHOUT_SHADOW.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
 export const NO_SHADOW = new Set(Object.keys(SCENERY).filter(castsNone));
 /** How far the shader may bend each plant out of shape. Small plants need a larger value. */
 export const WARP = Object.fromEntries([
   ...Object.keys(TREE_SHAPES).map((name) => [name, 1]),
   ...Object.keys(UNDERGROWTH).filter((name) => !['tuft', 'log', 'stump'].includes(name)).map((name) => [name, small.includes(name) ? 5 : 2.5]),
+  ...Object.entries(CROP_WARP),
 ]);

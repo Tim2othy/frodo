@@ -9,7 +9,7 @@
 import { TAU, clamp, damp, dampAngle, distance, lerp } from '../core/math.js';
 import { STRIDE, poseWolf } from '../actors/figures.js';
 import { inThicket, screen } from '../world/cover.js';
-import { creep, deepWood, ground, onBridge, riverBank, woodland } from '../world/land.js';
+import { creep, deepWood, ground, onBridge, waterBetween, woodland } from '../world/land.js';
 
 /** Metres per second. You run at 7.6; a pony gallops at 13.5 on a road, and at half that in the woods. */
 const LOPE = { creep: 1.8, walk: 2.4, trot: 6.5, run: 10.5 };
@@ -167,7 +167,7 @@ export class Wolves {
   /** The best hidden spot among the trees, roughly where the howl came from. */
   #lair(hero) {
     return Array.from({ length: 14 }, () => around(hero, this.from + (Math.random() - 0.5) * 3, 50 + Math.random() * 12))
-      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && riverBank(at.x, at.z) === riverBank(hero.x, hero.z))
+      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && !waterBetween(at, hero))
       .sort((a, b) => screen(b, hero) - screen(a, hero))[0];
   }
 

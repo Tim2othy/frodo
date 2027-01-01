@@ -18,18 +18,20 @@ game. It needs no installation, no server and no internet connection.
 | Walk | Arrow keys or WASD |
 | Jump | Space |
 | Run | Double-tap forward, or hold Shift |
-| Sneak | C |
 | Talk, pick apples, sleep, choose | E or Enter |
 | Swing your sword, once you have one | F |
-| Put the moth necklace on or off | N |
-| Call the ponies and get on, or get off | P |
-| Make camp | B |
-| Eat | T |
-| Open your bag | I |
-| Map | M |
-| Turn the camera | Drag the mouse, or Q and R |
+| Everything else | Q, then point with the walking keys and let go |
+| Turn the camera | Drag the mouse |
 | Zoom | Mouse wheel |
 | Pause, settings, change keys | Esc |
+
+Q opens a ring of eight choices, and the game waits. You can also click one. Q or Esc closes it.
+
+| | | |
+| --- | --- | --- |
+| ↖ Menu | ↑ Map | ↗ Eat |
+| ← Ponies | | → Bag |
+| ↙ Necklace | ↓ Make camp | ↘ Tread softly |
 
 The game saves by itself, in the browser.
 
@@ -37,8 +39,6 @@ The game saves by itself, in the browser.
 
 - **Go anywhere.** Town is green and safe. The further you go, the wilder and thicker the
   forest gets.
-- **Every journey has its own country.** Hills, woods, bogs and roads are different each
-  time you start over.
 - **The necklace hides you, but it calls moths.** After a while the moths show
   hunters where you are. Take it off and they drift away.
 - **Threshers** are scarecrows on straw horses, and they are looking for you. You hear
@@ -46,12 +46,22 @@ The game saves by itself, in the browser.
   seen you, only water will save you.
 - **Two dry ways over the river:** the bridge, and a raft on a rope further south. You
   pull it across yourself, and no Thresher can follow.
+- **No bridge in sight.** The second river, the Mickle, is too deep to wade. There are four ways
+  over it, and something is wrong with each. Your friends say what they suspect; you choose.
+- **Talk to people.** Travellers on the roads tell you about places and put them on your map.
+  Farm workers by the road sometimes give you food. Signposts help too.
+- **Visit the city.** Lanthorn lies two miles north and one mile west. The mapmaker by the
+  square knows a lot, and has a map for you.
 - **Riders listen.** If one stops, it heard something. Keep still: it only guesses where you
   are. Big roads have the most riders, bogs almost none.
 - **Mind the bog.** Green humps hold you, black peat does not.
 - **Wolves** live in deep forest. You hear them first. Stay together, don't run, and light a
   fire or make for open land.
 - **You tire.** Run too long and the edges of the picture turn blue.
+- **Trolls** sleep by day and look like mossy boulders. Tread softly past them. At night they
+  walk about: run, or give them cheese.
+- **Goblins** guard one of the bridges over the Mickle. Sneak past by day, or trade for three
+  pieces of food. At night they go for your bag.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
 - **Fetch your friends first.** Two of them and the ponies are at a cottage over the

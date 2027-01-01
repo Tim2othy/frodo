@@ -28,8 +28,8 @@ export class Hud {
     $('#hud').hidden = !visible;
   }
 
-  update({ necklace, input }) {
-    this.#text('#charm-key', input.label('necklace'));
+  update({ necklace, soft }) {
+    $('#softly').classList.toggle('show', soft);
     const charm = $('#charm');
     charm.classList.toggle('worn', necklace.worn);
     charm.classList.toggle('beckons', necklace.beckons && !necklace.betrays);
@@ -44,16 +44,21 @@ export class Hud {
     $('#prompt').replaceChildren(...(text ? [...(key ? [element('kbd', key)] : []), text] : []));
   }
 
-  hints(input, visible) {
-    const value = visible ? 'on' : 'off';
+  hints(input, visible, armed) {
+    const value = visible ? `on ${armed}` : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Eat', input.label('eat')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Talk', input.label('interact')], ...(armed ? [['Sword', input.label('swing')]] : []), ['Choices', input.label('wheel')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
       return row;
     }));
+  }
+
+  /** Says under the map and the bag which key closes them. */
+  wayBack(input) {
+    for (const node of document.querySelectorAll('.way-back')) node.textContent = `${input.label('wheel')} closes`;
   }
 
   place(name, text) {
@@ -134,12 +139,6 @@ export class Hud {
     $('#places').replaceChildren(...PLACES.filter((p) => found.has(p.id)).map((p) => row([p.name, p.text])));
     const list = tales.length ? tales.map(row) : [element('li', 'Nothing worth telling yet.')];
     $('#tales').replaceChildren(...list);
-  }
-
-  #text(selector, value) {
-    if (this.last[selector] === value) return;
-    this.last[selector] = value;
-    $(selector).textContent = value;
   }
 
   #flash(selector, ms) {

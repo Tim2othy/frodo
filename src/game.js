@@ -2,6 +2,8 @@
 
 import { TAU, clamp, damp, distance, placed } from './core/math.js';
 import { Input } from './core/input.js';
+import { NEAR_WAYS, RIVER_REMARKS } from './content/river.js';
+import { NEIGHBOURS, SIGNED, SIGNS } from './content/village.js';
 import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
@@ -9,30 +11,48 @@ import { Renderer } from './gfx/renderer.js';
 import { nightAt, skyAt } from './gfx/sky.js';
 import { Bag } from './systems/bag.js';
 import { CAMP_REACH, Camp, FIREWOOD } from './systems/camp.js';
+import { choicesNow } from './systems/choices.js';
+import { Citizens } from './systems/citizens.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
+import { Farmhands } from './systems/farmhands.js';
 import { Ferry } from './systems/ferry.js';
+import { GOBLIN_PRICE, Goblins } from './systems/goblins.js';
+import { bearings } from './systems/hearsay.js';
 import { Hunger } from './systems/hunger.js';
+import { CREAK, Mickle } from './systems/mickle.js';
 import { Mire, firmGround } from './systems/mire.js';
 import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
 import { loadJourney, loadSettings, saveJourney, saveSettings } from './systems/save.js';
 import { Sound } from './systems/sound.js';
 import { HOOFBEATS, Threshers } from './systems/threshers.js';
+import { Tread } from './systems/tread.js';
+import { Trolls } from './systems/trolls.js';
+import { Travellers } from './systems/travellers.js';
+import { VillageLife } from './systems/villagelife.js';
 import { Weariness } from './systems/weariness.js';
 import { Wolves } from './systems/wolves.js';
 import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
+import { Wheel, wheelWords } from './ui/wheel.js';
 import { furnish } from './world/furnish.js';
+import { BUNDLE, goblinHeap } from './world/hollow.js';
+import { SIGNPOSTS } from './world/village.js';
 import { inThicket } from './world/cover.js';
+import { INN_DOOR } from './world/city.js';
 import { createCountry } from './world/country.js';
-import { BOUNDS, FERRY, LAND, bog, deepWood, ground, onBridge, riverDistance, wilds } from './world/land.js';
+import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, sillGap, wilds } from './world/land.js';
+import { TOOLS } from './actors/chores.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
+import { SEED } from './world/plan.js';
 import { DECKS } from './world/raft.js';
+import { paintWater } from './world/rivers.js';
 import { Scatter } from './world/scatter.js';
 import { Terrain } from './world/terrain.js';
+import { ROOMS, roomAt, roomGap } from './world/walls.js';
 
 const DETAIL = { low: [3, 0.35], medium: [5, 0.75], high: [7, 1] };
 const TALES = {
@@ -48,9 +68,15 @@ const TALES = {
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
   ferry: ['Hand Over Hand', 'We pulled ourselves across the Sill on a raft. Nobody fell in.'],
   mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
+  city: ['Four Hundred Lamps', 'We queued at the gate of Lanthorn. There was nobody else in the queue.'],
+  map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
+  trolls: ['A Boulder That Snores', 'Trolls sleep by day and walk by night. This one had moss on it, and opinions about cheese.'],
+  goblins: ['Twelve Hands', 'The goblins of Gnawbone Hollow took an interest in our bags.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
+/** How far the camera stays above the ground. */
+const CAMERA_ABOVE = 0.7;
 /** The edges of the picture turn blue below this much breath. */
 const TIRED = 0.2;
 /** Mats in the colours of their owners. */
@@ -65,15 +91,16 @@ const LONG_TRIP = 1100;
 const HUNCH = { off: 190, far: 270 };
 /** Where the ponies graze when everyone is at home. */
 const HOME_PADDOCK = { x: 20, z: 78 };
+/** Until your friends have joined you, ponies further away than this are not worth calling. */
+const PONIES_APART = 60;
 const SWING_TIME = 0.5;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
-/** Metres per pixel in the picture of all roads that the land shader reads. */
-const ROAD_PIXEL = 2;
-
-const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
+/** Metres per pixel in the pictures of the country that the land shader reads. */
+const ROAD_PIXEL = 2.5;
+const WATER_PIXEL = 5;
 
 function newHunch() {
   const a = Math.random() * TAU;
@@ -82,11 +109,11 @@ function newHunch() {
 }
 
 /** Where a friend stands to fight: an arm's length from the foe, or where they are if they are down. */
-function besideFoe({ body, health }, foe) {
+function besideFoe({ body, health }, foe, length) {
   const { x, z, yaw } = body;
   if (!foe || health <= 0) return { x, z, yaw, pace: 0 };
   const gap = distance(body, foe.body) || 1;
-  const share = Math.max(0, gap - 1.2) / gap;
+  const share = Math.max(0, gap - length) / gap;
   return { x: x + (foe.body.x - x) * share, z: z + (foe.body.z - z) * share, yaw: Math.atan2(foe.body.x - x, foe.body.z - z), pace: 5.5 };
 }
 
@@ -109,14 +136,15 @@ export class Game {
     this.#makeBatches();
     this.scatter = new Scatter(this.batches);
     this.terrain = new Terrain(this.renderer.gl);
-    this.grow(loadJourney()?.seed ?? newSeed());
+    this.grow(SEED);
     this.party = new Party((x, z) => this.#solidsNear(x, z));
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
+    this.wheel = new Wheel((id) => this.#choose(id));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
-      onNew: () => this.#setOut(), onContinue: () => this.begin(loadJourney()),
+      onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       onSettings: (change) => this.#applySettings(change),
     });
@@ -129,27 +157,19 @@ export class Game {
     addEventListener('pagehide', () => this.save());
   }
 
-  /** Lays out the country of one journey. The land itself is built by `load`. */
+  /** Lays out the country. The land itself is built by `load`. Other seeds are only for testing. */
   grow(seed) {
     this.seed = seed;
     this.ready = false;
     createCountry(seed);
-    this.renderer.setCountry(LAND.roads.paint(ROAD_PIXEL), FERRY.z);
+    const { roads, rivers, farms } = LAND;
+    this.renderer.setCountry({
+      roads: roads.paint(ROAD_PIXEL, SQUARES), bounds: BOUNDS, city: CITY,
+      water: paintWater(rivers, WATER_PIXEL, { sill: sillGap, sillX: riverX, sea: isSea, fields: farms.fields, fieldAt: (x, z) => farms.at(x, z) }),
+    });
     this.fixtures = furnish(this.batches);
     this.terrain.clear();
     this.scatter.clear();
-  }
-
-  /** A new journey. It gets a country of its own if the one on the title screen is taken. */
-  #setOut() {
-    if (loadJourney()?.seed !== this.seed) {
-      this.begin(null);
-      return;
-    }
-    this.menus.loading('Growing another country', false);
-    this.grow(newSeed());
-    this.#reset();
-    this.whenReady = () => this.begin(null);
   }
 
   /** Builds land for a moment. Returns true when the first view is complete. */
@@ -161,8 +181,6 @@ export class Game {
     this.ready = ready;
     if (!ready) return false;
     this.menus.title(true, Boolean(loadJourney()));
-    this.whenReady?.();
-    this.whenReady = null;
     return true;
   }
 
@@ -186,7 +204,8 @@ export class Game {
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
-      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(),
+      tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
+      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(),
     });
   }
 
@@ -195,7 +214,8 @@ export class Game {
     const { input, party } = this;
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
-    this.#menuKeys();
+    this.fixtures.city.show(party.hero);
+    this.#menuKeys(dt);
     this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
@@ -214,25 +234,30 @@ export class Game {
     const lamps = this.fixtures.lights.filter((l) => (!l.night || night > 0.3) && Math.hypot(l.x - hero.x, l.z - hero.z) < 90)
       .map((l) => ({ ...l, color: l.color.map((c) => c * (l.night ? night : 1) * (1 + Math.sin(this.time * 9 + l.x) * 0.04)) }));
 
-    const indoors = this.mode !== 'title' && distance(hero, HOME) < HOME.radius;
-    if (!indoors) batches.homeRoof.add(placed(HOME.x, ground(HOME.x, HOME.z), HOME.z, HOME.door));
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
+    for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
-          armed: Boolean(this.story.flags.swords), fighters: this.bandits.skirmish?.people ?? this.wolves.guards,
+          armed: Boolean(this.story.flags.swords), fighters: this.skirmish?.people ?? this.wolves.guards,
           drawn: this.time - this.swungAt < SHEATHE, strike: clamp(1 - (this.time - this.swungAt) / SWING_TIME, 0, 1),
         } });
     }
     this.#drawFolk();
+    for (const life of this.#company()) life.draw(batches, hero, lamps, night > 0.3);
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
     this.ferry.draw(batches, lamps, night);
+    this.mickle.draw(batches);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
+    this.trolls.draw(batches, hero);
+    this.goblins.draw(batches, hero);
     this.wolves.draw(batches, renderer.dots, hero, night);
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
     if (necklace.moths > 0.05) lamps.push({ x: hero.x, y: hero.y + 1.2, z: hero.z, reach: 4 + necklace.moths * 7, color: [0.5, 0.55, 0.9].map((c) => c * necklace.moths) });
+    this.fixtures.city.glimmer(renderer.dots, hero, this.time, night);
     drawMotes(renderer.dots, hero, this.time, night, { chimneys: this.fixtures.chimneys, fires: this.#fires() });
 
     this.hud.follow(this.#headOf(this.hud.speaker));
@@ -243,6 +268,16 @@ export class Game {
       seeThrough: this.mode !== 'title',
       effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uHungry: this.hungry, uShade: this.fadeUp },
     });
+  }
+
+  /** The fight that goes on now, whoever it is with. */
+  get skirmish() {
+    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.trolls.skirmish;
+  }
+
+  /** True while somebody is after you who could be right behind you. Threshers and wolves have rules of their own. */
+  get hunted() {
+    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.goblins.hunting || this.trolls.hunting;
   }
 
   // ---- one step of play
@@ -256,11 +291,7 @@ export class Game {
       const hours = clock.update(dt);
       this.weariness.update(hours);
       this.hunger.update(hours, clock.hour);
-      if (input.wasPressed('necklace')) this.#toggleNecklace();
       if (input.wasPressed('swing')) this.#swing();
-      if (input.wasPressed('pony')) this.#togglePonies();
-      if (input.wasPressed('rest')) this.#makeCamp();
-      if (input.wasPressed('eat')) this.#eat();
     }
     const wasUp = !hero.grounded;
     const jump = !held && input.wasPressed('jump');
@@ -269,7 +300,11 @@ export class Game {
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
+    this.citizens.update(dt, hero, clock.isNight);
+    const way = held ? { x: 0, y: 0 } : input.direction();
+    const run = input.isHeld('run') || input.dashing;
+    this.tread.update(run && Boolean(way.x || way.y), party.riding);
+    party.update(dt, way, this.camera.yaw, { run, sneak: this.tread.soft, jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -282,15 +317,17 @@ export class Game {
     necklace.update(dt);
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
+    this.#passers(dt);
     if (!held) this.#wade(dt);
+    if (!held) this.#atRivers(dt);
     this.#places();
     this.#offer(held);
     if (!held) this.#mutter(dt);
     this.#recover(dt);
     this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
     this.hungry = damp(this.hungry, this.hunger.edge, 1.5, dt);
-    this.hud.update({ necklace, input });
-    this.hud.hints(input, this.time < this.hintsUntil && !talking);
+    this.hud.update({ necklace, soft: this.tread.soft });
+    this.hud.hints(input, this.time < this.hintsUntil && !talking, Boolean(this.story.flags.swords));
     this.sound.update(dt, {
       river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: Math.max(this.creepwood.dread, this.wolves.threat),
       veil: necklace.veil, night: clock.isNight, calm: this.calmFor > 12 && this.creepwood.mood === 'quiet',
@@ -307,9 +344,10 @@ export class Game {
     const safe = this.#isSafe();
     const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
-    this.chased = rode.chasing;
-    this.fear = damp(this.fear, rode.chasing ? 0.45 : this.wolves.threat * 0.5, 2, dt);
+    this.chased = rode.chasing || this.trolls.hunting || this.goblins.hunting;
+    this.fear = damp(this.fear, rode.chasing ? 0.45 : this.trolls.hunting ? 0.25 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
+    if (rode.watched) this.#remark('watched');
     if (rode.sighted) this.#first('thresher', 'thresher');
     if (rode.balked) this.#first('river', 'balked');
     if (rode.hit) this.#hurt(rode.hit, 11, 'A rake, a rush of straw, and then nothing.');
@@ -343,9 +381,88 @@ export class Game {
       this.sound.pick();
       this.#remark('squashed');
     }
-    const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || ['chasing', 'fighting'].includes(this.bandits.mood);
+    Object.assign(sense, { thicket: inThicket(hero.x, hero.z), vigour: this.weariness.vigour * this.hunger.vigour });
+    this.#meetTrolls(dt, { ...sense, now: clock.day * 24 + clock.hour });
+    this.#meetGoblins(dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
+    const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || this.hunted;
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
     this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
+  }
+
+  #meetTrolls(dt, sense) {
+    const { trolls, party, party: { hero } } = this;
+    const news = trolls.update(dt, hero, sense);
+    this.#cries(news.cries);
+    if (news.remark) {
+      this.#remark(news.remark);
+      this.story.flags.trolls = true;
+      this.#tell('trolls');
+    }
+    if (party.riding && trolls.scares(hero)) {
+      party.dismount();
+      this.#remark('trollPonies');
+    }
+    if (news.hit) this.#hurt(news.hit, 17, 'Two fists like boulders, and then the sky, and then nothing.', 'trollHit');
+    if (news.clash) this.sound.clash();
+    if (news.wounded) this.#wound('You can wear down a hill, but not today.');
+    if (news.won) {
+      this.bag.add('cheese', 2);
+      this.#remark('trollBeaten');
+    }
+  }
+
+  #meetGoblins(dt, sense) {
+    const { goblins, bag, party: { hero } } = this;
+    const news = goblins.update(dt, hero, sense);
+    this.#cries(news.cries);
+    if (news.remark) this.#remark(news.remark);
+    if (goblins.hunting) this.#tell('goblins');
+    if (news.hail) this.#greetGoblins();
+    if (news.stole) {
+      bag.take(news.stole);
+      this.sound.pick();
+      this.#remark('goblinsStole');
+    }
+    if (news.pinch) {
+      this.party.knock(news.pinch.x, news.pinch.z, 3.5);
+      this.#remark('goblinsPinch');
+    }
+    if (news.hit) this.#hurt(news.hit, 5, 'Twelve small hands, and a good many elbows.', 'goblinsPinch');
+    if (news.clash) this.sound.clash();
+    if (news.wounded) this.#wound('Brought down by a heap of ears.');
+    if (news.won) this.#remark('goblinsBeaten');
+  }
+
+  async #greetGoblins() {
+    const { goblins } = this;
+    const effect = await this.#say(SCENES.goblins);
+    if (effect === 'tradeGoblins' && this.bag.share(GOBLIN_PRICE)) {
+      goblins.befriend('traded');
+      this.#remark('goblinsTraded');
+    } else if (effect === 'fightGoblins') this.#fight(goblins);
+    else if (effect === 'spookGoblins') {
+      if (!this.necklace.worn) this.#toggleNecklace();
+      goblins.spook();
+    } else goblins.chase();
+  }
+
+  /** What they stole lies on the heap. */
+  #takeBack() {
+    if (this.goblins.takeBack((item, many) => this.bag.add(item, many))) {
+      this.sound.pick();
+      this.#remark('tookBack');
+    } else this.#remark('full');
+  }
+
+  #feedTroll(troll) {
+    if (!this.bag.take('cheese')) return;
+    this.trolls.feed(troll);
+    this.sound.munch();
+    this.#remark('trollFed');
+  }
+
+  #cries(cries) {
+    for (const { kind, x, z, near } of cries) this.sound[kind](near, this.#sideOf({ x, z }));
   }
 
   #meetWolves(dt, sense) {
@@ -363,6 +480,16 @@ export class Game {
     }
     if (pack.gone) this.#remark('wolvesGone');
     if (pack.bite) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
+  }
+
+  /** People who go about their own business, also while you talk to one of them. */
+  #passers(dt) {
+    const { party: { hero }, clock, story } = this;
+    const now = { hour: clock.hour, night: clock.isNight, riders: this.threshers.riders, look: this.look, heard: story.heard, talkingTo: this.talkingTo };
+    for (const life of this.#company()) {
+      const shout = life.update(dt, hero, now);
+      if (shout) this.hud.remark(shout.who, shout.text);
+    }
   }
 
   /** Which side of you a sound comes from: -1 left, 1 right. */
@@ -384,6 +511,26 @@ export class Game {
     party.moveTo(x, z);
     Object.assign(party.hero, { breath: 0, winded: true });
     if (this.#wound('Cold black water, and then hands on your collar.')) this.#remark('pulledOut');
+  }
+
+  /** Rivers you can't wade, and the gate. */
+  #atRivers(dt) {
+    const { mickle, party: { hero }, story: { found } } = this;
+    const calm = !this.chased && this.calmFor >= 6;
+    const news = mickle.update(dt, hero, found, calm);
+    if (news.creak) {
+      this.sound.creak();
+      this.threshers.hark(hero, CREAK);
+      this.#remark('creak');
+    }
+    if (!calm) return;
+    if (news.near) this.#remark(NEAR_WAYS[news.near]);
+    if (news.stream && this.time > (this.streamAgain ?? 0)) {
+      this.streamAgain = this.time + 240;
+      this.#remark('stream');
+    }
+    const puzzle = hero.grounded && mickle.puzzle(hero, found);
+    if (puzzle) this.#say(puzzle);
   }
 
   /** Hoofbeats, and what your friends make of them. */
@@ -421,21 +568,24 @@ export class Game {
     } else if (effect === 'payToll') {
       await this.#say(SCENES.noApples);
       this.bandits.chase();
-    } else if (effect === 'fight') this.#fight();
+    } else if (effect === 'fight') this.#fight(this.bandits);
     else if (effect === 'spookBandits') {
       if (!this.necklace.worn) this.#toggleNecklace();
       this.bandits.flee();
     } else this.bandits.chase();
   }
 
-  #fight() {
+  /** Everyone here against a gang, or against one troll. */
+  #fight(gang, troll) {
+    const people = [this.party.hero, ...this.party.friends];
     this.party.dismount();
-    this.bandits.fight([this.party.hero, ...this.party.friends]);
+    if (troll) gang.fight(troll, people);
+    else gang.fight(people);
   }
 
   /** F: a blow with your sword, if you have one. */
   #swing() {
-    const { bandits, party } = this;
+    const { bandits, goblins, trolls, party } = this;
     if (!this.story.flags.swords) {
       this.#remark('noSword');
       return;
@@ -443,8 +593,18 @@ export class Game {
     if (party.riding || this.time - this.swungAt < SWING_TIME) return;
     this.swungAt = this.time;
     this.sound.swish();
-    if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight();
-    bandits.skirmish?.strike();
+    if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight(bandits);
+    // Goblins stand and fight only when four swords come at them.
+    if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
+    else goblins.startle(party.hero);
+    goblins.rouse(party.hero);
+    trolls.rouse(party.hero);
+    const troll = trolls.foe(party.hero);
+    if (troll) {
+      this.#fight(trolls, troll);
+      this.#remark(party.friends.length === FRIENDS.length ? 'trollFight' : 'trollTooFew');
+    }
+    this.skirmish?.strike();
     this.wolves.strike();
     if (this.threshers.nearest(party.hero) < 5) this.#remark('strawSword');
     if (this.grubkins.strike(party.hero)) {
@@ -475,6 +635,7 @@ export class Game {
     await this.hud.fade(`${text} You wake where you last slept.`);
     this.threshers.scatter();
     this.wolves.scatter();
+    this.#endChases();
     this.hearts = 3;
     this.bag.pockets.apple = Math.max(0, this.bag.pockets.apple - 2);
     this.necklace.worn = false;
@@ -484,6 +645,12 @@ export class Game {
     await new Promise((done) => setTimeout(done, 1700));
     this.hud.clearFade();
     this.busy = false;
+  }
+
+  #endChases() {
+    this.bandits.calm();
+    this.trolls.scatter();
+    this.goblins.scatter();
   }
 
   #recover(dt) {
@@ -512,16 +679,24 @@ export class Game {
       const gap = distance(at, hero);
       if (gap < reach) options.push({ gap: gap / reach, label, run });
     };
-    for (const villager of this.#folk()) if (villager.talk) offer(villager, 2.4, `Talk to ${['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1)}`, () => this.#talkTo(villager));
+    for (const villager of this.#everyone()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? villager.label ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
+    for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
+    const { trolls, goblins } = this;
+    const beggar = this.bag.count('cheese') ? trolls.beggar(hero) : null;
+    if (beggar) options.push({ gap: 0, label: 'Give the troll some cheese', run: () => this.#feedTroll(beggar) });
+    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded']));
+    if (goblins.lenient && goblins.loot) offer(goblinHeap(), 3, 'Take back your things', () => this.#takeBack());
     const way = this.ferry.offer(hero);
     if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
     if (way === 'haul') offer(hero, 1, 'Haul the ferry over', () => {
       this.ferry.haul();
       this.#remark('ferryHaul');
     });
+    if (this.mickle.atGate(hero)) offer(hero, 1, 'Push the gate open', () => this.mickle.push());
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
+    offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
       await this.#say(SCENES.mine);
@@ -532,7 +707,7 @@ export class Game {
     const { camp, bag } = this;
     if (camp?.ready) {
       if (!camp.lit && bag.count('wood') >= FIREWOOD) offer(camp, 5, 'Light a fire', () => this.#lightFire());
-      if (!this.wolves.near) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
+      if (!this.wolves.near && !this.hunted) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
     }
     if (!this.story.flags.together && !this.story.flags.fetched) offer(WAITING[0], 5, 'Talk to Brindle and Fig', () => this.#meetFriends());
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
@@ -541,7 +716,7 @@ export class Game {
       if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
       else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
-    if (!options.length && !riding && !this.bandits.skirmish) {
+    if (!options.length && !riding && !this.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
       const idle = hero.pace === 'still' || this.chased;
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
@@ -571,13 +746,48 @@ export class Game {
     return true;
   }
 
-  /** T: a meal of the most sensible thing at hand. */
+  /** The ring of choices, as things are now. */
+  #choices() {
+    const { party, hunger, necklace, tread } = this;
+    return choicesNow({
+      item: hunger.choose(this.bag), noMeal: this.#noMeal(), noCamp: this.#noCamp(), noRide: this.#noRide(),
+      worn: necklace.worn, soft: tread.soft, riding: party.riding, calling: party.calling > 0,
+    });
+  }
+
+  /** The keys for one of the choices, in words. */
+  #howTo(choice) {
+    return wheelWords(this.input, this.#choices().findIndex(({ id }) => id === choice));
+  }
+
+  #choose(id) {
+    this.#setMode('play');
+    if (id === 'map' || id === 'bag') this.#setMode(id);
+    if (id === 'menu') this.#setMode('pause');
+    if (id === 'eat') this.#eat();
+    if (id === 'tread') this.#toggleTread();
+    if (id === 'camp') this.#makeCamp();
+    if (id === 'necklace') this.#toggleNecklace();
+    if (id === 'ponies') this.#togglePonies();
+  }
+
+  #toggleTread() {
+    if (this.party.riding) this.hud.remark('tansy', 'You can tread as softly as you like up there. The pony will not.');
+    else this.tread.soft = !this.tread.soft;
+  }
+
+  /** Why nobody can eat now: the name of a remark, or null. */
+  #noMeal() {
+    if (this.calmFor < 4) return 'noTime';
+    if (!this.hunger.peckish) return 'notHungry';
+    return this.hunger.choose(this.bag) ? null : 'noFood';
+  }
+
+  /** A meal of the most sensible thing at hand. */
   #eat() {
-    const item = this.hunger.choose(this.bag);
-    if (this.calmFor < 4) this.#remark('noTime');
-    else if (!this.hunger.peckish) this.#remark('notHungry');
-    else if (!item) this.#remark('noFood');
-    else this.#serve(item);
+    const no = this.#noMeal();
+    if (no) this.#remark(no);
+    else this.#serve(this.hunger.choose(this.bag));
   }
 
   /** Everyone here shares one thing. `from` is the store it comes out of, if that matters. */
@@ -603,17 +813,17 @@ export class Game {
     this.#tell('together');
   }
 
+  /** A person either has a list of talks, or decides with `next` what to say. */
   async #talkTo(villager) {
     const context = this.#context();
-    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
-    const count = this.told.get(villager.id) ?? 0;
-    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
-    const plain = fitting.filter((t) => !t.when);
-    const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.set(special, this.clock.day);
-    else this.told.set(villager.id, count + 1);
-    await this.#say(script);
+    const script = villager.next?.(context) ?? this.#pickTalk(villager, context);
+    this.talkingTo = villager.id;
+    const choice = await this.#say(script);
+    this.talkingTo = null;
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
+    if (script.learn) this.#learn(script.learn);
+    if (choice === 'swapApples') this.#swapApples();
+    if (script.effect === 'giveMap') this.#takeMap();
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
@@ -623,6 +833,50 @@ export class Game {
       this.story.flags.hermit = true;
       this.#tell('hermit');
     }
+  }
+
+  /** Three apples for a loaf and a cheese. */
+  #swapApples() {
+    if (!this.bag.take('apple', 3)) return;
+    for (const item of ['bread', 'cheese']) this.#pocket(item, 1);
+  }
+
+  /** The mapmaker's gift. */
+  #takeMap() {
+    this.story.flags.goodMap = true;
+    this.map.study();
+    this.#tell('map');
+    this.hud.remark(null, `Press ${this.#howTo('map')}, to open the map.`);
+  }
+
+  #pickTalk(villager, context) {
+    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
+    const count = this.told.get(villager.id) ?? 0;
+    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
+    const plain = fitting.filter((t) => !t.when);
+    const script = special ?? plain[count % plain.length];
+    if (special) this.toldSpecial.set(special, this.clock.day);
+    else this.told.set(villager.id, count + 1);
+    return script;
+  }
+
+  /** Somebody told you where a place is. It goes on your map. */
+  #learn(ids) {
+    const fresh = ids.filter((id) => !this.#knows(id));
+    for (const id of ids) this.story.heard.add(`place:${id}`);
+    if (!fresh.length) return;
+    this.map.learn(fresh);
+    this.sound.found();
+    this.hud.remark(null, `New on your map: ${fresh.map((id) => placeById(id).name).join(', ')}.`);
+  }
+
+  #knows(id) {
+    return this.story.found.has(id) || this.story.heard.has(`place:${id}`);
+  }
+
+  async #readSign({ way }) {
+    await this.#say({ lines: SIGNS[way] });
+    this.#learn(SIGNED[way]);
   }
 
   #chat() {
@@ -642,7 +896,9 @@ export class Game {
   #context() {
     const { hero } = this.party;
     return {
+      ...bearings(hero), knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
+      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
@@ -652,13 +908,27 @@ export class Game {
     this.sound.necklace(this.necklace.worn);
   }
 
+  /** Why you can't get on the ponies now, or off them: a name in `choices.js`, or null. */
+  #noRide() {
+    const { party } = this;
+    const { hero, herd } = party;
+    if (party.riding) return hero.grounded ? null : 'airborne';
+    if (party.calling) return null;
+    if (!this.story.flags.together && herd.gapTo(hero) > PONIES_APART) return 'apart';
+    if (this.trolls.scares(hero)) return 'troll';
+    if (party.poniesRefuse()) return 'refuse';
+    return herd.tooFar(party.members, hero).length ? 'far' : null;
+  }
+
   #togglePonies() {
     const { party } = this;
-    if (party.riding) {
-      if (party.hero.grounded) party.dismount();
-    } else if (party.calling) party.calling = 0;
-    else if (!this.story.flags.together && party.herd.gapTo(party.hero) > 60) this.hud.remark('tansy', 'The ponies are at Kettle Cottage, over the river.');
-    else if (party.poniesRefuse()) this.#remark('ponies');
+    const no = this.#noRide();
+    if (no === 'airborne') this.hud.remark('tansy', 'Land first, Pell.');
+    else if (no === 'apart') this.hud.remark('tansy', 'The ponies are at Kettle Cottage, over the river.');
+    else if (no === 'troll') this.#remark('trollPonies');
+    else if (no === 'refuse') this.#remark('ponies');
+    else if (party.riding) party.dismount();
+    else if (party.calling) party.calling = 0;
     else {
       const missing = party.call();
       if (!missing.length) this.#remark('callPonies');
@@ -666,14 +936,20 @@ export class Game {
     }
   }
 
+  /** Why you can't camp here: a name in `choices.js`, or null. */
+  #noCamp() {
+    const { hero } = this.party;
+    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160 || this.trolls.about(hero, 60)) return 'danger';
+    if (distance(hero, CITY) < CITY.radius) return 'inCity';
+    if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
+    return roomGap(hero) < 1 ? 'indoors' : null;
+  }
+
   #makeCamp() {
     const { hero } = this.party;
-    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160) {
-      this.hud.remark('tansy', 'Not here. Not with that about.');
-      return;
-    }
-    if (hero.y < 0.6 || onBridge(hero.x, hero.z) || distance(hero, HOME) < HOME.radius + 1) {
-      this.hud.remark('tansy', 'Not here. Somewhere flat and dry.');
+    const no = this.#noCamp();
+    if (no) {
+      this.hud.remark('tansy', { danger: 'Not here. Not with that about.', inCity: 'On the cobbles? There is an inn by the square.' }[no] ?? 'Not here. Somewhere flat and dry.');
       return;
     }
     this.party.dismount();
@@ -686,9 +962,9 @@ export class Game {
   #camping(dt) {
     const { camp, party } = this;
     const near = camp && !party.riding && distance(party.hero, camp) < CAMP_REACH;
-    const { skirmish } = this.bandits;
+    const { skirmish } = this;
     if (skirmish) {
-      party.stations = skirmish.people.slice(1).map((one) => besideFoe(one, skirmish.foeOf(one)));
+      party.stations = skirmish.people.slice(1).map((one) => besideFoe(one, skirmish.foeOf(one), skirmish.might.reach - 0.7));
       return;
     }
     party.stations = near ? party.friends.map((_, i) => camp.mat(i + 1)) : null;
@@ -725,6 +1001,7 @@ export class Game {
     this.wake = { x: hero.x, z: hero.z };
     this.threshers.scatter();
     this.wolves.scatter();
+    this.#endChases();
     if (this.camp) this.camp.lit = false;
     this.save();
     await new Promise((done) => setTimeout(done, 1500));
@@ -750,6 +1027,11 @@ export class Game {
     if (winded && !this.wasWinded && !this.chased) this.#remark('winded');
     this.wasWinded = winded;
     if (this.hud.speaking || this.calmFor < 8) return;
+    if (!this.story.flags.wheel && distance(hero, HOME) > HOME.radius + 3) {
+      this.story.flags.wheel = true;
+      this.hud.remark(null, `Press ${this.input.label('wheel')} for your map, your bag and everything else.`);
+      return;
+    }
     const { weariness, hunger } = this;
     const meal = hunger.missed(this.clock.hour);
     if (meal) this.#askFor(meal);
@@ -766,7 +1048,7 @@ export class Game {
     this.hunger.asked = meal;
     this.mutterIn = Math.max(this.mutterIn, 25);
     this.#remark(this.hunger.famished ? 'famished' : meal);
-    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.input.label('eat')} to eat.`);
+    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.#howTo('eat')}, to eat.`);
   }
 
   // ---- small helpers
@@ -779,9 +1061,11 @@ export class Game {
     return this.dialogue.play({ lines, choices });
   }
 
+  /** @param {string|string[][]} id which remarks to pick from, or the remarks themselves */
   #remark(id) {
-    const fitting = REMARKS[id].filter(([who]) => this.#present(who));
-    const [who, text] = pickOne(fitting.length ? fitting : REMARKS[id].map(([, line]) => ['tansy', line]));
+    const remarks = Array.isArray(id) ? id : REMARKS[id] ?? RIVER_REMARKS[id];
+    const fitting = remarks.filter(([who]) => this.#present(who));
+    const [who, text] = pickOne(fitting.length ? fitting : remarks.map(([, line]) => ['tansy', line]));
     this.hud.remark(who, text);
   }
 
@@ -793,8 +1077,8 @@ export class Game {
   /** Where a speaker's head is on screen. */
   #headOf(who) {
     const { party } = this;
-    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who);
-    return body ? this.renderer.project([body.x, body.y + (party.riding ? 2.15 : 1.4), body.z]) : null;
+    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
+    return body ? this.renderer.project([body.x, (body.y ?? ground(body.x, body.z)) + (party.riding ? 2.15 : 1.4), body.z]) : null;
   }
 
   #first(flag, remark) {
@@ -818,24 +1102,35 @@ export class Game {
       this.story.found.add(at.id);
       if (first || this.at !== undefined) this.hud.place(at.name, at.text);
       if (first && at.id !== 'town') this.sound.found();
+      if (at.id === 'city') this.#tell('city');
     }
     this.at = at?.id ?? null;
-    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || Math.abs(hero.z) > BOUNDS.south - 1;
+    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
     if (edge && !this.atEdge) this.hud.remark('tansy', "The map stops here, and so do my feet. Let's turn round.");
     this.atEdge = edge;
   }
 
   #isSafe() {
     const { hero } = this.party;
-    return ['town', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
+    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
   }
 
   #folk() {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }];
-    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
+    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
+    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge', 'dill'].includes(f.id)));
+  }
+
+  /** Systems full of people. Each has `people`, `update` and `draw`. */
+  #company() {
+    return [this.village, this.farmhands, this.travellers];
+  }
+
+  /** Everyone you could walk up to. */
+  #everyone() {
+    return [...this.#folk(), ...this.#company().flatMap((life) => life.people)];
   }
 
   #drawFolk() {
@@ -844,7 +1139,7 @@ export class Game {
       const gap = distance(f, hero);
       if (gap > 200) continue;
       const yaw = gap < 5 ? Math.atan2(hero.x - f.x, hero.z - f.z) : f.yaw;
-      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: this.time * 1.3 + f.x, swing: 0.07, size: f.size ?? 1.05 });
+      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: f.stride ?? this.time * 1.3 + f.x, swing: f.swing ?? 0.07, size: f.size ?? 1.05 });
     }
   }
 
@@ -861,30 +1156,45 @@ export class Game {
     return this.camp?.lit ? [...this.fixtures.fires, { x: this.camp.x, z: this.camp.z, y: ground(this.camp.x, this.camp.z) + 0.5 }] : this.fixtures.fires;
   }
 
-  *#solidsNear(x, z) {
+  /** What stands still: the rest gets out of its own way. */
+  *#fixedNear(x, z) {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
-    yield* this.creepwood.solids;
-    for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
+    yield* this.fixtures.city.near(x, z);
+    yield* LAND.farms.solidsNear(x, z);
+    yield* this.mickle.solids;
   }
 
-  #menuKeys() {
+  *#solidsNear(x, z) {
+    yield* this.#fixedNear(x, z);
+    yield* this.creepwood.solids;
+    yield* this.trolls.solids();
+    for (const f of this.#everyone()) yield { x: f.x, z: f.z, solid: 0.35 };
+  }
+
+  #menuKeys(dt) {
     const { input, mode } = this;
+    const closes = () => input.wasPressed('pause') || input.wasPressed('wheel');
     if (mode === 'play' && !this.dialogue.open && !this.busy) {
-      if (input.wasPressed('map')) this.#setMode('map');
-      else if (input.wasPressed('bag')) this.#setMode('bag');
-      else if (input.wasPressed('pause')) this.#setMode('pause');
+      if (input.wasPressed('pause')) this.#setMode('pause');
+      else if (this.creepwood.mood !== 'caught' && input.wasPressed('wheel')) this.#setMode('wheel');
+    } else if (mode === 'wheel') {
+      if (closes()) this.#setMode('play');
+      else this.wheel.update(dt, input);
     } else if (mode === 'map') {
-      if (input.wasPressed('map') || input.wasPressed('pause')) this.#setMode('play');
+      if (closes()) this.#setMode('play');
       const way = input.direction();
       if (way.x || way.y) this.map.pan((way.x * 9) / this.map.view.scale, (-way.y * 9) / this.map.view.scale);
-    } else if (mode === 'bag' && (input.wasPressed('bag') || input.wasPressed('pause'))) this.#setMode('play');
-    else if (mode === 'pause' && input.wasPressed('pause')) this.#setMode('play');
+    } else if ((mode === 'bag' || mode === 'pause') && closes()) this.#setMode('play');
   }
 
   #setMode(mode) {
     this.mode = mode;
+    if (mode === 'wheel') this.#openWheel();
+    else this.wheel.close();
     this.input.pressed.clear();
+    this.input.forgetTaps();
+    this.hud.wayBack(this.input);
     this.menus.pause(mode === 'pause');
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
@@ -898,9 +1208,14 @@ export class Game {
     if (mode === 'pause') this.save();
   }
 
+  #openWheel() {
+    this.story.flags.wheel = true;
+    this.wheel.open(this.#choices(), this.input);
+  }
+
   /** Your idea of where the smith lives: near the truth, different each journey, until you find it. */
   #smithHunch() {
-    if (this.story.found.has('forge')) return null;
+    if (this.#knows('forge')) return null;
     const forge = placeById('forge');
     const [dx, dz] = this.story.flags.hunch;
     return { x: forge.x + dx, z: forge.z + dz, far: HUNCH.far };
@@ -936,7 +1251,16 @@ export class Game {
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
+    this.mickle = new Mickle();
+    this.citizens = new Citizens();
+    this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
+    this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
+    this.farmhands = new Farmhands();
+    this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
+    this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
+    this.talkingTo = null;
     this.mire = new Mire();
+    this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
     this.weariness = new Weariness();
@@ -973,8 +1297,8 @@ export class Game {
     this.hunger = new Hunger(journey.hunger);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
-    // Journeys from before every country was different go on at home, in a new one.
-    if (!journey.seed) {
+    // Journeys from an older country go on at home, in this one.
+    if (journey.seed !== this.seed) {
       this.party.moveTo(this.party.hero.x, this.party.hero.z, HOME.door);
       if (flags.together) this.party.herd.settle(HOME_PADDOCK);
       return;
@@ -983,7 +1307,12 @@ export class Game {
     Object.assign(this, { wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
+    this.map.learn(heard.filter((id) => id.startsWith('place:')).map((id) => id.slice(6)));
     this.ferry = new Ferry(journey.ferry);
+    this.mickle = new Mickle(journey.mickle);
+    this.bandits = new Bandits(journey.bandits);
+    this.trolls = new Trolls((x, z) => this.#fixedNear(x, z), journey.trolls);
+    this.goblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.goblins);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -1003,14 +1332,14 @@ export class Game {
     const { renderer } = this;
     this.batches = {};
     for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: !DECKS.has(name), warp: WARP[name] });
-    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire };
+    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire, bundle: BUNDLE };
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }
-    Object.assign(moving, WEAPONS);
+    Object.assign(moving, WEAPONS, TOOLS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
   }
 
   // ---- camera
@@ -1019,19 +1348,33 @@ export class Game {
     const { camera, input, party: { hero } } = this;
     const drag = input.takeDrag();
     if (this.mode === 'play') {
-      camera.yaw -= drag.x * 0.006 + (Number(input.isHeld('turnRight')) - Number(input.isHeld('turnLeft'))) * 1.9 * dt;
+      camera.yaw -= drag.x * 0.006;
       camera.pitch = clamp(camera.pitch + drag.y * 0.004, -0.12, 1.2);
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       if (!this.dialogue.open) camera.yaw -= input.direction().x * 0.95 * dt;
     }
-    const indoors = distance(hero, HOME) < HOME.radius && this.mode !== 'title';
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
     const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;
-    const far = this.mode === 'title' ? 30 : (indoors ? 6.6 : camera.far) + (this.party.riding ? 3.5 : 0);
-    camera.shown = damp(camera.shown, far, 4, dt);
-    camera.shownPitch = damp(camera.shownPitch ?? pitch, pitch, 5, dt);
+    const far = this.mode === 'title' ? 30 : (indoors ? indoors.radius + 3.1 : camera.far) + (this.party.riding ? 3.5 : 0);
+    const free = indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
+    camera.shown = damp(camera.shown, free, free < camera.shown ? 12 : 4, dt);
+    // Close behind you it looks down over your head.
+    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' ? -1 : this.#riseBehind(free));
+    camera.shownPitch = damp(camera.shownPitch ?? tilt, tilt, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);
     const flat = Math.cos(camera.shownPitch);
     this.look = [-Math.sin(camera.yaw) * flat, -Math.sin(camera.shownPitch), -Math.cos(camera.yaw) * flat];
+  }
+
+  /** How steeply the camera has to look down to see you over the ground behind you. */
+  #riseBehind(far) {
+    const { camera, party: { hero } } = this;
+    const from = (camera.height ?? hero.y) + EYE_HEIGHT;
+    return Math.max(...[0.35, 0.65, 1].map((part) => {
+      const back = far * part;
+      const rise = ground(hero.x + Math.sin(camera.yaw) * back, hero.z + Math.cos(camera.yaw) * back) + CAMERA_ABOVE - from;
+      return Math.min(Math.atan2(rise, back), 1);
+    }));
   }
 
   #eye() {
@@ -1040,7 +1383,7 @@ export class Game {
     const look = this.look ?? [0, 0, -1];
     const at = [hero.x, (camera.height ?? hero.y) + rise, hero.z];
     const eye = at.map((v, i) => v - look[i] * camera.shown);
-    eye[1] = Math.max(eye[1], ground(eye[0], eye[2]) + 0.7, 0.8);
+    eye[1] = Math.max(eye[1], ground(eye[0], eye[2]) + CAMERA_ABOVE, 0.8);
     return eye;
   }
 }

@@ -23,29 +23,79 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 - **Hodge, Wilma, Orrin, Sedge**: neighbours in Puddlewick, each with useful advice.
 - **Wendle Clinker**: a smith with four spare swords.
 - **Quill**: the hermit at Halfway Hut, who knew the aunt.
+- **Ottoline Quire**: the mapmaker in Lanthorn. Old, exact and short-sighted.
 - **Ha'penny Joss**: runs a three-person toll that is not a real toll.
 
 ## The world
 
-About 7 km from the sea in the west to the mountains in the east. Every journey has its own
-country: the hills, woods, bogs and roads are grown from a number that is saved with it.
-What people say about the world is true in all of them.
+About 7 km from the sea in the west to the mountains in the east, and the same for everybody.
+`src/world/plan.js` holds a small sketch of it: one letter for each quarter mile says sea,
+farmland, wood, forest, bog or mountain. What has to be in a certain spot is fixed there too,
+such as the city, the Mickle and its crossings. One number, `SEED`, grows everything else
+around that: hills, trees, streams, bends in the roads, farms. To change the country, change
+the sketch.
 
 | Place | Where | What it is for |
 | --- | --- | --- |
 | Puddlewick | 0 km | Home. Safe, lit, full of advice |
-| Gull Bench | 1.4 km west | A view of the sea |
+| Lanthorn | 2 miles north, 1 mile west | The city |
+| Gull Bench | 2.2 km west | A view of the sea |
 | The Five Sitters | 0.6 km south | Five leaning rocks. Safe to sleep |
-| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords in the north and far south |
+| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Three fords, in the north and far south |
 | Dabble Ferry | 0.6 km east, 0.6 km south | The other dry way over, by raft, where the river is widest |
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
 | Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
 | Clinker Forge | about 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
-| Ha'penny Camp | by the big road, about 1.4 km east | Bandits |
-| Halfway Hut | by the big road, about 2.7 km east | The last safe stop |
+| The Mickle | about 2.1 km east, from north to south | The river you can't wade. Four ways over |
+| Halfway Hut | by the big road, about 2.5 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
 | Tinker's Door | 4.7 km east, at the end of a valley | A locked copper door. A placeholder for what comes next |
+
+### Rivers
+
+- **The Sill** runs close to home: one bridge, one ferry, three fords.
+- **The Mickle** lies between home and the mountains, too deep to wade anywhere. At its bank
+  you see no bridge. Your friends say what they suspect each way, and you choose, or go
+  somewhere else first. No way over is free:
+
+  | From north to south | What it costs |
+  | --- | --- |
+  | The Long Oak | A fallen tree in old forest: no path, wolves, and trees that stand closer and closer |
+  | Ha'penny Camp | A bridge with three bandits who call it theirs |
+  | Mickle Gate | The big road's own bridge. Its gate creaks loudly enough to bring riders, and one often waits there: about every second time by day, five times in six at night |
+  | Gnawbone Hollow | A bridge with goblins. They sleep by day |
+
+- **Seven streams** run into the two rivers or the sea. Near their spring you can wade
+  them, further down you look for a footbridge.
+
+### Lanthorn
+
+A round wall with three gates, 72 houses in crooked streets, a market square and the Great
+Lantern, a tower you can steer by at night from as far as home. The city is proud of its four
+hundred lamps and less so of its moths.
+
+- **Ottoline Quire**, the mapmaker, lives on the north side of the square, in the house with the
+  compass over the door. She has drawn the whole country by asking travellers. She tells you
+  about the Mickle and its four crossings, and gives you her map.
+- The cheese seller swaps three apples for a loaf and a cheese, once a day.
+- You can sleep at the Singed Moth. Nobody camps on the cobbles. No rider comes near.
+
+### Village and farms
+
+Puddlewick has huts, gardens, hens, children who run about by day, and a signpost at each way out.
+Farms lie along the roads, most of them between the village and the cottage of your friends. Each
+has a house, a barn, a yard and fields of wheat, cabbages or beans. Ripe wheat hides you.
+
+Farm workers hoe, mow and carry baskets from early morning until dusk, and look up when you pass.
+Some give you food, once a day.
+
+### Travellers
+
+Up to three people are on the road near you by day, one at night, and hardly anyone in the wilds.
+They stop when you come up to them and remember you later. What they tell you is true, they prefer
+places you don't know yet, and those places go on your map. When a Thresher comes, they hide in
+the bushes, which is also a warning to you.
 
 ### Roads
 
@@ -104,7 +154,7 @@ So it is good for a short escape and bad for a long walk.
     further when you rustle through bushes. One that hears you stops, listens, and comes
     slowly to where it thinks you are, which is anywhere within 20 m of you. Each further
     sound gives it a new guess. Keep still and it soon rides on.
-  - On open ground they see about 95 m by day and 62 m at night: less if you sneak or
+  - On open ground they see about 95 m by day and 62 m at night: less if you tread softly or
     stand behind trees, more if you gallop.
   - In a thicket they see you only from 4 m if you are on foot. Ponies stick out and give
     you away from 24 m.
@@ -131,7 +181,28 @@ So it is good for a short escape and bad for a long walk.
   - They keep 14 m from a fire and never leave the trees. On foot you can't outrun them, on a
     pony you can, if you have a road.
   - They go by smell, so the necklace doesn't help. They are never killed.
-- **Bandits**: pay three apples, run, vanish and scare them off, or fight.
+- **Trolls** sleep by day in five to seven dens in the wild country, curled up like mossy
+  boulders with a small tree on top. They snore.
+  - Running, riding or a sword within 16 m wakes one, and so does bumping into it or walking about
+    right beside it. Treading softly doesn't.
+  - At night they wander up to 90 m from the den. They see 28 m, half that if you stand still,
+    a third in a thicket, and hear you run from 38 m.
+  - They do 5.7 m/s: faster than your walk, slower than your run. They turn back 130 m from
+    the den, and never enter deep water or a bridge. Both fists go up for a second before a
+    blow. Run, and it misses. Being hit costs a heart and throws you a good way.
+  - Give one a cheese and it sits down, eats, and lets you be for a day.
+  - Ponies throw you off within 12 m of one that is awake.
+- **Goblins**: six of them in Gnawbone Hollow, beside the southern bridge over the Mickle.
+  - By day they sleep. The track is far enough from the fire to walk past. Running or riding
+    within 20 m wakes them, walking within 7 m may.
+  - Awake, they stay within 80 m of their fire, and steal one thing each. If you carry nothing
+    they pinch, lose interest after nine pinches, and now and then it costs a heart. Two of them
+    are faster than you.
+  - If you have three things to eat and don't run, one of them speaks to you first. Three
+    things buy the bridge for good. So does beating them.
+  - What they stole lies on their heap. Take it back once there is peace, or while they sleep.
+- **Bandits** hold the northern bridge over the Mickle and call it theirs: pay three apples, run,
+  vanish and scare them off, or fight.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
 You can take three hits. Nothing on screen counts them. After the third you wake where you
@@ -144,6 +215,22 @@ fight is settled by numbers: everyone picks a foe and wears them down. One bandi
 little stronger than one of you, so you lose alone, and also two or three against three.
 Four against three wins. You fight by yourself when close; pressing F makes you hit half
 as hard again. Friends who go down sit out the rest of the fight.
+
+A troll takes all four of you, and your own blows count three times there: in 40 fights without
+F you lose all, in 40 with F you win 37. Fewer than four lose. A beaten troll never bothers you
+again, and leaves two cheeses. Goblins run from four swords after five seconds. With fewer of
+you, a swing only makes those close to you jump back.
+
+## One key for the rest
+
+Walking, running, jumping, talking and the sword have keys. Everything else is on a ring of
+eight choices behind one key, and time stands still while it is open. Walking keys point, two
+together for the slanted ones, and letting go chooses. So a quick tap of Q and then up is the
+map. Each choice says what it would do now. One that can't be done is dim and says why, and
+choosing it still gets you an answer.
+
+Treading softly lasts until you switch it off, start to run or get on a pony. A small sign
+shows that it is on.
 
 ## Running
 
@@ -177,7 +264,8 @@ fast. That is the worst of it: nobody starves. Two meals put it right.
 Friends say so at mealtimes if nobody has eaten for three hours, once for each meal, and
 more often when they are very hungry.
 
-Pressing T eats the most sensible thing at hand: the most filling one that isn't wasted.
+Eating from the ring of choices takes the most sensible thing at hand: the most filling one
+that isn't wasted.
 Bread keeps you going for seven hours, hard cheese six, seed cake five, an apple two. Sleep
 uses up little. Food goes a quarter further beside a fire. If you are hurt, an apple also
 heals: you eat one without asking when things are calm.
@@ -215,13 +303,20 @@ the nearest bank.
 
 ## The map
 
-It starts with what everyone in Puddlewick knows: the village, house by house, all roads
-on this side of the river, the river with its bridge and ferry, and the road to Kettle
-Cottage. In faint ink there is hearsay: the Creepwood and the mountains. Names keep
-clear of each other, and wait until you look closer where there is no room. The smith's
+An old sheet with torn edges and folds: watercolour for what the land is like, ink on top.
+Both fade out where your knowledge ends. It starts with what everyone in Puddlewick knows:
+all land between the sea and the Sill for 1300 m north and south of the well, the road to
+Lanthorn, the whole Sill with its bridge, ferry and fords, and the land around Kettle
+Cottage up to 500 m past the river. In faint ink there is hearsay: the Creepwood, the
+mountains, and roughly where the Mickle must be. Nobody at home knows the ways over it.
+Names keep clear of each other, and wait until you look closer where there is no room. The smith's
 house is a smudge: the guess is up to 190 m off and different in each journey, until you
 find the place. A red cross shows where your friends wait and a horseshoe where the
 ponies graze, until you fetch them. You draw the rest by walking.
+
+Two calls add more: `map.learn(['forge'])` marks places somebody told you about, and
+`map.study()` copies a mapmaker's good map: everything to just past the Mickle with its
+crossings, and the main road from there. Camps and trolls are on no map.
 
 ## The look
 
@@ -237,5 +332,5 @@ ponies graze, until you fetch them. You draw the rest by walking.
 ## Ideas for later
 
 - What is behind Tinker's Door.
-- More people on the road, and a second village.
+- A second village.
 - Rain and fog.

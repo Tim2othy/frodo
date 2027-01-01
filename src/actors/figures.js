@@ -2,6 +2,10 @@
 
 import { jointed, lerp, placed } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
+import { cityFolk } from './cityfolk.js';
+import { GOBLINS } from './goblin.js';
+import { TROLL } from './troll.js';
+import { LOOKS, dressed } from './looks.js';
 
 const EYE = '#2a2024';
 
@@ -138,6 +142,20 @@ function wolf() {
   };
 }
 
+/** A hen. Made white, for its coat. */
+function hen() {
+  return {
+    body: new Shape().ball(0, 0.27, 0, 0.13, 0.13, 0.19, '#ffffff', { rows: 4, sides: 7 }).tube(0, 0.29, -0.13, 0.1, 0.03, 0.2, 5, '#e2dcd2', { pitch: -0.75 })
+      .ball(0.12, 0.28, -0.02, 0.03, 0.08, 0.12, '#e2dcd2', { rows: 3, sides: 5 }).ball(-0.12, 0.28, -0.02, 0.03, 0.08, 0.12, '#e2dcd2', { rows: 3, sides: 5 })
+      .tube(0, 0.3, 0.13, 0.075, 0.05, 0.17, 6, '#ffffff', { pitch: 0.35 }).ball(0, 0.5, 0.2, 0.06, 0.065, 0.065, '#ffffff', { rows: 4, sides: 6 }),
+    head: new Shape().box(0, 0.575, 0.2, 0.025, 0.07, 0.09, '#d8402f').tube(0, 0.5, 0.25, 0.022, 0, 0.07, 4, '#e0a03a', { pitch: 1.57 }).box(0, 0.445, 0.25, 0.03, 0.05, 0.025, '#d8402f')
+      .box(0.055, 0.515, 0.225, 0.012, 0.022, 0.022, EYE).box(-0.055, 0.515, 0.225, 0.012, 0.022, 0.022, EYE),
+    leg: new Shape().tube(0, -0.17, 0, 0.014, 0.014, 0.18, 4, '#e0a03a').box(0, -0.165, 0.03, 0.07, 0.015, 0.09, '#e0a03a'),
+  };
+}
+
+const HEN_COATS = [[0.96, 0.92, 0.84], [0.72, 0.42, 0.24], [0.42, 0.36, 0.36]];
+
 const WOLF_COATS = [[1, 1, 1], [0.74, 0.62, 0.55]];
 
 const folk = (coat, trim, skin, hair, hat, hatColor, pack) => smallFolk({ coat, trim, skin, hair, hat, hatColor, pack });
@@ -152,35 +170,43 @@ export const FIGURES = {
   villagerC: folk('#b8879a', '#f2ead8', '#e3b48e', '#a5543c', 'kerchief', '#e0b84a'),
   bandit: folk('#4a4448', '#7c3a30', '#c9966e', '#3a2c2c', 'kerchief', '#7c3a30'),
   smith: folk('#5b4a42', '#a5543c', '#b98058', '#3a2c2c', 'kerchief', '#7c3a30'),
+  ...cityFolk(folk),
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
   thresher: thresher(), wolf: wolf(),
+  ...GOBLINS, troll: TROLL,
+  hen: hen(),
+  ...Object.fromEntries(Object.entries(LOOKS).map(([name, look]) => [name, dressed(smallFolk(look), look)])),
 };
 
 /**
  * Adds a walking figure to its batches.
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
- *   `strike` runs from 1 to 0 during one blow.
+ *   `strike` runs from 1 to 0 during one blow. `arms` are two pitches, for hands that hold something:
+ *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
+ * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0 }) {
+export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
+  size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
   const root = placed(x, y + bob, z, yaw, size);
-  const body = jointed(root, 0, 0, 0, swing * 0.1, Math.sin(stride) * 0.05 * swing);
+  const body = jointed(root, 0, 0, 0, swing * 0.1 + bow, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;
   const [sx, sy] = figure.shoulder;
   for (const side of [-1, 1]) {
     batches[`${name}.leg`].add(jointed(root, side * figure.stance, figure.hip, 0, seated ? -1.1 : side * step, seated ? side * 0.45 : 0), 1, 1, 1, alpha);
     const armed = side > 0 && weapon && drawn;
-    const lift = armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
-    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * 0.22);
+    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
+    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * spread);
     batches[`${name}.arm`].add(arm, 1, 1, 1, alpha);
     if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, 1.25), 1, 1, 1, alpha);
   }
   if (weapon && !drawn) batches[weapon].add(jointed(body, 0.16, 0.86, -0.24, 0, 2.55), 1, 1, 1, alpha);
+  return { root, body };
 }
 
 /** Adds a pony or a Thresher, which both trot on four legs. */
@@ -192,6 +218,16 @@ export function poseMount(batches, name, { x, y, z, yaw, stride = 0, swing = 0, 
   for (const [side, end, phase] of [[-1, 1, 0], [1, 1, Math.PI], [-1, -1, Math.PI * 1.15], [1, -1, 0.15]]) {
     batches[`${name}.leg`].add(jointed(root, side * wide, hip, end * long, Math.sin(stride + phase) * 0.75 * swing), 1, 1, 1, alpha);
   }
+}
+
+/** Adds a hen. `peck` is 1 with the beak on the ground. */
+export function poseHen(batches, { x, y, z, yaw, stride, swing, size, peck, coat }) {
+  const root = placed(x, y, z, yaw, size);
+  const body = jointed(placed(x, y + 0.17 * size, z, yaw, size), 0, 0, 0, peck * 0.95 + Math.sin(stride * 2) * 0.12 * swing);
+  const low = jointed(body, 0, -0.17, 0);
+  batches['hen.body'].add(low, ...HEN_COATS[coat]);
+  batches['hen.head'].add(low);
+  for (const side of [-1, 1]) batches['hen.leg'].add(jointed(root, side * 0.05, 0.17, 0, Math.sin(stride * 1.6) * side * swing * 0.8));
 }
 
 /**

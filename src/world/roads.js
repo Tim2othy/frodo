@@ -4,11 +4,10 @@
  */
 
 import { clamp, lerp } from '../core/math.js';
+import { LineIndex, Queue, SPACING, alongPiece, evenly, rounded } from './lines.js';
 
 /** How far from its middle a road is known to `near`. */
 const ROAD_REACH = 44;
-const BUCKET = 48;
-const SPACING = 8;
 /** Roads through a bog run on a low bank. */
 const DRY = 1.3;
 /** Half the width of a road, in metres. */
@@ -18,34 +17,23 @@ export class Roads {
   /** @param {{west:number, east:number, north:number, south:number}} bounds */
   constructor(bounds) {
     this.bounds = bounds;
-    this.columns = Math.ceil((bounds.east - bounds.west) / BUCKET);
-    this.buckets = [];
+    this.index = new LineIndex(bounds, ROAD_REACH);
     /** @type {{size:'big'|'small', half:number, points:{x,z,y}[]}[]} */
     this.list = [];
-  }
-
-  #bucket(x, z) {
-    const column = Math.floor((x - this.bounds.west) / BUCKET);
-    const row = Math.floor((z - this.bounds.north) / BUCKET);
-    return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
   }
 
   /** @param {{x,z,y}[]} points about `SPACING` metres apart */
   add(points, size) {
     const road = { size, half: ROAD_HALF[size], points };
     this.list.push(road);
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [a, b] = [points[i], points[i + 1]];
-      const piece = { road, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
-      piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
-      for (let x = Math.min(a.x, b.x) - ROAD_REACH; x < Math.max(a.x, b.x) + ROAD_REACH + BUCKET; x += BUCKET) {
-        for (let z = Math.min(a.z, b.z) - ROAD_REACH; z < Math.max(a.z, b.z) + ROAD_REACH + BUCKET; z += BUCKET) {
-          const at = this.#bucket(x, z);
-          if (at >= 0) (this.buckets[at] ??= []).push(piece);
-        }
-      }
-    }
+    this.index.add(road, points);
     return road;
+  }
+
+  /** Takes a road away again. */
+  drop(road) {
+    this.list = this.list.filter((other) => other !== road);
+    this.index.remove(road);
   }
 
   /**
@@ -54,21 +42,21 @@ export class Roads {
    *   middle, `y` the height of the roads around here, `at` the position along `road.points`
    */
   near(x, z) {
-    const pieces = this.buckets[this.#bucket(x, z)];
+    const pieces = this.index.at(x, z);
     if (!pieces) return null;
     let [best, gap, at, road] = [Infinity, 0, 0, null];
     let [sum, weight] = [0, 0];
     for (const piece of pieces) {
       const { a, b, dx, dz } = piece;
-      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / piece.long, 0, 1);
+      const t = alongPiece(piece, x, z);
       const off = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
       if (off > ROAD_REACH) continue;
       // Where roads meet, their heights blend, or there would be a step between them.
       const w = 1 / (0.6 + off * off) ** 2;
       sum += w * lerp(a.y, b.y, t);
       weight += w;
-      if (off - piece.road.half >= best) continue;
-      [best, gap, at, road] = [off - piece.road.half, off, piece.i + t, piece.road];
+      if (off - piece.line.half >= best) continue;
+      [best, gap, at, road] = [off - piece.line.half, off, piece.i + t, piece.line];
     }
     return road && { gap, y: sum / weight, road, at };
   }
@@ -76,7 +64,7 @@ export class Roads {
   /** Other roads that touch this point: `{road, at}` for each. */
   meeting(road, { x, z }) {
     const found = new Map();
-    for (const { road: other, i, a, b } of this.buckets[this.#bucket(x, z)] ?? []) {
+    for (const { line: other, i, a, b } of this.index.at(x, z) ?? []) {
       if (other === road || found.has(other)) continue;
       const end = [a, b].findIndex((p) => Math.hypot(p.x - x, p.z - z) < SPACING * 0.75);
       if (end >= 0) found.set(other, { road: other, at: i + end });
@@ -102,8 +90,9 @@ export class Roads {
   /**
    * Draws all roads into one picture for the land shader, `metres` per pixel.
    * Red is the distance to the middle of the road (up to 12 m), green its half width (up to 4 m).
+   * @param {{x,z,radius}[]} squares round places that are trodden all over
    */
-  paint(metres) {
+  paint(metres, squares) {
     const { west, east, north, south } = this.bounds;
     const width = Math.ceil((east - west) / metres);
     const height = Math.ceil((south - north) / metres);
@@ -131,6 +120,17 @@ export class Roads {
         }
       }
     }
+    for (const { x, z, radius } of squares) {
+      for (let row = Math.floor((z - radius - north) / metres); row <= (z + radius - north) / metres; row++) {
+        for (let column = Math.floor((x - radius - west) / metres); column <= (x + radius - west) / metres; column++) {
+          const inside = radius - Math.hypot(west + (column + 0.5) * metres - x, north + (row + 0.5) * metres - z);
+          if (inside < 0) continue;
+          const pixel = (row * width + column) * 2;
+          data[pixel] = Math.round((Math.max(1.2, 2.7 - inside) / edge) * 255);
+          data[pixel + 1] = Math.round((2.7 / 4) * 255);
+        }
+      }
+    }
     return { data, width, height, west, north, metres };
   }
 }
@@ -151,6 +151,8 @@ export class Surveyor {
     this.y = new Float32Array(count);
     this.toil = new Float32Array(count);
     this.laid = new Uint8Array(count);
+    /** Ways over water: from a square to the square on the other bank, and what the step costs. */
+    this.links = new Map();
     for (let i = 0; i < count; i++) {
       const spot = survey(...this.#middle(i));
       this.y[i] = spot.y;
@@ -193,13 +195,23 @@ export class Surveyor {
       const point = this.roads.pointOn(joint.road, Math.round(joint.at));
       if (run.length) flush(point);
       // Two roads can pass close by without touching. Then a few steps of new road join them.
-      else if (before && !this.roads.touching(before.joint, joint)) this.lay([before.point, point], size, levelAt);
+      else if (before && this.links.get(cells[i - 1])?.to !== cell && !this.roads.touching(before.joint, joint)) this.lay([before.point, point], size, levelAt);
       before = { joint, point };
       // If the next square is new ground, the new road starts here.
       run = this.laid[cells[i + 1]] ? [] : [point];
     });
     flush(null);
     return true;
+  }
+
+  /** Says that a road that is already there leads from `a` to `b` over ground nobody can build on. */
+  link(a, b) {
+    const ends = [a, b].map((end) => this.#index(end));
+    const cost = Math.hypot(a.x - b.x, a.z - b.z) / this.cell + 3;
+    ends.forEach((end, i) => {
+      this.toil[end] = 1;
+      this.links.set(end, { to: ends[1 - i], cost });
+    });
   }
 
   /** Lets no new road through a round area, whatever is there already. */
@@ -238,6 +250,12 @@ export class Surveyor {
     const done = new Uint8Array(this.y.length);
     const [gx, gz] = [goal % columns, Math.floor(goal / columns)];
     const queue = new Queue();
+    const reach = (next, from, price) => {
+      if (price >= cost[next]) return;
+      cost[next] = price;
+      before[next] = from;
+      queue.push(next, price + Math.hypot((next % columns) - gx, Math.floor(next / columns) - gz) * Math.min(1, share));
+    };
     cost[start] = 0;
     queue.push(start, 0);
     while (queue.size) {
@@ -249,6 +267,8 @@ export class Surveyor {
         for (let i = goal; i !== -1; i = before[i]) way.push(i);
         return way.reverse();
       }
+      const link = this.links.get(at);
+      if (link) reach(link.to, at, cost[at] + link.cost);
       const column = at % columns;
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -258,89 +278,10 @@ export class Surveyor {
           if (hard === Infinity) continue;
           const long = Math.hypot(dx, dz);
           const slope = (y[next] - y[at]) / (long * cell);
-          const step = long * (laid[next] ? share : hard + slope * slope * 120);
-          if (cost[at] + step >= cost[next]) continue;
-          cost[next] = cost[at] + step;
-          before[next] = at;
-          queue.push(next, cost[next] + Math.hypot((next % columns) - gx, Math.floor(next / columns) - gz) * Math.min(1, share));
+          reach(next, at, cost[at] + long * (laid[next] ? share : hard + slope * slope * 120));
         }
       }
     }
     return null;
-  }
-}
-
-/** Takes the edge off corners. The ends stay where they are. */
-function rounded(points) {
-  let line = points;
-  for (let pass = 0; pass < 3; pass++) {
-    line = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : {
-      x: (line[i - 1].x + 2 * p.x + line[i + 1].x) / 4, z: (line[i - 1].z + 2 * p.z + line[i + 1].z) / 4,
-    }));
-  }
-  for (let pass = 0; pass < 2; pass++) {
-    const cut = [line[0]];
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [a, b] = [line[i], line[i + 1]];
-      for (const t of [0.25, 0.75]) cut.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) });
-    }
-    line = [...cut, line[line.length - 1]];
-  }
-  return line;
-}
-
-/** The same line with its points `SPACING` metres apart. */
-function evenly(line) {
-  const out = [{ ...line[0] }];
-  let left = SPACING;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [a, b] = [line[i], line[i + 1]];
-    const long = Math.hypot(b.x - a.x, b.z - a.z);
-    let gone = 0;
-    while (long - gone >= left) {
-      gone += left;
-      out.push({ x: lerp(a.x, b.x, gone / long), z: lerp(a.z, b.z, gone / long) });
-      left = SPACING;
-    }
-    left -= long - gone;
-  }
-  const [end, last] = [line[line.length - 1], out[out.length - 1]];
-  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
-  out.push({ ...end });
-  return out;
-}
-
-/** A queue that hands out the cheapest thing first. */
-class Queue {
-  items = [];
-
-  get size() {
-    return this.items.length;
-  }
-
-  push(item, cost) {
-    const { items } = this;
-    let i = items.push([item, cost]) - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if (items[up][1] <= items[i][1]) break;
-      [items[up], items[i]] = [items[i], items[up]];
-      i = up;
-    }
-  }
-
-  pop() {
-    const { items } = this;
-    const [first] = items[0];
-    const last = items.pop();
-    if (!items.length) return first;
-    items[0] = last;
-    for (let i = 0; ;) {
-      let low = i;
-      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down][1] < items[low][1]) low = down;
-      if (low === i) return first;
-      [items[low], items[i]] = [items[i], items[low]];
-      i = low;
-    }
   }
 }

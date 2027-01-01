@@ -2,15 +2,19 @@
 
 import { TAU, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
-import { CREEPWOOD, TOWN, bog, height, riverDistance, riverWidth, roadEdge, wilds, woodland } from './land.js';
-import { PLACES } from './places.js';
+import { CITY, CREEPWOOD, LAND, TOWN, bog, height, riverGap, roadEdge, wilds, woodland } from './land.js';
+import { DENS, DEN_CLEARING, PLACES } from './places.js';
 
-const FROM_TOWN = 95;
-const open = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+/** Around the village and the city everything is trimmed this far out. */
+const TRIMMED = 30;
+/** Ripe wheat hides you like a thicket does. */
+const STANDING_WHEAT = 0.85;
+const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 export function thicket(x, z) {
-  if (Math.hypot(x - TOWN.x, z - TOWN.z) < FROM_TOWN || riverDistance(x, z) < 20 * riverWidth(z)) return 0;
+  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20) return 0;
+  if (LAND.farms?.tilled(x, z)) return LAND.farms.ripe(x, z) ? STANDING_WHEAT : 0;
   const road = roadEdge(x, z);
   const clear = smoothstep(2.4, 5, road);
   const verge = clear * (1 - smoothstep(30, 40, road));
@@ -19,6 +23,7 @@ export function thicket(x, z) {
   if (verge < 0.05 && woods < 0.05) return 0;
   if (Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 1.05) return 0;
   if (open.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) return 0;
+  if (DENS.some((den) => Math.hypot(x - den.x, z - den.z) < DEN_CLEARING)) return 0;
   const patch = valueNoise(x / 27, z / 27, 41);
   const gap = lerp(0.36, 0.46, wilds(x, z));
   return Math.max(verge, woods) * smoothstep(gap - 0.05, gap + 0.05, patch);

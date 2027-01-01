@@ -1,18 +1,22 @@
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 import { TAU, placed } from '../core/math.js';
-import { BRIDGE, FALLS, FERRY, STAGE, height, onCrossing, roadEdge } from './land.js';
+import { Cityscape } from './cityfurnish.js';
+import { HOLLOW_SHAPES, furnishHollow } from './hollow.js';
+import { furnishFarms } from './farmyard.js';
+import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
 import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
+import { furnishVillage } from './village.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor', ...Object.keys(HOLLOW_SHAPES)];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
 /**
- * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[]}}
+ * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[], city: Cityscape}}
  *   lights with `night: true` only shine after dark
  */
 export function furnish(batches) {
@@ -48,16 +52,22 @@ export function furnish(batches) {
     put('lamp', x, z, x, 1, 0.2);
     light(x, z, 2.2, 11, LAMP_LIGHT);
   }
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU;
-    const [x, z] = [Math.sin(a) * 60, Math.cos(a) * 60];
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU;
+    const [x, z] = [Math.sin(a) * (TOWN.radius - 2), Math.cos(a) * (TOWN.radius - 2)];
     if (roadEdge(x, z) < 2.2) continue;
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
+  furnishVillage(batches, solids);
+  furnishFarms(batches, { light, chimneys });
 
-  // The bridge
-  batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+  for (const { model = 'bridge', kind, x, z, yaw, rise } of BRIDGES) {
+    batches[model].add(placed(x, 0, z, yaw));
+    if (kind !== 'gate') continue;
+    batches.gatePosts.add(placed(x, 1.3 + rise, z, yaw));
+    lights.push({ x, y: 1.3 + rise + 2.5, z, reach: 14, color: LAMP_LIGHT, night: true });
+  }
 
   // The ferry: a stage on each bank, and a shelter on this side
   for (const side of [-1, 1]) {
@@ -98,6 +108,8 @@ export function furnish(batches) {
   put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
 
+  furnishHollow(put, fire);
+
   // Clinker Forge
   const forge = placeById('forge');
   hut(forge.x, forge.z, 0, 1.1, forge.yaw);
@@ -121,5 +133,6 @@ export function furnish(batches) {
   solids.push({ x: mine.x + 7.6, z: mine.z, solid: 4.2 }, { x: mine.x + 5.3, z: mine.z - 3.8, solid: 2 }, { x: mine.x + 5.3, z: mine.z + 3.8, solid: 2 });
   light(mine.x + 2, mine.z, 2.2, 12, LAMP_LIGHT, false);
 
-  return { solids, lights, chimneys, fires };
+  const city = new Cityscape(batches);
+  return { solids, lights: [...lights, ...city.lights], chimneys: [...chimneys, ...city.chimneys], fires, city };
 }

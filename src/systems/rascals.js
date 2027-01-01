@@ -25,7 +25,9 @@ export class Bandits {
   wait = 0;
   skirmish = null;
 
-  constructor() {
+  /** @param {boolean} [friendly] whether you have paid them, or beaten them, before */
+  constructor(friendly = false) {
+    if (friendly) this.mood = 'friendly';
     const camp = placeById('camp');
     this.camp = camp;
     this.gang = [0, 1, 2].map((i) => {

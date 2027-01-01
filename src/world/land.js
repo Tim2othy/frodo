@@ -1,33 +1,67 @@
 /**
  * The shape of the world, as functions of position. Units are metres; x is east, z is
- * south. Every journey has its own country: `LAND` holds what makes it different, and
- * src/world/country.js fills it in. For one country the same point always gives the same land.
+ * south. The rough plan is in src/world/plan.js. `LAND` holds what grows from the seed, and
+ * src/world/country.js fills it in. The same seed always gives the same land.
  */
 
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import { fbm, hash2, valueNoise } from '../core/rng.js';
+import { CITY_AT, planned } from './plan.js';
 
 /** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
-export const LAND = { salt: 0, roads: null, pads: [], pass: { z: 0, phase: 0 } };
+export const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [], pass: { z: 0, phase: 0 } };
 
-export const TOWN = { x: 0, z: 0, radius: 62, height: 12 };
-export const BOUNDS = { west: -1750, east: 5250, north: -2400, south: 2400 };
+export const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
+export const CITY = { ...CITY_AT, radius: 128, height: 15 };
+const SETTLED = [TOWN, CITY];
+/** Ground that is trodden all over: around the well, and in the middle of the city. */
+export const SQUARES = [{ x: TOWN.x, z: TOWN.z, radius: 11 }, { x: CITY.x, z: CITY.z, radius: 27 }];
+export const BOUNDS = { west: -2950, east: 5250, north: -4200, south: 2400 };
 export const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 export const MINE_X = 4700;
-/** Where the river is shallow enough to wade. */
-export const FORDS = [-430, 1180];
+/** Where the Sill is shallow enough to wade. */
+export const FORDS = [-2650, -430, 1180];
 
-/** The river Sill runs along x = riverX(z). The shaders use the same formula. */
+/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
 export const riverX = (z) => 560 + 85 * Math.sin(z / 330) + 34 * Math.sin(z / 118 + 2);
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
-export const riverDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
-export const riverBank = (x, z) => (x < riverX(z) ? 'west' : 'east');
 
-/** The bridge and the ferry. `yaw` points east along the crossing. */
-export const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3 };
+/** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
+export const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3, rise: 2.4 };
+/** All bridges: this one, and those over other rivers. `kind` is set on the ways over the Mickle. */
+export const BRIDGES = [BRIDGE];
 export const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
-/** The river is this many times as wide at the ferry. The shaders use the same formula. */
-export const riverWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+/** The Sill is this many times as wide at the ferry. */
+export const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+/** Metres to the middle of the Sill. */
+const sillDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
+/** The same, as if the Sill were equally wide everywhere. */
+export const sillGap = (x, z) => sillDistance(x, z) / sillWidth(z);
+
+/** The closest river of all. The last point is remembered. */
+const water = { x: NaN, z: NaN, rivers: null };
+function nearWater(x, z) {
+  const { rivers } = LAND;
+  if (water.x === x && water.z === z && water.rivers === rivers && water.ferry === FERRY.z) return water;
+  const [sill, wideSill] = [sillDistance(x, z), sillWidth(z)];
+  const other = rivers?.near(x, z) ?? null;
+  const closer = other && other.gap / other.wide < sill / wideSill;
+  return Object.assign(water, { x, z, rivers, ferry: FERRY.z, sill, wideSill, other, gap: closer ? other.gap : sill, wide: closer ? other.wide : wideSill });
+}
+
+/** Metres to the middle of the closest river. */
+export const riverDistance = (x, z) => nearWater(x, z).gap;
+/** The same, as if all rivers were as wide as the Sill: below 12 there is water. */
+export function riverGap(x, z) {
+  const { gap, wide } = nearWater(x, z);
+  return gap / wide;
+}
+/** True if somebody would get wet feet on the straight way from `a` to `b`. */
+export function waterBetween(a, b) {
+  const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 4);
+  for (let i = 0; i <= steps; i++) if (riverGap(lerp(a.x, b.x, i / steps), lerp(a.z, b.z, i / steps)) < 9) return true;
+  return false;
+}
 
 /**
  * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
@@ -68,12 +102,15 @@ function look(x, z) {
   const wx = x + (valueNoise(x / 290, z / 290, salt + 1) - 0.5) * 170;
   const wz = z + (valueNoise(x / 290, z / 290, salt + 2) - 0.5) * 170;
   const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
+  const fromCity = Math.hypot(x - CITY.x, z - CITY.z);
+  // The plan has soft borders that wander.
+  const plan = planned(x + (valueNoise(x / 410, z / 410, salt + 33) - 0.5) * 340, z + (valueNoise(x / 410, z / 410, salt + 34) - 0.5) * 340);
   // Valleys follow the lines where a slow noise crosses its middle.
   const crossing = Math.abs(2 * valueNoise(wx / 620, wz / 620, salt + 3) - 1);
   return Object.assign(spot, {
-    x, z, salt, wx, wz, fromTown,
-    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown),
-    wild: smoothstep(420, 2300, fromTown + (valueNoise(x / 300, z / 300, salt + 31) - 0.5) * 340),
+    x, z, salt, wx, wz, fromTown, fromCity, plan,
+    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown) * smoothstep(200, 420, fromCity),
+    wild: plan.wild * smoothstep(150, 500, fromTown),
   });
 }
 
@@ -86,24 +123,24 @@ export const creep = (x, z) =>
 
 /** How boggy a spot is. Bogs lie on valley floors. */
 export function bog(x, z) {
-  const { valley, fromTown, wild } = look(x, z);
-  if (valley < 0.5 || fromTown < 330 || x > 3500 || x < -1150) return 0;
-  const wet = smoothstep(lerp(0.58, 0.47, wild), lerp(0.72, 0.63, wild), valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
+  const { valley, fromTown, fromCity, wild, plan } = look(x, z);
+  const floor = lerp(0.5, 0.2, plan.wet);
+  if (valley < floor || fromTown < 330 || fromCity < 330 || x > 3500 || plan.sea > 0.1) return 0;
+  const dryer = lerp(0.19, -0.2, plan.wet) + 0.3 * smoothstep(3200, 3450, x);
+  const wet = smoothstep(lerp(0.58, 0.47, wild) + dryer, lerp(0.72, 0.63, wild) + dryer, valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
   if (!wet) return 0;
   let dry = smoothstep(1.05, 1.4, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius) * smoothstep(70, 170, riverDistance(x, z));
   for (const pad of LAND.pads) dry *= smoothstep(pad.radius * 1.5, pad.radius * 4, Math.hypot(x - pad.x, z - pad.z));
-  return wet * smoothstep(0.5, 0.9, valley) * dry;
+  return wet * smoothstep(floor, floor + 0.4, valley) * dry;
 }
 
-/**
- * How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. Toward
- * the mountains woods grow larger and deeper.
- */
+/** How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. */
 export function woodland(x, z) {
-  const { wild, fromTown } = look(x, z);
+  const { fromTown, fromCity, plan } = look(x, z);
+  if (LAND.farms?.tilled(x, z)) return 0;
   const inCreepwood = 1 - smoothstep(0.8, 1.05, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
-  const edge = lerp(0.52, 0.36, wild);
-  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(90, 200, fromTown);
+  const edge = lerp(0.68, 0.14, plan.wood);
+  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(110, 230, fromTown) * smoothstep(CITY.radius + 20, CITY.radius + 130, fromCity);
   return Math.max(trees * (1 - 0.8 * bog(x, z)), inCreepwood);
 }
 
@@ -132,7 +169,7 @@ function knoll(x, z, salt) {
 /** The land before roads, levelled spots and the river. */
 export function inland(x, z) {
   const { salt } = LAND;
-  const { wx, wz, wild, valley, fromTown } = look(x, z);
+  const { wx, wz, wild, valley } = look(x, z);
   const swell = 9 + valueNoise(wx / 950, wz / 950, salt + 4) * 30;
   const downs = smoothstep(0.3, 0.95, valueNoise(wx / 210, wz / 210, salt + 5)) * lerp(19, 40, wild);
   let h = swell + downs + knoll(wx, wz, salt) * (1 - 0.6 * valley) + (fbm(x / 62, z / 62, salt + 6, 2) - 0.5) * lerp(3, 8, wild);
@@ -147,7 +184,7 @@ export function inland(x, z) {
 
   const wet = bog(x, z);
   if (wet > 0) h = lerp(h, 0.42 + (fbm(x / 11, z / 11, salt + 10, 2) - 0.5) * 2.4, smoothstep(0.15, 0.7, wet));
-  h = lerp(TOWN.height, h, smoothstep(TOWN.radius, TOWN.radius * 3.2, fromTown));
+  for (const place of SETTLED) h = lerp(place.height, h, smoothstep(place.radius, place.radius * 2.6, Math.hypot(x - place.x, z - place.z)));
 
   if (x > 3500) {
     const rise = smoothstep(3600, 5000, x);
@@ -175,15 +212,20 @@ export function height(x, z) {
   const way = LAND.roads?.near(x, z);
   if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + 24, way.gap));
   for (const pad of LAND.pads) {
+    if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
     const gap = Math.hypot(x - pad.x, z - pad.z);
     if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
   }
 
-  const fromRiver = riverDistance(x, z);
-  const wide = riverWidth(z);
-  h = lerp(1.5, h, smoothstep(2 + 15 * wide, 150 + 15 * (wide - 1), fromRiver)) + cliff(x, z);
+  // Every river lies in a valley.
+  const { sill, wideSill, other } = nearWater(x, z);
+  let valley = smoothstep(2 + 15 * wideSill, 150 + 15 * (wideSill - 1), sill);
+  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2), other.gap);
+  h = lerp(1.5, h, valley) + cliff(x, z);
   const ford = Math.min(...FORDS.map((f) => Math.abs(z - f)));
-  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wide, 15 * wide, fromRiver));
+  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wideSill, 15 * wideSill, sill));
+  // Close to its spring you can wade through a stream.
+  if (other) h = lerp(lerp(-0.45, -2.6, smoothstep(0.36, 0.5, other.wide)), h, smoothstep(9 * other.wide, 15 * other.wide, other.gap));
 
   // The stream that runs from the foot of the falls to the river.
   if (x > FALLS.x + 1 && x < riverX(z) && Math.abs(z - FALLS.z) < 16) {
@@ -191,9 +233,14 @@ export function height(x, z) {
     h = lerp(-0.6, h, smoothstep(2.2, 6, Math.min(Math.abs(z - FALLS.z), Math.max(pool, 0))));
   }
 
-  const coast = x + 1500 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 420;
+  const { sea } = look(x, z).plan;
+  if (!sea) return h;
+  const coast = (0.5 - sea) * 400 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 300 * Math.min(1, sea * 5);
   return lerp(-9, h, smoothstep(-130, 160, coast));
 }
+
+/** True in the open sea, and false in a river or a bog. */
+export const isSea = (x, z) => look(x, z).plan.sea > 0.35 && height(x, z) < 0;
 
 /** Metres to the middle of the closest road, or Infinity if none is within about 40. */
 export const roadDistance = (x, z) => LAND.roads?.near(x, z)?.gap ?? Infinity;
@@ -205,13 +252,14 @@ export function roadEdge(x, z) {
 }
 
 function bridgeDeck(x, z) {
-  const dx = x - BRIDGE.x;
-  const dz = z - BRIDGE.z;
-  if (Math.abs(dx) > BRIDGE.halfLength + 3 || Math.abs(dz) > BRIDGE.halfLength + 3) return -Infinity;
-  const along = dx * Math.sin(BRIDGE.yaw) + dz * Math.cos(BRIDGE.yaw);
-  const across = dx * Math.cos(BRIDGE.yaw) - dz * Math.sin(BRIDGE.yaw);
-  if (Math.abs(along) > BRIDGE.halfLength || Math.abs(across) > BRIDGE.halfWidth) return -Infinity;
-  return 1.3 + 2.4 * (1 - (along / BRIDGE.halfLength) ** 2);
+  for (const bridge of BRIDGES) {
+    const [dx, dz] = [x - bridge.x, z - bridge.z];
+    if (Math.abs(dx) > bridge.halfLength + 3 || Math.abs(dz) > bridge.halfLength + 3) continue;
+    const { along, across } = alongCrossing(bridge, { x, z });
+    if (Math.abs(along) > bridge.halfLength || Math.abs(across) > bridge.halfWidth) continue;
+    return 1.3 + bridge.rise * (1 - (along / bridge.halfLength) ** 2);
+  }
+  return -Infinity;
 }
 
 /** The landing stages and the raft, wherever it is now. */
@@ -229,7 +277,7 @@ const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
 
 /** Height that someone stands at. */
 export const ground = (x, z) => Math.max(height(x, z), deck(x, z));
-/** True on the bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
+/** True on a bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
 export const onBridge = (x, z) => deck(x, z) > -Infinity;
 
 /** True where the water is too deep to wade. */

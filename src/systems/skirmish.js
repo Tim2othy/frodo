@@ -1,7 +1,7 @@
 /**
  * A fight, settled by numbers. Everyone picks a foe nobody else has yet, and wears them
  * down. One bandit is a little stronger than one of you, so alone you lose, and four of
- * you beat three.
+ * you beat three. Other gangs bring their own strength.
  */
 
 import { distance } from '../core/math.js';
@@ -17,13 +17,21 @@ const EFFORT_SECONDS = 0.8;
 /** You take a wound each time this much of your health is gone. */
 const WOUND = OURS.health / 3;
 
+/** What a gang may do differently: how far they reach, how often they strike, and how much your own effort tells on them. */
+const USUAL = { reach: ARMS_LENGTH, every: SWING_SECONDS, effort: EFFORT, fickle: false };
+
 const fighter = (body, { health }, i) => ({ body, health, foe: null, swing: 0, next: i * 0.17 });
 
 export class Skirmish {
-  /** @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang */
-  constructor(people, gang) {
+  /**
+   * @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang
+   * @param {{force:number, health:number, reach?:number, every?:number, effort?:number, fickle?:boolean}} might
+   *   of each in the gang. One that is `fickle` turns on somebody else after every blow.
+   */
+  constructor(people, gang, might = THEIRS) {
+    this.might = { ...USUAL, ...might };
     this.people = people.map((body, i) => fighter(body, OURS, i));
-    this.gang = gang.map((body, i) => fighter(body, THEIRS, i));
+    this.gang = gang.map((body, i) => fighter(body, might, i));
     this.wounds = 0;
     this.effort = 0;
   }
@@ -55,8 +63,11 @@ export class Skirmish {
       if (one.health <= 0) continue;
       one.next -= dt;
       if (one.next > 0) continue;
-      one.next = SWING_SECONDS;
-      if (!this.#land(one, this.gang.includes(one) ? THEIRS.force : OURS.force)) continue;
+      const theirs = this.gang.includes(one);
+      one.next = theirs ? this.might.every : SWING_SECONDS;
+      const landed = this.#land(one, (theirs ? this.might.force : OURS.force) * one.next);
+      if (theirs && this.might.fickle) one.foe = this.#anyone(one.foe);
+      if (!landed) continue;
       one.swing = 1;
       news.clash = true;
     }
@@ -66,12 +77,19 @@ export class Skirmish {
     return news;
   }
 
-  #land(one, force) {
+  /** Somebody else who still stands, if there is anybody. */
+  #anyone(last) {
+    const up = this.people.filter((one) => one.health > 0);
+    const others = up.filter((one) => one !== last);
+    return others[Math.floor(Math.random() * others.length)] ?? up[0] ?? null;
+  }
+
+  #land(one, harm) {
     // You choose your foe by where you stand.
     if (one === this.people[0]) one.foe = this.gang.filter((foe) => foe.health > 0).sort((a, b) => distance(a.body, one.body) - distance(b.body, one.body))[0] ?? null;
     const foe = this.foeOf(one);
-    if (!foe || distance(foe.body, one.body) > ARMS_LENGTH) return false;
-    foe.health -= force * SWING_SECONDS * (one === this.people[0] && this.effort ? EFFORT : 1);
+    if (!foe || distance(foe.body, one.body) > this.might.reach) return false;
+    foe.health -= harm * (one === this.people[0] && this.effort ? this.might.effort : 1);
     return true;
   }
 }
