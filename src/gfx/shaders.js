@@ -229,7 +229,7 @@ void main() { vAt = aCorner * .5 + .5; gl_Position = vec4(aCorner, 0, 1); }`, `#
 precision highp float;
 uniform sampler2D uColor, uDepth;
 uniform vec2 uSize, uRange;
-uniform float uHidden, uDread, uHurt, uShade, uTime;
+uniform float uHidden, uDread, uHurt, uTired, uShade, uTime;
 in vec2 vAt; out vec4 color;
 float far(vec2 at) { float d = texture(uDepth, at).x * 2. - 1.; return 2. * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x)); }
 void main() {
@@ -247,6 +247,7 @@ void main() {
   c *= 1. - rim * (.55 + uHidden * .8 + uDread * 1.5);
   c = mix(c, c * vec3(.62, .70, .78), uDread * .6);
   c = mix(c, vec3(.75, .16, .12), uHurt * smoothstep(.05, .5, rim));
+  c = mix(c, vec3(.30, .48, .88), uTired * .5 * smoothstep(.08, .5, rim));
   c *= uShade;
   ivec2 i = ivec2(gl_FragCoord.xy) & 3;
   float bayer[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);

@@ -1,12 +1,17 @@
-/** You, your three friends and the ponies. */
+/** You, the friends who are with you, and riding. */
 
 import { clamp, damp, dampAngle, distance, smoothstep } from '../core/math.js';
 import { creep, deepWater, ground, keepInside, onBridge } from '../world/land.js';
 import { HOME } from '../world/places.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
+import { Herd } from './ponies.js';
 
 const PACE = { sneak: 2.2, walk: 4.6, run: 7.6, trot: 8.5, gallop: 13.5 };
-const RUN_SECONDS = 9;
+/** Seconds of running from fresh to worn out, and seconds to recover. */
+const RUN_SECONDS = 120;
+const RECOVER_SECONDS = 300;
+/** Worn out, you walk until this much breath is back. */
+const SECOND_WIND = 0.04;
 const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
@@ -17,18 +22,59 @@ export const FRIENDS = ['tansy', 'brindle', 'fig'];
 /** Where each friend walks: metres back along your trail, and metres to the side. */
 const FORMATION = [[1.1, -0.85], [1.6, 0.9], [2.5, -1.35]];
 const PONY_SPREAD = 2;
-const PONIES = ['ponyA', 'ponyB', 'ponyC', 'ponyD'];
+/** Ponies that haven't come by then are stuck behind something. */
+const CALL_SECONDS = 16;
+/** Friends catch up at this pace when you are far ahead. */
+const CATCH_UP = 8.5;
 
 export class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, pace: 'still', speed: 0 };
-    this.friends = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
+    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
+    this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
+    /** The friends who walk with you. */
+    this.friends = [];
+    /** Places to stand instead of following, one for each friend. */
+    this.stations = null;
+    this.herd = new Herd(solidsNear);
+    this.calling = 0;
     this.trail = [];
     this.riding = false;
     this.push = { x: 0, z: 0 };
     this.stepped = 0;
+  }
+
+  /** You and your friends, by name. */
+  get members() {
+    return ['pell', ...this.friends.map((friend) => friend.name)];
+  }
+
+  /** From now on exactly these friends walk with you. */
+  setOut(names) {
+    this.friends = this.everyone.filter((friend) => names.includes(friend.name));
+  }
+
+  /** A friend joins you from where they stand. */
+  join(name, { x, z, yaw }) {
+    const friend = this.everyone.find((one) => one.name === name);
+    Object.assign(friend, { x, z, y: ground(x, z), yaw });
+    this.friends.push(friend);
+  }
+
+  /** Calls the ponies of everyone here. You mount when they have come. Returns those out of earshot. */
+  call() {
+    const missing = this.herd.tooFar(this.members, this.hero);
+    if (!missing.length) this.calling = CALL_SECONDS;
+    return missing;
+  }
+
+  /** Everyone gets down. Each pony stays where it stands. */
+  dismount() {
+    this.calling = 0;
+    if (!this.riding) return;
+    this.riding = false;
+    for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
   }
 
   moveTo(x, z, yaw = this.hero.yaw) {
@@ -45,14 +91,15 @@ export class Party {
   }
 
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
-  update(dt, wish, cameraYaw, { run, sneak, jump }) {
+  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1 }) {
     const { hero } = this;
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
-    const running = run && moving && (this.riding || hero.breath > 0.02) && !sneak;
-    if (!this.riding) hero.breath = clamp(hero.breath + (running ? -dt / RUN_SECONDS : dt / 5), 0, 1);
+    const running = run && moving && (this.riding || !hero.winded) && !sneak;
+    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : dt / RECOVER_SECONDS), 0, 1);
+    hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;
-    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * wading : 0, 9, dt);
+    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * wading * (this.riding ? Math.sqrt(vigour) : vigour) : 0, 9, dt);
 
     const before = { x: hero.x, z: hero.z };
     if (moving) {
@@ -71,6 +118,19 @@ export class Party {
     this.stepped += moved;
     this.#dropCrumbs();
     this.#follow(dt);
+    this.#ponies(dt);
+  }
+
+  #ponies(dt) {
+    if (this.riding) {
+      for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
+    }
+    const called = this.calling > 0;
+    this.calling = Math.max(0, this.calling - dt);
+    const ready = this.herd.update(dt, called ? { owners: this.members, to: this.hero } : null);
+    if (!ready || !this.hero.grounded) return;
+    this.calling = 0;
+    this.riding = true;
   }
 
   knock(fromX, fromZ, force) {
@@ -80,16 +140,24 @@ export class Party {
     this.hero.grounded = false;
   }
 
-  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0 }) {
+  /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
+  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
     const riders = [{ name: 'pell', ...this.hero, alpha: heroAlpha }, ...this.friends];
+    this.herd.draw(batches, this.hero, this.riding ? this.members : []);
     riders.forEach((rider, i) => {
+      const fighter = arms.fighters?.[i];
+      const weapon = arms.armed ? 'sword' : null;
       if (!this.riding) {
-        poseFigure(batches, rider.name, { ...rider, wave: rider.name === talkingTo ? time : 0 });
+        const down = fighter && fighter.health <= 0;
+        poseFigure(batches, rider.name, {
+          ...rider, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
+          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), strike: fighter?.swing ?? (i ? 0 : arms.strike),
+        });
         return;
       }
-      poseMount(batches, PONIES[i], { ...rider, size: 0.95 });
+      poseMount(batches, this.herd.of(rider.name).look, { ...rider, size: 0.95 });
       const bounce = Math.abs(Math.sin(rider.stride)) * 0.1 * rider.swing;
-      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true });
+      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon });
     });
   }
 
@@ -191,13 +259,19 @@ export class Party {
 
   #follow(dt) {
     this.friends.forEach((friend, i) => {
-      const to = this.#post(friend, i, dt);
+      const post = this.#post(friend, i, dt);
+      const to = this.stations?.[i] ?? post;
       const before = { x: friend.x, z: friend.z };
-      friend.x = damp(friend.x, to.x, 9, dt);
-      friend.z = damp(friend.z, to.z, 9, dt);
-      friend.y = damp(friend.y, ground(friend.x, friend.z) + to.up, 18, dt);
+      // Close by they glide into place. From further off they walk or hurry.
+      const gap = distance(friend, to);
+      const pace = this.stations ? to.pace ?? PACE.walk * 0.6 : Math.max(CATCH_UP, this.hero.speed * 1.5);
+      const share = Math.min(1 - Math.exp(-9 * dt), gap ? (pace * dt) / gap : 1);
+      friend.x += (to.x - friend.x) * share;
+      friend.z += (to.z - friend.z) * share;
+      friend.y = damp(friend.y, ground(friend.x, friend.z) + (to.up ?? 0), 18, dt);
       const moved = distance(before, friend);
       if (moved > 0.4 * dt) friend.yaw = dampAngle(friend.yaw, Math.atan2(friend.x - before.x, friend.z - before.z), 9, dt);
+      else if (this.stations) friend.yaw = dampAngle(friend.yaw, to.yaw, 4, dt);
       this.#animate(friend, moved, dt);
     });
   }

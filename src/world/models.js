@@ -142,6 +142,23 @@ function tent(hex) {
   return s.box(0, 0.45, 1.19, 0.6, 0.9, 0.06, '#3a2f2c');
 }
 
+/** A sleeping mat with a pillow at the far end. White, to be tinted. */
+function mat() {
+  return new Shape().box(0, 0.05, 0, 0.82, 0.1, 1.55, '#ffffff').box(0, 0.11, 0.12, 0.84, 0.08, 1.1, '#e2e2e2')
+    .box(0, 0.16, -0.58, 0.56, 0.14, 0.3, '#fffaf0');
+}
+
+function anvil() {
+  return new Shape().tube(0, -0.2, 0, 0.34, 0.3, 0.65, 7, BARK).box(0, 0.55, 0, 0.3, 0.22, 0.34, '#5d6068')
+    .box(0, 0.72, 0, 0.34, 0.16, 0.8, '#7a7f88').tube(0, 0.72, 0.38, 0.1, 0, 0.34, 5, '#7a7f88', { pitch: Math.PI / 2 });
+}
+
+/** Weapons are held at the origin and point up. */
+export const WEAPONS = {
+  sword: new Shape().box(0, 0.02, 0, 0.05, 0.16, 0.05, BARK).box(0, 0.11, 0, 0.26, 0.055, 0.08, '#e0b84a').box(0, 0.46, 0, 0.1, 0.66, 0.035, '#e6edf2').tube(0, 0.79, 0, 0.06, 0, 0.12, 4, '#e6edf2'),
+  stick: new Shape().tube(0, -0.1, 0, 0.035, 0.05, 0.85, 5, '#7c5c40', { bendX: 0.06 }),
+};
+
 /** The copper door, set in a rock face. Faces +z. */
 function mineDoor() {
   return new Shape()
@@ -171,6 +188,15 @@ function waterfall(drop) {
   return s.ball(3, 0.1, 0, 3, 0.5, 5.2, '#e8f4f6', { rows: 4, sides: 9, lump: 0.3 });
 }
 
+/** One clump of a thicket, a little taller than small folk. */
+function thicketClump() {
+  const s = new Shape()
+    .ball(0, 0.6, 0, 1.25, 0.85, 1.15, '#dcdcdc', { lump: 0.5, sway: 0.5 })
+    .ball(0.45, 1.05, -0.3, 0.8, 0.6, 0.75, '#ffffff', { lump: 0.5, sway: 0.8 });
+  for (let i = 0; i < 5; i++) s.tube(Math.sin(i * 1.26) * 0.7, 0.7, Math.cos(i * 1.26) * 0.7, 0.2, 0, 1.05, 4, i % 2 ? '#f4f4f4' : '#c4c4c4', { roll: -Math.sin(i * 1.26) * 0.45, pitch: Math.cos(i * 1.26) * 0.45, sway: 1 });
+  return s;
+}
+
 const tuft = () => {
   const s = new Shape();
   for (let i = 0; i < 4; i++) {
@@ -191,12 +217,13 @@ export const SCENERY = {
   roundFar: new Shape().tube(0, 0, 0, 0.2, 0.2, 1.8, 3, BARK).ball(0, 2.8, 0, 1.6, 1.3, 1.6, '#efefef', { rows: 3, sides: 5 }),
   pineFar: new Shape().tube(0, 0.6, 0, 1.45, 0, 4.3, 5, '#e6e6e6'),
   bush: new Shape().ball(0, 0.35, 0, 0.75, 0.55, 0.7, '#ffffff', { lump: 0.4, sway: 0.6 }),
+  thicket: thicketClump(), thicketFar: new Shape().ball(0, 0.7, 0, 1.3, 1, 1.25, '#eeeeee', { rows: 3, sides: 5, lump: 0.3 }),
   rock: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
-  campfire: campfire(), tent: tent('#c2603f'), bedroll: tent('#4f7f86'), mineDoor: mineDoor(), bench: bench(), fence: fence(),
+  campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
   falls: waterfall(25), tuft: tuft(), flower: flower(),
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
-export const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'falls', 'homeRoof']);
+export const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'thicketFar', 'falls', 'homeRoof']);

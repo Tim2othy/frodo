@@ -42,8 +42,8 @@ export const creep = (x, z) =>
 
 /** How wooded a spot is, from 0 to 1. */
 export function woodland(x, z) {
-  const noise = smoothstep(0.53, 0.66, fbm(x / 270, z / 270, 7, 2));
-  const wild = noise * (1 - 0.8 * desolation(x, z)) * smoothstep(90, 190, Math.hypot(x, z));
+  const noise = smoothstep(0.45, 0.56, fbm(x / 270, z / 270, 7, 2));
+  const wild = noise * (1 - 0.7 * desolation(x, z)) * smoothstep(90, 190, Math.hypot(x, z));
   const inCreepwood = 1 - smoothstep(0.8, 1.05, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
   return Math.max(wild, inCreepwood);
 }

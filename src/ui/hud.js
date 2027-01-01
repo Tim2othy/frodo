@@ -1,8 +1,9 @@
 /** The interface over the game: clock, hearts, prompts, remarks, talking and menus. */
 
-import { TAU } from '../core/math.js';
+import { TAU, clamp } from '../core/math.js';
 import { ACTIONS, keyName } from '../core/input.js';
 import { NAMES } from '../content/talk.js';
+import { GOODS, POCKET_ROOM, SADDLE_ROOM } from '../systems/bag.js';
 import { PLACES } from '../world/places.js';
 
 const LETTERS_PER_SECOND = 55;
@@ -24,19 +25,14 @@ export class Hud {
     $('#hud').hidden = !visible;
   }
 
-  update({ clock, hearts, apples, breath, necklace, input }) {
+  update({ clock, bag, necklace, input }) {
     const turn = (clock.hour / 24) * TAU;
     $('#sun').style.transform = `translate(${-Math.sin(turn) * 14}px, ${Math.cos(turn) * 14}px)`;
     this.#text('#when', clock.name);
     this.#text('#day', `Day ${clock.day}`);
-    this.#text('#apples', `${apples}`);
+    this.#text('#apples', `${bag.count('apple')}`);
+    this.#text('#wood', `${bag.count('wood')}`);
     this.#text('#charm-key', input.label('necklace'));
-    if (this.last.hearts !== hearts) {
-      this.last.hearts = hearts;
-      $('#hearts').replaceChildren(...[0, 1, 2].map((i) => element('i', '', i < hearts ? '' : 'lost')));
-    }
-    $('#breath').classList.toggle('used', breath < 0.98);
-    $('#breath i').style.width = `${breath * 100}%`;
     const charm = $('#charm');
     charm.classList.toggle('worn', necklace.worn);
     charm.classList.toggle('beckons', necklace.beckons && !necklace.betrays);
@@ -48,14 +44,14 @@ export class Hud {
     const value = text ? `${key}|${text}` : '';
     if (this.last.prompt === value) return;
     this.last.prompt = value;
-    $('#prompt').replaceChildren(...(text ? [element('kbd', key), text] : []));
+    $('#prompt').replaceChildren(...(text ? [...(key ? [element('kbd', key)] : []), text] : []));
   }
 
   hints(input, visible) {
     const value = visible ? 'on' : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', input.label('run')], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Map', input.label('map')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
@@ -69,9 +65,44 @@ export class Hud {
     this.#flash('#place', 4200);
   }
 
+  /** A line that doesn't stop the game: in a bubble over the speaker, or below if nobody says it. */
   remark(who, text) {
-    $('#remark').replaceChildren(...(who ? [element('b', `${NAMES[who]}  `), text] : [text]));
-    this.#flash('#remark', 2600 + text.length * 32);
+    const at = who ? '#bubble' : '#remark';
+    this.speaker = who ?? this.speaker;
+    $(at).replaceChildren(...(who ? [element('b', NAMES[who]), text] : [text]));
+    this.#flash(at, 2600 + text.length * 45);
+  }
+
+  get speaking() {
+    return $('#bubble').classList.contains('show');
+  }
+
+  /** Keeps the bubble over the speaker's head, and always inside the picture. */
+  follow(spot) {
+    const bubble = $('#bubble');
+    const [w, h] = [bubble.offsetWidth, bubble.offsetHeight];
+    const [x, y] = spot ?? [0.5, 0.3];
+    const left = clamp(x * innerWidth - w / 2, 14, innerWidth - w - 14);
+    const top = clamp(y * innerHeight - h - 16, 84, innerHeight - h - 190);
+    bubble.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
+  }
+
+  /** The open bag. Clicking a thing moves it between pockets and saddlebags. */
+  bag(bag, onShift) {
+    for (const [store, room] of [['pockets', POCKET_ROOM], ['saddle', SADDLE_ROOM]]) {
+      const things = Object.entries(GOODS).filter(([item]) => bag[store][item]);
+      const rows = things.map(([item, { name, text }]) => {
+        const button = element('button', name);
+        button.append(element('b', `${bag[store][item]}`), element('span', text));
+        button.disabled = !bag.ponies;
+        button.addEventListener('click', () => onShift(item, store));
+        return button;
+      });
+      $(`#${store}`).replaceChildren(...(rows.length ? rows : [element('p', 'Empty')]));
+      const used = things.reduce((sum, [item]) => sum + bag[store][item], 0);
+      $(`#${store}-room`).textContent = `${used} of ${room}`;
+    }
+    $('#bag-hint').textContent = bag.ponies ? 'Click a thing to move it across.' : 'The saddlebags are with the ponies. Stand next to one to reach them.';
   }
 
   fade(text) {

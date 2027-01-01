@@ -4,7 +4,7 @@
  */
 
 export const NAMES = {
-  pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss",
+  pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
 };
 
@@ -12,10 +12,11 @@ export const INTRO = {
   lines: [
     ['tansy', "You found WHAT in your aunt's teapot?"],
     ['pell', 'A necklace. Little silver moths, all the way round. I put it on, and the cat walked straight through where I was sitting.'],
-    ['brindle', 'So it hides you. That is either very good or very bad.'],
-    ['fig', 'There are moths at the window. A lot of moths. Were there always moths?'],
-    ['pell', 'They come when I wear it. And last night something came after the moths. Something on a horse made of straw.'],
-    ['tansy', "Then we're not staying here to be polite to it. Ponies are fed. Bread's packed. Where to?"],
+    ['tansy', 'So it hides you. And is that why there are moths all over the window?'],
+    ['pell', 'They come when I wear it. And last night there was a rider out past the fence, on a horse made of straw. It stood there until dawn, looking in.'],
+    ['tansy', 'Then it is looking for you already, necklace or no necklace. More of them will come if you wear it.'],
+    ['tansy', "Brindle and Fig are at Kettle Cottage, over the river, with all four ponies. I've marked it on your map. I'd feel better with four of us."],
+    ['tansy', 'The riders keep to the main road, mostly. If we hear hooves, we get into the bushes. There is the Creepwood, too, the deep one. They never go in there. Nor does anybody else.'],
     ['pell', "Aunt's note says 'the door in the mountain, far east'. But nobody is making us hurry."],
   ],
 };
@@ -24,6 +25,7 @@ export const VILLAGERS = [
   { id: 'hodge', look: 'villagerA', x: 4, z: 7, yaw: 3.6, talk: [
     { when: (c) => c.night, lines: [['hodge', "You'll want to be indoors. They don't come into town, mind. Too many lit windows."]] },
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
+    { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -44,7 +46,7 @@ export const VILLAGERS = [
 
 export const HERMIT = { id: 'hermit', look: 'villagerB', talk: [
   { when: (c) => !c.flags.hermit, effect: 'metHermit', lines: [
-    ['hermit', 'Visitors. Four of you, and moth dust on one collar. I wondered when that necklace would come by again.'],
+    ['hermit', 'Visitors, and moth dust on one collar. I wondered when that necklace would come by again.'],
     ['pell', 'Again?'],
     ['hermit', 'Your aunt sat on that same stump, forty years ago. She got as far as the door and decided against it. Sensible woman. Kept the teapot, I hear.'],
     ['hermit', "Sleep here if you like. My fire's honest. The mountain is another two kilometres of bad weather."],
@@ -52,8 +54,22 @@ export const HERMIT = { id: 'hermit', look: 'villagerB', talk: [
   { lines: [['hermit', "Past here it's stones and wind. I like it. The stones don't gossip."]] },
 ] };
 
+export const SMITH = { id: 'smith', look: 'smith', talk: [
+  { when: (c) => !c.flags.swords, effect: 'giveSwords', lines: [
+    ['smith', 'Mind the sparks. You are the ones with the moth trouble. News walks faster than ponies.'],
+    ['pell', 'Somebody said you could help us.'],
+    ['smith', 'I can lend you iron. Four short swords. I made them for a play about geese. They are better than the play was.'],
+    ['tansy', 'Will they stop a straw rider?'],
+    ['smith', "No. You can't stab a haystack. From those you hide, and you keep hiding. But a bandit with a stick is a different sum."],
+    ['smith', 'One bandit is a bit more than one of you. Three of them are less than four of you. So stay together, and do not do it alone.'],
+  ] },
+  { lines: [['smith', 'Hold on to the handle. That is most of it.']] },
+  { lines: [['smith', 'If you hear big hooves, leave the sword where it is and get into a bush.']] },
+] };
+
 /** Friends' talk. The first unheard match wins, then the idle lines take turns. */
 export const FRIEND_TALK = [
+  { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
   { id: 'mothsNow', repeat: true, when: (c) => c.moths > 0.5, lines: [['brindle', "You're wearing half the moths in the county. Take it off before something follows them."]] },
   { id: 'hurt', repeat: true, when: (c) => c.hearts < 2, lines: [['tansy', "You're bleeding on your good poncho. Sit, eat an apple, and don't argue."]] },
@@ -67,20 +83,35 @@ export const FRIEND_TALK = [
   { id: 'nightTalk', when: (c) => c.night, lines: [['tansy', 'If we camp, we camp early. If we walk, we walk quiet.']] },
   { id: 'river', when: (c) => c.place === 'bridge', lines: [['brindle', 'If one of those straw things comes, get across. Any water will do. Wet straw falls off the bone. If it has bones.']] },
   { id: 'home', when: (c) => c.place === 'town', lines: [['tansy', "You don't need a reason to go somewhere, Pell. 'I wanted to see it' is a reason."]] },
+  { id: 'fetch', repeat: true, when: (c) => !c.present('fig'), lines: [['tansy', 'Kettle Cottage first, if you ask me. Over the bridge, then left off the road. Brindle will have the kettle on, and Fig will have the biscuits. Had.']] },
+  { id: 'roads', when: () => true, lines: [['tansy', 'The road is quick, and the riders know it is. Across country is slow, and there are fewer of them. Through the deep wood there are none.'], ['pell', 'And what is in the deep wood?'], ['tansy', 'That is why I said fewer first.']] },
+  { id: 'smithTalk', when: (c) => !c.flags.swords, lines: [['tansy', "There's a smith called Clinker, south-east of the bridge, out in the open country. I only know roughly where. I smudged it on the map."], ['pell', 'Can he help?'], ['tansy', 'He makes swords. I would like to hold one the next time somebody asks me for a toll.']] },
   { id: 'idle1', idle: true, lines: [['fig', 'If I were a moth, I would also come and look at you.']] },
   { id: 'idle2', idle: true, lines: [['brindle', 'I packed three pots. You will laugh until it is soup time.']] },
-  { id: 'idle3', idle: true, lines: [['tansy', "Lead on. We're right behind you. Fig is right behind me, holding my sleeve."]] },
+  { id: 'idle3', idle: true, needs: 'fig', lines: [['tansy', "Lead on. We're right behind you. Fig is right behind me, holding my sleeve."]] },
+  { id: 'idle6', idle: true, lines: [['tansy', 'When this is over I want a week with nothing in it. Perhaps one pie.']] },
   { id: 'idle4', idle: true, lines: [['fig', 'My pony is called Gravy. I did not pick it. She told me.']] },
   { id: 'idle5', idle: true, lines: [['brindle', "We don't have to be brave. We just have to be four."]] },
 ];
 
 export const SCENES = {
+  together: {
+    lines: [
+      ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
+      ['fig', 'I said I HOPED they would come by balloon.'],
+      ['tansy', 'A straw rider stood outside our fence last night. We are leaving, and we would like not to do it by ourselves.'],
+      ['brindle', 'I have packed three pots. The ponies are on the grass: Button, Duchess, Mister Oats and Gravy.'],
+      ['brindle', 'They stay about where you leave them, and they come when called, if they can hear it. They wander. Who does not.'],
+      ['fig', 'Gravy told me she is ready. Gravy is mine.'],
+    ],
+  },
   bandits: {
-    lines: [['bandit', "Evening, evening. Four small travellers and not one big one. That's a toll, that is. Three apples."], ['fig', 'That is not a real toll.'], ['bandit', "It's as real as this stick."]],
+    lines: [['bandit', "Evening, evening. Small travellers, and not one big one among you. That's a toll, that is. Three apples."], ['tansy', 'That is not a real toll.'], ['bandit', "It's as real as this stick."]],
     choices: [
       { label: 'Pay three apples', effect: 'payToll', lines: [['bandit', 'Lovely. Mind how you go. And if you see straw on the wind, get behind a river.']] },
+      { label: 'Draw your swords', effect: 'fight', when: (c) => c.flags.swords, lines: [['bandit', 'Oh, they have got cutlery. Lads! They have got CUTLERY!']] },
       { label: 'Run for it', effect: 'runFromBandits' },
-      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was FOUR of you. Joss does not do ghosts. Joss is LEAVING."]] },
+      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was somebody THERE. Joss does not do ghosts. Joss is LEAVING."]] },
     ],
   },
   noApples: { lines: [['bandit', "That's not three apples. That is a hopeful face. Get them, lads!"]] },
@@ -112,13 +143,36 @@ export const SCENES = {
 
 /** Short remarks that appear without stopping the game. */
 export const REMARKS = {
-  thresher: [['tansy', 'Straw rider! Get to the river, or get out of sight!'], ['brindle', 'There! Behind us. Made of straw and bad intentions.']],
-  balked: [['brindle', 'It stopped! It will not touch the water!']],
+  thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
+  hooves: [
+    ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
+    ['fig', 'Big horse. BIG horse. Bushes!'], ['tansy', 'Something is coming. Into the thicket, and not a sound.'],
+  ],
+  noSword: [['tansy', 'With what? Our bare hands?'], ['brindle', 'We have three pots. We have no sword.']],
+  strawSword: [['tansy', 'It goes straight through the straw! Run!'], ['brindle', "You can't hurt straw! Water!"]],
+  won: [['tansy', 'Ha! And stay off the road!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
+  windy: [['tansy', "It's wide open here. It could get windy."], ['brindle', 'No bushes, no bank, no wall. We will feel the wind tonight.']],
+  noWood: [['tansy', "We've no wood for a fire. It will be cold without one. Trees have sticks."], ['brindle', 'Three good sticks make a fire. We do not have three good sticks.']],
+  campStart: [['tansy', 'Mats out, everyone. Give us half a minute.'], ['brindle', 'Here will do nicely. Let me find the flat bits.']],
+  campDone: [['tansy', "That's all the mats down."], ['fig', 'I have tested mine. It is a good one.']],
+  fire: [['brindle', 'There. Now it is a camp.'], ['fig', 'Hello, fire.']],
+  coldNight: [['tansy', 'I am cold right through. That was half a night at best.'], ['brindle', 'I did not sleep. I lay there and listened to my teeth.']],
+  windyNight: [['brindle', 'The wind was in my ears all night. I could sleep again right now.']],
+  goodNight: [['tansy', 'Morning. I slept like a stone.'], ['fig', 'I dreamed about soup. It went well.']],
+  sleepy: [['tansy', "I'm tired. Can we find somewhere out of the wind?"], ['brindle', 'Ah, I am weary. My feet have stopped talking to me.'], ['fig', 'My eyes keep closing. Both of them. Together.'], ['tansy', 'We should sleep soon. We are getting slow.']],
+  exhausted: [['tansy', "We can't go on like this. We have to sleep."], ['brindle', 'I have been walking in my sleep since that last hill.'], ['fig', 'Is it still yesterday?']],
+  winded: [['tansy', 'Slow down. I have no breath left.'], ['fig', 'My legs are soup.'], ['brindle', 'Walking is also a way to arrive.']],
+  longTrip: [['fig', 'Long trip. It is so long.'], ['brindle', 'I have counted the steps. I stopped at many.'], ['tansy', 'My boots are older than this road.'], ['fig', 'Are we there? I know we are not there.']],
+  callPonies: [['tansy', 'Button! Duchess! Here!'], ['fig', 'Gravy! Graaaavy!']],
+  full: [['tansy', 'Your pockets are full.'], ['brindle', 'No more room. The ponies could carry it.']],
+  hush: [['tansy', 'Down. Nobody breathe.'], ['brindle', 'Still as stones, now.'], ['fig', 'I am a bush. I am a bush.']],
+  ponyCover: [['brindle', 'The ponies stick out. Get down, or go deeper.'], ['tansy', 'It will see the ponies! Off, everyone off!']],
+  balked: [['brindle', 'It stopped! It will not touch the water!'], ['tansy', 'It stopped! It will not touch the water!']],
   stole: [['fig', 'The potato took an apple! THE POTATO TOOK AN APPLE!']],
   squashed: [['fig', 'Ha! Mashed!']],
-  grubkins: [['fig', 'There are eyes in the grass. Low ones.']],
+  grubkins: [['fig', 'There are eyes in the grass. Low ones.'], ['tansy', 'Eyes, in the grass. Low ones. Mind your apples.']],
   betrayed: [['brindle', 'Too many moths! They can see where you are. Take it off!']],
   apple: [['tansy', 'Here. Apple. Eat it while you walk.']],
-  ponies: [['brindle', "The ponies won't go in. I don't blame them."]],
+  ponies: [['brindle', "The ponies won't go in. I don't blame them."], ['tansy', 'The ponies stop here. Sensible animals.']],
   hit: [['tansy', 'Pell! Up! Get up and keep moving!']],
 };

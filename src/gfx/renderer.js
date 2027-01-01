@@ -52,6 +52,16 @@ export class Renderer {
     this.canvas.style.height = `${(height * scale) / ratio}px`;
   }
 
+  /** Where a point of the world was on screen in the last frame: 0 to 1 from the top left, or null if behind you. */
+  project([x, y, z]) {
+    if (!this.seen) return null;
+    const { viewProj: m, eye } = this.seen;
+    const p = [x - eye[0], y - eye[1], z - eye[2]];
+    const row = (i) => m[i] * p[0] + m[i + 4] * p[1] + m[i + 8] * p[2] + m[i + 12];
+    const w = row(3);
+    return w > 0.1 ? [0.5 + row(0) / w / 2, 0.5 - row(1) / w / 2] : null;
+  }
+
   /**
    * @param {{eye:number[], forward:number[]}} camera
    * @param {object} sky uniforms from `skyAt`
@@ -62,6 +72,7 @@ export class Renderer {
     const aspect = target.width / target.height;
     const basis = cameraBasis(camera.forward);
     const viewProj = multiply(perspective(FOV, aspect, NEAR, FAR), viewMatrix(basis));
+    this.seen = { viewProj, eye: camera.eye };
     const toFocus = scene.focus.map((v, i) => v - camera.eye[i]);
     const sunBasis = cameraBasis(sky.uSunDir.map((v) => -v));
     const sunProj = multiply(orthographic(SHADOW_HALF, 220), viewMatrix(sunBasis, this.#snapped(toFocus, camera.eye, sunBasis)));

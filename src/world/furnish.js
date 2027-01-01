@@ -56,6 +56,12 @@ export function furnish(batches) {
   // The bridge
   batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
 
+  // Kettle Cottage, with its door to the road
+  const cottage = placeById('cottage');
+  hut(cottage.x, cottage.z, 2, 1, 0.15);
+  put('lamp', cottage.x + 4.6, cottage.z + 9, 1, 1, 0.2);
+  light(cottage.x + 4.6, cottage.z + 9, 2.2, 11, LAMP_LIGHT);
+
   // Five leaning rocks
   const sitters = placeById('sitters');
   for (let i = 0; i < 5; i++) {
@@ -73,6 +79,12 @@ export function furnish(batches) {
   fire(camp.x, camp.z);
   put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
+
+  // Clinker Forge
+  const forge = placeById('forge');
+  hut(forge.x, forge.z, 0, 1.1, 0.4);
+  put('anvil', forge.x + 4.6, forge.z + 3.6, 0.9, 1, 0.5);
+  fire(forge.x + 6.4, forge.z + 2.2);
 
   // Halfway Hut
   const halfway = placeById('halfway');
