@@ -2,9 +2,12 @@
 
 import { TAU } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
+import { CROPS_WITHOUT_SHADOW, CROP_SHAPES, CROP_WARP } from './crops.js';
+import { FARM_SHAPES } from './farmyard.js';
 import { FERRY_SHAPES } from './raft.js';
 import { TREE_SHAPES } from './trees.js';
 import { UNDERGROWTH } from './undergrowth.js';
+import { VILLAGE_SHAPES } from './village.js';
 
 const BARK = '#5b4436';
 
@@ -171,14 +174,15 @@ export const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CROP_SHAPES, ...FARM_SHAPES, ...VILLAGE_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
-const castsNone = (name) => small.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
+const castsNone = (name) => small.includes(name) || CROPS_WITHOUT_SHADOW.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
 export const NO_SHADOW = new Set(Object.keys(SCENERY).filter(castsNone));
 /** How far the shader may bend each plant out of shape. Small plants need a larger value. */
 export const WARP = Object.fromEntries([
   ...Object.keys(TREE_SHAPES).map((name) => [name, 1]),
   ...Object.keys(UNDERGROWTH).filter((name) => !['tuft', 'log', 'stump'].includes(name)).map((name) => [name, small.includes(name) ? 5 : 2.5]),
+  ...Object.entries(CROP_WARP),
 ]);

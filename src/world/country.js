@@ -338,6 +338,8 @@ function layFarms(rng) {
       LAND.pads.push({ x: best.x, z: best.z, radius: 7, y: Math.max(3, height(best.x, best.z)) });
     }
   }
+  farms.trim((x, z) => roadEdge(x, z) > 2.6);
+  for (const { barn } of farms.list) LAND.pads.push({ ...barn, radius: 5.5, y: Math.max(3, height(barn.x, barn.z)) });
   return farms;
 }
 

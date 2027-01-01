@@ -50,6 +50,7 @@ export class WorldMap {
    */
   forget() {
     this.seen.fill(0);
+    this.learned.clear();
     this.reveal(0, 0, 330);
     for (const { points } of LAND.roads.list) {
       points.forEach(({ x, z }, i) => {
@@ -66,6 +67,19 @@ export class WorldMap {
     for (const { x, z } of way.slice(0, door + 1)) this.reveal(x, z, 55);
     this.reveal(cottage.x, cottage.z, 130);
   }
+
+  // ---- STUB: replaced by the `learn` of the new map. Shows places that somebody told you about.
+  learned = new Set();
+
+  /** @param {string[]} ids */
+  learn(ids) {
+    for (const id of ids) {
+      const { x, z } = placeById(id);
+      this.reveal(x, z, 130);
+      this.learned.add(id);
+    }
+  }
+  // ---- end of stub
 
   reveal(x, z, radius = 190) {
     const reach = Math.ceil(radius / SQUARE);
@@ -255,7 +269,7 @@ export class WorldMap {
   #places(g) {
     g.textAlign = 'center';
     const near = this.view.scale > 0.7;
-    const shown = PLACES.filter((p) => this.found.has(p.id) || (this.knows(p.x, p.z) && KNOWN.has(p.id)) || p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait));
+    const shown = PLACES.filter((p) => this.found.has(p.id) || this.learned.has(p.id) || (this.knows(p.x, p.z) && KNOWN.has(p.id)) || p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait));
     for (const p of shown) {
       const [x, y] = this.#spotOf(p);
       if (p.id === 'ferry') stroke(g, [-38, 38].map((along) => onCrossing(FERRY, along)).map((end) => this.#at(end.x, end.z)), INK, 1);

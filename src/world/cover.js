@@ -7,11 +7,14 @@ import { PLACES } from './places.js';
 
 /** Around the village and the city everything is trimmed this far out. */
 const TRIMMED = 30;
+/** Ripe wheat hides you like a thicket does. */
+const STANDING_WHEAT = 0.85;
 const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 export function thicket(x, z) {
-  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20 || LAND.farms?.tilled(x, z)) return 0;
+  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20) return 0;
+  if (LAND.farms?.tilled(x, z)) return LAND.farms.ripe(x, z) ? STANDING_WHEAT : 0;
   const road = roadEdge(x, z);
   const clear = smoothstep(2.4, 5, road);
   const verge = clear * (1 - smoothstep(30, 40, road));
