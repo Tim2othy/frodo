@@ -3,6 +3,8 @@
 import { jointed, lerp, placed } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
 import { cityFolk } from './cityfolk.js';
+import { GOBLINS } from './goblin.js';
+import { TROLL } from './troll.js';
 
 const EYE = '#2a2024';
 
@@ -158,6 +160,7 @@ export const FIGURES = {
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
   thresher: thresher(), wolf: wolf(),
+  ...GOBLINS, troll: TROLL,
 };
 
 /**

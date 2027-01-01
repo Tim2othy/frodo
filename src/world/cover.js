@@ -3,7 +3,7 @@
 import { TAU, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
 import { CITY, CREEPWOOD, LAND, TOWN, bog, height, riverGap, roadEdge, wilds, woodland } from './land.js';
-import { PLACES } from './places.js';
+import { DENS, DEN_CLEARING, PLACES } from './places.js';
 
 /** Around the village and the city everything is trimmed this far out. */
 const TRIMMED = 30;
@@ -20,6 +20,7 @@ export function thicket(x, z) {
   if (verge < 0.05 && woods < 0.05) return 0;
   if (Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 1.05) return 0;
   if (open.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) return 0;
+  if (DENS.some((den) => Math.hypot(x - den.x, z - den.z) < DEN_CLEARING)) return 0;
   const patch = valueNoise(x / 27, z / 27, 41);
   const gap = lerp(0.36, 0.46, wilds(x, z));
   return Math.max(verge, woods) * smoothstep(gap - 0.05, gap + 0.05, patch);

@@ -3,6 +3,7 @@
 import { TAU } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
 import { CITY_SHAPES } from './citymodels.js';
+import { HOLLOW_SHAPES } from './hollow.js';
 import { FERRY_SHAPES } from './raft.js';
 import { TREE_SHAPES } from './trees.js';
 import { UNDERGROWTH } from './undergrowth.js';
@@ -189,7 +190,7 @@ export const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES, ...HOLLOW_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];

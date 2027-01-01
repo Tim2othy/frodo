@@ -58,8 +58,9 @@ export function beside({ x, z, yaw }, side, out) {
 /** Where your two friends wait for you, and where the ponies graze until then. */
 export const WAITING = [{ name: 'brindle', x: 0, z: 0, yaw: 0 }, { name: 'fig', x: 0, z: 0, yaw: 0 }];
 export const PADDOCK = { x: 0, z: 0 };
-/** Where trolls sleep. */
+/** Where trolls sleep. Nothing grows this close to one. */
 export const DENS = [];
+export const DEN_CLEARING = 6;
 
 /** Your house: a round hut with a door gap that faces the well. */
 export const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };

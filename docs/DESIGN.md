@@ -165,7 +165,28 @@ So it is good for a short escape and bad for a long walk.
   - They keep 14 m from a fire and never leave the trees. On foot you can't outrun them, on a
     pony you can, if you have a road.
   - They go by smell, so the necklace doesn't help. They are never killed.
-- **Bandits**: pay three apples, run, vanish and scare them off, or fight.
+- **Trolls** sleep by day in five to seven dens in the wild country, curled up like mossy
+  boulders with a small tree on top. They snore.
+  - Running, riding or a sword within 16 m wakes one, and so does bumping into it or walking about
+    right beside it. Treading softly doesn't.
+  - At night they wander up to 90 m from the den. They see 28 m, half that if you stand still,
+    a third in a thicket, and hear you run from 38 m.
+  - They do 5.7 m/s: faster than your walk, slower than your run. They turn back 130 m from
+    the den, and never enter deep water or a bridge. Both fists go up for a second before a
+    blow. Run, and it misses. Being hit costs a heart and throws you a good way.
+  - Give one a cheese and it sits down, eats, and lets you be for a day.
+  - Ponies throw you off within 12 m of one that is awake.
+- **Goblins**: six of them in Gnawbone Hollow, beside the southern bridge over the Mickle.
+  - By day they sleep. The track is far enough from the fire to walk past. Running or riding
+    within 20 m wakes them, walking within 7 m may.
+  - Awake, they stay within 80 m of their fire, and steal one thing each. If you carry nothing
+    they pinch, lose interest after nine pinches, and now and then it costs a heart. Two of them
+    are faster than you.
+  - If you have three things to eat and don't run, one of them speaks to you first. Three
+    things buy the bridge for good. So does beating them.
+  - What they stole lies on their heap. Take it back once there is peace, or while they sleep.
+- **Bandits** hold the northern bridge over the Mickle and call it theirs: pay three apples, run,
+  vanish and scare them off, or fight.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
 You can take three hits. Nothing on screen counts them. After the third you wake where you
@@ -178,6 +199,11 @@ fight is settled by numbers: everyone picks a foe and wears them down. One bandi
 little stronger than one of you, so you lose alone, and also two or three against three.
 Four against three wins. You fight by yourself when close; pressing F makes you hit half
 as hard again. Friends who go down sit out the rest of the fight.
+
+A troll takes all four of you, and your own blows count three times there: in 40 fights without
+F you lose all, in 40 with F you win 37. Fewer than four lose. A beaten troll never bothers you
+again, and leaves two cheeses. Goblins run from four swords after five seconds. With fewer of
+you, a swing only makes those close to you jump back.
 
 ## One key for the rest
 

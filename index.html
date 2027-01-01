@@ -679,6 +679,103 @@ const TOWNSFOLK = [
   ] },
 ];
 
+// ---- content/trouble.js
+/** What is said about trolls, goblins and the bandits' bridge. Joined to the rest in src/content/talk.js. */
+
+const TROUBLE_SCENES = {
+  bandits: {
+    lines: [
+      ['bandit', "Evening, evening. This is our bridge now. We found it, and there was nobody on it. So that's a toll, that is. Three apples."],
+      ['tansy', "You didn't build it."],
+      ['bandit', "Didn't build this stick either, and look how well that works."],
+    ],
+    choices: [
+      { label: 'Pay three apples', effect: 'payToll', lines: [['bandit', 'Lovely. Over you go. And if you see straw on the wind, stay on the far side till it has blown past.']] },
+      { label: 'Draw your swords', effect: 'fight', when: (c) => c.flags.swords, lines: [['bandit', 'Oh, they have got cutlery. Lads! They have got CUTLERY!']] },
+      { label: 'Run for it', effect: 'runFromBandits' },
+      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was somebody THERE. Joss does not do ghosts. Joss is LEAVING."]] },
+    ],
+  },
+  banditsFriendly: { lines: [['bandit', 'You again! No toll for regulars. Over the bridge, back over the bridge, as often as you like. Sit by the fire if you want it.']] },
+  goblins: {
+    lines: [
+      ['goblin', 'Stop stop stop. You are standing on our bridge.'],
+      ['pell', 'The bridge is over there.'],
+      ['goblin', "You're standing NEAR our bridge. With bags. What's in the bags? Is it for eating? We only ever get the bones, and we don't know what the bones were."],
+    ],
+    choices: [
+      { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [
+        ['goblin', 'Food! Food that was not in a ditch first! Cross. Cross any time. Nib says so, and Nib is the one with the spoon.'],
+      ] },
+      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Those are SHARP spoons. Why do they all have sharp spoons?']] },
+      { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'They are running! That means it is GOOD food!']] },
+      { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'It popped! The small one POPPED! Nobody stand where it was standing!']] },
+    ],
+  },
+  goblinsTraded: { lines: [['goblin', 'The bread people! Cross, cross. Mind the third plank. We are using it for something.']] },
+  goblinsBeaten: { lines: [['goblin', 'No sharp spoons, please. We are being good. Ask anybody. Ask Nib.'], ['pell', 'Which one is Nib?'], ['goblin', 'I am Nib. Nib says we are being good.']] },
+};
+
+/** Friends' talk, where it comes before anything about chases in general. */
+const TROUBLE_TALK = [
+  { id: 'trollNow', repeat: true, when: (c) => c.troll, lines: [['tansy', "Run, and keep running! It's slower than we are, and it won't go far from its bed!"]] },
+  { id: 'goblinsNow', repeat: true, when: (c) => c.goblins, lines: [['tansy', 'Hold on to your bag, and keep going! They will not leave their fire for long!']] },
+  { id: 'hollowTalk', when: (c) => c.place === 'goblins' && !c.night, lines: [
+    ['tansy', 'Six of them, all asleep. If we walk softly we are over the bridge before they roll over.'], ['brindle', 'That pot has a boot in it.'], ['fig', 'Only one boot.'],
+  ] },
+  { id: 'trollTalk', when: (c) => c.flags.trolls, lines: [
+    ['brindle', 'My grandmother knew a troll. It came down once a year for a cheese, and then it slept until the next one.'], ['tansy', "And if she had no cheese?"], ['brindle', 'She always had cheese. She was a careful woman.'],
+  ] },
+];
+
+const TROUBLE_REMARKS = {
+  trollAsleep: [
+    ['tansy', "That boulder is breathing. It's a troll. Softly, now, and not too close."], ['brindle', 'Hush. That is no rock, that is a troll having a nap. They love a nap. And cheese.'],
+    ['fig', 'The hill is snoring.'], ['tansy', 'Troll. Asleep. It wakes if we run, so nobody run.'],
+  ],
+  trollWoke: [
+    ['tansy', "It's awake! NOW we run!"], ['brindle', 'We woke it! Sorry! Sorry! Run!'], ['fig', 'The hill got up. THE HILL GOT UP.'],
+  ],
+  trollChase: [
+    ['tansy', 'Troll! It has seen us! Run, we are faster!'], ['brindle', 'It is coming over here. It does not look like a visit. Run!'],
+    ['fig', 'Big. Big! Coming! Here!'], ['tansy', "Run! They can't keep up, they never can!"],
+  ],
+  trollGone: [
+    ['tansy', "It's turning back. They never go far from their beds."], ['brindle', 'There it goes, home. I would like to do that too.'], ['fig', 'It stopped. We are better at legs.'],
+  ],
+  trollHit: [
+    ['tansy', 'Up, Pell! When it lifts its fists, get out from under them!'], ['brindle', 'You flew! Can you walk? Then walk quickly!'], ['fig', 'Pell went UP. Pell, come down and run!'],
+  ],
+  trollFed: [
+    ['tansy', 'Well. That is the best a cheese has ever done for anybody.'], ['brindle', 'Look at it chew. I knew it. Nobody is wicked with their mouth full.'],
+    ['fig', 'It has crumbs in its moss. We are friends now.'],
+  ],
+  trollBeaten: [
+    ['tansy', 'It has had enough. So have I. Is everybody still the same shape?'], ['brindle', 'It was saving two cheeses, and it left them for us. Now I feel bad.'],
+    ['fig', 'We beat a HILL. It is sulking. It left cheese.'],
+  ],
+  trollFight: [['tansy', 'All together! And when it lifts its fists, step BACK!'], ['brindle', 'All of us, then! Mind its hands!'], ['fig', 'I am hitting a hill! I am hitting a hill!']],
+  trollTooFew: [['tansy', "There aren't enough of us for this! Feed it or run!"]],
+  trollPonies: [['tansy', "The ponies won't go near that. Off, and on foot!"], ['brindle', 'They smell the troll. They are wiser than we are. Down we get!'], ['fig', 'Gravy says no. Gravy says NO.']],
+  goblinsAsleep: [
+    ['tansy', 'Goblins. Six, all in a heap, all asleep. Tread softly and keep to the track.'], ['brindle', 'Shh. They are sleeping. Light sleepers, goblins. Soft feet, everyone.'],
+    ['fig', 'That is a pile of ears.'],
+  ],
+  goblinsWoke: [['tansy', "They're awake! Mind your bags!"], ['brindle', 'Oh, now we have woken everybody. Go, go!'], ['fig', 'The pile of ears is looking at us.']],
+  goblinsChase: [['tansy', 'Goblins! Hold on to your bags!'], ['brindle', 'They have seen us. Six of them, and twelve hands. Mind the packs!'], ['fig', 'Ears! Running! At us!']],
+  goblinsStole: [
+    ['tansy', 'Hey! That was in my pack a moment ago!'], ['brindle', 'It took that right out from under my elbow!'], ['fig', 'It had its hand in my pocket. I had my hand in there too. We touched.'],
+    ['tansy', "Thief! Keep moving, or they'll have the lot!"],
+  ],
+  goblinsPinch: [['tansy', "Ow! There's nothing left to take, so now they pinch!"], ['brindle', 'We have nothing! Look! Nothing! Stop that!'], ['fig', 'It pinched me in the leg. In MY leg.']],
+  goblinsGone: [['tansy', "They've given up. Count your things."], ['brindle', 'They are going back to their fire. I hope nobody ate my good spoon.'], ['fig', 'Bye, ears.']],
+  goblinsBeaten: [
+    ['tansy', 'And it is not your bridge! Now, whatever they took from us will be on that heap.'], ['brindle', 'Off they go. They only wanted supper. Still, they might have asked.'], ['fig', 'They ran away from my sword. I was not even looking.'],
+  ],
+  goblinsTraded: [['tansy', 'Three bites for a bridge. I have paid more for worse.'], ['brindle', 'They said thank you. One of them did. I think it was thank you.'], ['fig', 'They liked it. They ate the wrapping.']],
+  tookBack: [['tansy', 'Ours, ours, and that is ours. Leave the boots.'], ['brindle', 'There it all is. A little licked.'], ['fig', 'I found our things. I also found a spoon, but it was not ours. I put it back.']],
+};
+
 // ---- content/talk.js
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
@@ -690,7 +787,7 @@ const TOWNSFOLK = [
 const NAMES = {
   ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
-  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
+  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
 };
 
 const INTRO = {
@@ -759,6 +856,7 @@ const SMITH = { id: 'smith', look: 'smith', talk: [
 
 /** Friends' talk. The first unheard match wins, then the idle lines take turns. */
 const FRIEND_TALK = [
+  ...TROUBLE_TALK,
   { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
   { id: 'wolvesNow', repeat: true, when: (c) => c.wolves, lines: [['tansy', 'Do not run. Stay close and walk. They want somebody who is by themselves.']] },
@@ -790,6 +888,7 @@ const FRIEND_TALK = [
 ];
 
 const SCENES = {
+  ...TROUBLE_SCENES,
   together: {
     lines: [
       ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
@@ -802,17 +901,7 @@ const SCENES = {
       ['fig', 'Gravy told me she is ready. Gravy is mine.'],
     ],
   },
-  bandits: {
-    lines: [['bandit', "Evening, evening. Small travellers, and not one big one among you. That's a toll, that is. Three apples."], ['tansy', 'That is not a real toll.'], ['bandit', "It's as real as this stick."]],
-    choices: [
-      { label: 'Pay three apples', effect: 'payToll', lines: [['bandit', 'Lovely. Mind how you go. And if you see straw on the wind, get behind a river.']] },
-      { label: 'Draw your swords', effect: 'fight', when: (c) => c.flags.swords, lines: [['bandit', 'Oh, they have got cutlery. Lads! They have got CUTLERY!']] },
-      { label: 'Run for it', effect: 'runFromBandits' },
-      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was somebody THERE. Joss does not do ghosts. Joss is LEAVING."]] },
-    ],
-  },
   noApples: { lines: [['bandit', "That's not three apples. That is a hopeful face. Get them, lads!"]] },
-  banditsFriendly: { lines: [['bandit', 'You again! No toll for regulars. Sit by the fire if you want it.']] },
   creepClosing: { lines: [['fig', "Pell. That tree was further away. I'm certain that tree was further away."], ['tansy', 'Everyone keep looking at them. They stop when you look.']] },
   rescue: {
     lines: [
@@ -840,6 +929,7 @@ const SCENES = {
 
 /** Short remarks that appear without stopping the game. */
 const REMARKS = {
+  ...TROUBLE_REMARKS,
   thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
   hooves: [
     ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
@@ -854,7 +944,7 @@ const REMARKS = {
   pulledOut: [['tansy', 'Got you. Nobody is to do that again.'], ['brindle', 'There. All of you, and both boots. Mostly.'], ['fig', 'We pulled and it made a NOISE.']],
   noSword: [['tansy', 'With what? Our bare hands?'], ['brindle', 'We have three pots. We have no sword.']],
   strawSword: [['tansy', 'It goes straight through the straw! Run!'], ['brindle', "You can't hurt straw! Water!"]],
-  won: [['tansy', 'Ha! And stay off the road!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
+  won: [['tansy', 'Ha! And it was never your bridge!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
   windy: [['tansy', "It's wide open here. It could get windy."], ['brindle', 'No bushes, no bank, no wall. We will feel the wind tonight.']],
   noWood: [['tansy', "We've no wood for a fire. It will be cold without one. Trees have sticks."], ['brindle', 'Three good sticks make a fire. We do not have three good sticks.']],
   campStart: [['tansy', 'Mats out, everyone. Give us half a minute.'], ['brindle', 'Here will do nicely. Let me find the flat bits.']],
@@ -1188,6 +1278,128 @@ function cityFolk(folk) {
   };
 }
 
+// ---- actors/goblin.js
+/** Goblins: thin, quick, all ears, in clothes that used to be other clothes. */
+
+
+const HIDE = '#7fa093';
+const PUPIL = '#2a2024';
+
+function ragged(coat, hem, patch, other) {
+  const body = new Shape()
+    .tube(0, 0.3, 0, 0.17, 0.1, 0.4, 7, coat)
+    .tube(0, 0.24, 0, 0.21, 0.165, 0.12, 5, hem)
+    .box(0.07, 0.42, 0.13, 0.11, 0.11, 0.04, patch, { roll: 0.3 }).box(-0.08, 0.55, 0.1, 0.09, 0.1, 0.04, other, { roll: -0.2 })
+    .box(-0.03, 0.47, -0.14, 0.14, 0.13, 0.04, patch, { roll: 0.1 })
+    .tube(0, 0.67, 0, 0.13, 0.1, 0.07, 6, other)
+    .ball(0, 0.87, 0, 0.2, 0.155, 0.17, HIDE, { rows: 5, sides: 8 })
+    .tube(0, 0.85, 0.13, 0.045, 0.012, 0.2, 5, '#8fae9f', { pitch: 1.8 })
+    .tube(0.02, 0.99, -0.04, 0.06, 0, 0.16, 4, '#4a3a42', { pitch: -0.5 });
+  for (const side of [-1, 1]) {
+    body.tube(side * 0.14, 0.9, -0.02, 0.1, 0, 0.44, 4, HIDE, { roll: side * -1.2 })
+      .tube(side * 0.17, 0.905, 0.025, 0.06, 0, 0.33, 4, '#c08f86', { roll: side * -1.2 })
+      .ball(side * 0.085, 0.91, 0.14, 0.055, 0.06, 0.04, '#f0dc78', { rows: 3, sides: 6, glow: 0.8 })
+      .box(side * 0.08, 0.91, 0.18, 0.025, 0.05, 0.02, PUPIL);
+  }
+  return {
+    body,
+    arm: new Shape().tube(0, -0.34, 0, 0.03, 0.05, 0.36, 5, coat).ball(0, -0.37, 0.01, 0.055, 0.06, 0.055, HIDE, { rows: 3, sides: 5 }),
+    leg: new Shape().tube(0, -0.3, 0, 0.035, 0.05, 0.32, 5, hem).box(0, -0.3, 0.07, 0.1, 0.06, 0.27, HIDE),
+    hip: 0.33, shoulder: [0.13, 0.65], stance: 0.075,
+  };
+}
+
+const GOBLINS = {
+  goblinA: ragged('#a06a3c', '#5a5570', '#c9b04a', '#8a3f4a'),
+  goblinB: ragged('#6a5a78', '#7a5c3a', '#b5653c', '#c9b98a'),
+};
+
+/** Asleep on one side, knees up. `breath` runs from -1 to 1. */
+function poseSleeper(batches, name, { x, y, z, yaw, size, breath }) {
+  const { hip, shoulder, stance } = GOBLINS[name];
+  const root = placed(x, y + 0.16 * size, z, yaw, size, size * (1 + breath * 0.07));
+  const body = jointed(root, 0.45, 0, 0, 0.1, 1.5);
+  batches[`${name}.body`].add(body);
+  for (const side of [-1, 1]) {
+    batches[`${name}.arm`].add(jointed(body, side * shoulder[0], shoulder[1], 0, -1.5 - side * 0.3));
+    batches[`${name}.leg`].add(jointed(body, side * stance, hip, 0, -1.3 - side * 0.2));
+  }
+}
+
+// ---- actors/troll.js
+/** A troll: a hill that got up. Curled up asleep it is one more mossy boulder. */
+
+
+const STONE = '#85808a';
+const SHADE = '#6e6972';
+const LIMB = '#7b767e';
+/** Moss grows on a troll where fur would. */
+const PELT = [0.42, 0.52, 0.26];
+const DARK_PELT = [0.33, 0.44, 0.24];
+
+/** Each part is built around the joint it hangs on. They are the colours of the rocks around it. */
+const TROLL = {
+  // Hips, a round back with moss on it, and a small tree that took root there
+  body: new Shape()
+    .ball(0, 0.08, 0, 0.66, 0.5, 0.56, SHADE, { lump: 0.25, rows: 4, sides: 8 })
+    .tube(0, -0.28, 0.02, 0.72, 0.62, 0.42, 8, '#6a5c48')
+    .ball(0, 1.02, -0.1, 1.02, 1.08, 0.88, STONE, { lump: 0.35, rows: 6, sides: 9 })
+    .ball(0, 0.72, 0.4, 0.68, 0.62, 0.48, '#aaa298', { lump: 0.2, rows: 4, sides: 8 })
+    .puff([0, 1.95, -0.3], [0.8, 0.24, 0.62], 3, PELT, { rough: 0.4 })
+    .puff([-0.5, 1.55, -0.68], [0.5, 0.42, 0.3], 8, DARK_PELT, { rough: 0.4 })
+    .puff([0.55, 1.1, -0.82], [0.42, 0.4, 0.2], 11, PELT, { rough: 0.4 })
+    .limb([[0.3, 1.95, -0.5, 0.06], [0.36, 2.35, -0.66, 0.04], [0.28, 2.6, -0.78, 0.02]], 4, [0.38, 0.3, 0.24])
+    .puff([0.28, 2.66, -0.8], [0.3, 0.24, 0.3], 5, [0.5, 0.62, 0.3], { rough: 0.45 }),
+  head: new Shape()
+    .ball(0, 0.16, 0.1, 0.5, 0.4, 0.46, STONE, { lump: 0.22, rows: 5, sides: 8 })
+    .ball(0, -0.1, 0.24, 0.46, 0.24, 0.42, LIMB, { lump: 0.15, rows: 4, sides: 8 })
+    .ball(0, 0.06, 0.64, 0.2, 0.23, 0.22, '#bd9488', { rows: 4, sides: 6 })
+    .puff([0, 0.38, 0.34], [0.46, 0.12, 0.26], 6, DARK_PELT, { rough: 0.3 })
+    .puff([0.05, 0.55, -0.05], [0.34, 0.2, 0.36], 9, PELT, { rough: 0.45 })
+    .box(-0.23, 0.2, 0.53, 0.09, 0.08, 0.08, '#ffe08a', { glow: 1.3 }).box(0.23, 0.2, 0.53, 0.09, 0.08, 0.08, '#ffe08a', { glow: 1.3 })
+    .box(-0.24, 0.02, 0.6, 0.08, 0.15, 0.08, '#e6dcc2', { roll: 0.15 }).box(0.24, 0, 0.6, 0.08, 0.11, 0.08, '#e6dcc2', { roll: -0.15 })
+    .ball(-0.52, 0.14, 0, 0.1, 0.2, 0.15, LIMB, { rows: 3, sides: 6 }).ball(0.52, 0.14, 0, 0.1, 0.2, 0.15, LIMB, { rows: 3, sides: 6 }),
+  arm: new Shape()
+    .ball(0, -0.05, 0, 0.36, 0.38, 0.36, STONE, { lump: 0.3, rows: 4, sides: 7 })
+    .tube(0, -1.05, 0, 0.2, 0.28, 1, 7, LIMB)
+    .tube(0, -1.95, 0.08, 0.25, 0.2, 0.96, 7, STONE, { pitch: -0.08 })
+    .ball(0, -2, 0.1, 0.38, 0.34, 0.39, SHADE, { lump: 0.25, rows: 4, sides: 7 })
+    .puff([0, 0.22, -0.05], [0.34, 0.14, 0.34], 4, PELT, { rough: 0.4 }),
+  leg: new Shape()
+    .tube(0, -0.86, 0, 0.31, 0.36, 0.95, 7, LIMB)
+    .ball(0, -0.86, 0.16, 0.38, 0.18, 0.5, SHADE, { lump: 0.2, rows: 3, sides: 7 }),
+};
+const HIP = { standing: 0.98, folded: 0.34 };
+const SHOULDER = [0.98, 1.42];
+const NECK = [1.72, 0.58];
+
+/**
+ * @param {{x,y,z,yaw,stride,swing,size,curl,sit,raise,bent,munch,breath}} pose each from 0 to 1 unless said otherwise:
+ *   `curl` is asleep in a ball, `sit` on the ground, `raise` both fists up before a blow, `bent` how deep it
+ *   stoops after one, `munch` a hand at the mouth. `breath` runs from -1 to 1.
+ */
+function poseTroll(batches, { x, y, z, yaw, stride, swing, size, curl, sit, raise, bent, munch, breath }) {
+  const step = Math.sin(stride) * swing;
+  // Curled up it would lie in front of its own feet.
+  const back = -0.85 * curl * size;
+  const root = placed(x + Math.sin(yaw) * back, y + Math.abs(step) * 0.1, z + Math.cos(yaw) * back, yaw, size, size * (1 + breath * 0.045 * curl));
+  const folded = Math.max(curl, sit);
+  const hip = lerp(HIP.standing, HIP.folded, folded);
+  const lean = lerp(0.16 + swing * 0.12 - raise * 0.42 + bent * 0.75, 1.12, curl);
+  const body = jointed(root, 0, hip, 0, lean, step * 0.07);
+  batches['troll.body'].add(body);
+  batches['troll.head'].add(jointed(body, 0, ...NECK, lerp(-lean * 0.8, 0.75, curl), munch * 0.12));
+  for (const side of [-1, 1]) {
+    const hang = lerp(-side * step * 0.6 - lean * 0.6, 0.13, curl);
+    const busy = side > 0 ? munch : 0;
+    const arm = jointed(body, side * SHOULDER[0], SHOULDER[1], 0, lerp(lerp(hang, -2.9, raise), -1.75, busy), side * lerp(0.14, -0.3, raise * 0.7) - busy * 0.75);
+    // There is no elbow. An arm that goes to the mouth is drawn shorter instead.
+    for (const i of [1, 5, 9]) arm[i] *= 1 - 0.5 * busy;
+    batches['troll.arm'].add(arm);
+    batches['troll.leg'].add(jointed(root, side * 0.42, hip, 0, lerp(side * step * 0.75, -1.45, folded), side * sit * 0.3));
+  }
+}
+
 // ---- actors/figures.js
 /** People and creatures: a body plus swinging arms and legs, posed by code. */
 
@@ -1346,6 +1558,7 @@ const FIGURES = {
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
   thresher: thresher(), wolf: wolf(),
+  ...GOBLINS, troll: TROLL,
 };
 
 /**
@@ -1849,8 +2062,9 @@ function beside({ x, z, yaw }, side, out) {
 /** Where your two friends wait for you, and where the ponies graze until then. */
 const WAITING = [{ name: 'brindle', x: 0, z: 0, yaw: 0 }, { name: 'fig', x: 0, z: 0, yaw: 0 }];
 const PADDOCK = { x: 0, z: 0 };
-/** Where trolls sleep. */
+/** Where trolls sleep. Nothing grows this close to one. */
 const DENS = [];
+const DEN_CLEARING = 6;
 
 /** Your house: a round hut with a door gap that faces the well. */
 const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };
@@ -1888,6 +2102,7 @@ function thicket(x, z) {
   if (verge < 0.05 && woods < 0.05) return 0;
   if (Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 1.05) return 0;
   if (open.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) return 0;
+  if (DENS.some((den) => Math.hypot(x - den.x, z - den.z) < DEN_CLEARING)) return 0;
   const patch = valueNoise(x / 27, z / 27, 41);
   const gap = lerp(0.36, 0.46, wilds(x, z));
   return Math.max(verge, woods) * smoothstep(gap - 0.05, gap + 0.05, patch);
@@ -3527,6 +3742,24 @@ class Bag {
     return this.#reach.reduce((sum, store) => sum + this[store][item], 0);
   }
 
+  /** Everything you can use right now, one by one. */
+  get things() {
+    return Object.keys(GOODS).flatMap((item) => Array(this.count(item)).fill(item));
+  }
+
+  /** How many things to eat that makes. */
+  get bites() {
+    return this.things.filter((item) => GOODS[item].food).length;
+  }
+
+  /** Gives away some food, the smallest things first. Returns false if there is not enough. */
+  share(many) {
+    const food = this.things.filter((item) => GOODS[item].food).sort((a, b) => GOODS[a].food - GOODS[b].food);
+    if (food.length < many) return false;
+    for (const item of food.slice(0, many)) this.take(item);
+    return true;
+  }
+
   /** How many meals for everyone that makes, apples included. */
   get meals() {
     return Math.floor(Object.keys(GOODS).reduce((sum, item) => sum + this.count(item) * (GOODS[item].food ?? 0), 0) / GOODS.cheese.food);
@@ -3621,7 +3854,7 @@ const MEALS = { apple: 'an apple' };
 const OBSTACLES = {
   danger: 'Something is too close', noTime: 'Something is too close', notHungry: 'Nobody is hungry', noFood: 'Nothing to eat',
   wet: 'Only on dry land', indoors: 'Not in your house', inCity: 'Not in the city',
-  airborne: 'Land first', apart: 'At Kettle Cottage', refuse: "They won't come in here", far: 'Out of earshot',
+  airborne: 'Land first', apart: 'At Kettle Cottage', refuse: "They won't come in here", troll: 'Not with a troll about', far: 'Out of earshot',
   riding: 'You are riding',
 };
 
@@ -4280,6 +4513,519 @@ class Ferry {
   }
 }
 
+// ---- actors/strides.js
+/** How trolls and goblins get about: round trunks, and never where they don't want to go. */
+
+
+const WAYS_ROUND = [0, 0.5, -0.5, 1, -1, 1.7, -1.7];
+
+const headingTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+
+/**
+ * One step toward `goal`. Stands still if `speed` is 0.
+ * @param {{allows:(x:number, z:number) => boolean, solidsNear:(x:number, z:number) => Iterable<{x,z,solid}>, girth:number, stride:number}} build
+ *   `stride` is the distance covered by one radian of the walk
+ */
+function strideTo(who, goal, speed, dt, { allows, solidsNear, girth, stride }) {
+  const before = { x: who.x, z: who.z };
+  const step = Math.min(speed * dt, distance(who, goal));
+  const way = headingTo(who, goal);
+  for (const turn of step > 0.0001 ? WAYS_ROUND : []) {
+    const next = { x: who.x + Math.sin(way + turn) * step, z: who.z + Math.cos(way + turn) * step };
+    for (const { x, z, solid } of solidsNear(next.x, next.z)) {
+      const gap = Math.hypot(next.x - x, next.z - z);
+      if (!solid || gap >= solid + girth || gap < 0.001) continue;
+      next.x = x + ((next.x - x) / gap) * (solid + girth);
+      next.z = z + ((next.z - z) / gap) * (solid + girth);
+    }
+    if (!allows(next.x, next.z)) continue;
+    Object.assign(who, next);
+    break;
+  }
+  const moved = distance(before, who);
+  if (moved > 0.4 * dt) who.yaw = dampAngle(who.yaw, headingTo(before, who), 8, dt);
+  who.y = damp(who.y, ground(who.x, who.z), 14, dt);
+  who.stride += moved / stride;
+  who.swing = damp(who.swing, clamp(moved / Math.max(dt, 0.001) / 3.5, 0, 1), 9, dt);
+}
+
+// ---- systems/skirmish.js
+/**
+ * A fight, settled by numbers. Everyone picks a foe nobody else has yet, and wears them
+ * down. One bandit is a little stronger than one of you, so alone you lose, and four of
+ * you beat three. Other gangs bring their own strength.
+ */
+
+
+/** Damage per second, and how much someone can take. */
+const OURS = { force: 1, health: 10 };
+const THEIRS = { force: 1.15, health: 11.5 };
+const ARMS_LENGTH = 1.9;
+const SWING_SECONDS = 0.5;
+/** How much harder you hit while you swing your sword yourself, and how long one press counts. */
+const EFFORT = 1.5;
+const EFFORT_SECONDS = 0.8;
+/** You take a wound each time this much of your health is gone. */
+const WOUND = OURS.health / 3;
+
+/** What a gang may do differently: how far they reach, how often they strike, and how much your own effort tells on them. */
+const USUAL = { reach: ARMS_LENGTH, every: SWING_SECONDS, effort: EFFORT, fickle: false };
+
+const fighter = (body, { health }, i) => ({ body, health, foe: null, swing: 0, next: i * 0.17 });
+
+class Skirmish {
+  /**
+   * @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang
+   * @param {{force:number, health:number, reach?:number, every?:number, effort?:number, fickle?:boolean}} might
+   *   of each in the gang. One that is `fickle` turns on somebody else after every blow.
+   */
+  constructor(people, gang, might = THEIRS) {
+    this.might = { ...USUAL, ...might };
+    this.people = people.map((body, i) => fighter(body, OURS, i));
+    this.gang = gang.map((body, i) => fighter(body, might, i));
+    this.wounds = 0;
+    this.effort = 0;
+  }
+
+  get won() {
+    return this.gang.every((one) => one.health <= 0);
+  }
+
+  /** Who this one fights. Foes that nobody is busy with come first, then close ones. */
+  foeOf(one) {
+    if (one.health > 0 && one.foe?.health > 0) return one.foe;
+    const [mates, foes] = this.people.includes(one) ? [this.people, this.gang] : [this.gang, this.people];
+    const cost = (foe) => distance(foe.body, one.body) + 6 * mates.filter((mate) => mate !== one && mate.health > 0 && mate.foe === foe).length;
+    one.foe = foes.filter((foe) => foe.health > 0).sort((a, b) => cost(a) - cost(b))[0] ?? null;
+    return one.foe;
+  }
+
+  /** You put your back into it. */
+  strike() {
+    this.effort = EFFORT_SECONDS;
+  }
+
+  /** @returns {{clash:boolean, wounded:boolean}} */
+  update(dt) {
+    const news = { clash: false, wounded: false };
+    this.effort = Math.max(0, this.effort - dt);
+    for (const one of [...this.people, ...this.gang]) {
+      one.swing = Math.max(0, one.swing - dt / SWING_SECONDS);
+      if (one.health <= 0) continue;
+      one.next -= dt;
+      if (one.next > 0) continue;
+      const theirs = this.gang.includes(one);
+      one.next = theirs ? this.might.every : SWING_SECONDS;
+      const landed = this.#land(one, (theirs ? this.might.force : OURS.force) * one.next);
+      if (theirs && this.might.fickle) one.foe = this.#anyone(one.foe);
+      if (!landed) continue;
+      one.swing = 1;
+      news.clash = true;
+    }
+    const wounds = Math.floor((OURS.health - this.people[0].health) / WOUND + 0.001);
+    news.wounded = wounds > this.wounds;
+    this.wounds = wounds;
+    return news;
+  }
+
+  /** Somebody else who still stands, if there is anybody. */
+  #anyone(last) {
+    const up = this.people.filter((one) => one.health > 0);
+    const others = up.filter((one) => one !== last);
+    return others[Math.floor(Math.random() * others.length)] ?? up[0] ?? null;
+  }
+
+  #land(one, harm) {
+    // You choose your foe by where you stand.
+    if (one === this.people[0]) one.foe = this.gang.filter((foe) => foe.health > 0).sort((a, b) => distance(a.body, one.body) - distance(b.body, one.body))[0] ?? null;
+    const foe = this.foeOf(one);
+    if (!foe || distance(foe.body, one.body) > this.might.reach) return false;
+    foe.health -= harm * (one === this.people[0] && this.effort ? this.might.effort : 1);
+    return true;
+  }
+}
+
+// ---- systems/goblins.js
+/**
+ * The six goblins of Gnawbone Hollow, beside a bridge over the Mickle. They sleep by day, all in
+ * a heap, and not deeply. Awake they are quick, nosy and weak: they want what is in your bag far
+ * more than they want you. Swords and fire put them off, and three things to eat make friends.
+ */
+
+
+const GOBLIN_COUNT = 6;
+/** Metres per second. You run at 7.6, and only the quickest two catch you. */
+const SCAMPER = [8.8, 8.3, 7.4, 7.1, 6.8, 6.5];
+const GOBLIN_PACE = { stroll: 1.3, curious: 6, home: 4.4, flee: 8, hop: 5 };
+/** Further off than this nothing happens in the hollow. */
+const GOBLIN_FAR = 170;
+/** What wakes them: running, riding or a sword this close to the fire, or steps this close to one of them. */
+const RACKET = { reach: 20, seconds: 0.4 };
+const FOOTFALL = { walk: { reach: 7, chance: 0.35 }, sneak: { reach: 2.5, chance: 0.04 } };
+const ROUSE_SECONDS = 1.1;
+const GOBLIN_SIGHT = { far: 26, still: 0.7, sneak: 0.55, thicket: 0.35 };
+/** They don't go further from their fire than this. */
+const TETHER = 80;
+const CHASE_SECONDS = 45;
+/** Seconds of looking about once you are hidden, and of peace after a chase. */
+const PUZZLED_SECONDS = 4;
+const PEACE_SECONDS = 15;
+/** They keep this far from a camp's fire. Their own is another matter. */
+const FIRE_FEAR = 8;
+const GRAB = 1.05;
+/** Seconds until the same one tries again, and until any of them does. */
+const GRAB_EVERY = { one: 2.6, any: 0.9 };
+/** With nothing to take, one pinch in so many really hurts. After so many in all they lose interest. */
+const NASTY = 1 / 10;
+const BORED = 9;
+/** A sword swung this close makes them jump. */
+const STARTLE = 3.6;
+/** In a fight with four of you. Alone you only make them jump. */
+const GOBLIN_MIGHT = { force: 0.25, health: 3 };
+/** What they ask for the bridge. */
+const GOBLIN_PRICE = 3;
+
+const wadeable = (x, z) => !deepWater(x, z);
+
+class Goblins {
+  /** asleep, waking, idle, curious, talking, chasing, fighting, fled, leaving */
+  mood = 'asleep';
+  timer = 0;
+  skirmish = null;
+
+  /**
+   * @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear
+   * @param {{peace:string|null, hoard:object}} kept what `pack` gave. `peace` is how you came to terms:
+   *   'traded' or 'beaten'. `hoard` is what they have of yours.
+   */
+  constructor(solidsNear, { peace = null, hoard = {} } = {}) {
+    Object.assign(this, { solidsNear, peace, hoard: { ...hoard } });
+    this.camp = placeById('goblins');
+    this.gang = Array.from({ length: GOBLIN_COUNT }, (_, i) => {
+      const seat = { ...beside(this.camp, Math.sin((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1, Math.cos((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1) };
+      return { seat, look: i % 2 ? 'goblinB' : 'goblinA', size: 0.92 + (i % 3) * 0.08, stride: i, swing: 0 };
+    });
+    this.#settle();
+  }
+
+  /** Everyone back in the heap. */
+  #settle() {
+    Object.assign(this, { mood: 'asleep', timer: 0, skirmish: null, rest: 0, racket: 0, lost: 0, pinches: 0, hands: 0, refused: false, seen: false, chatter: 2, breath: 0 });
+    for (const goblin of this.gang) {
+      const { x, z } = goblin.seat;
+      Object.assign(goblin, { x, z, y: ground(x, z), yaw: headingTo(goblin.seat, this.camp) + 1.2, loaded: false, shy: 0, wait: 0, goal: null, pause: 0, swing: 0 });
+    }
+  }
+
+  pack() {
+    return { peace: this.peace, hoard: this.hoard };
+  }
+
+  /** True while they are after you. */
+  get hunting() {
+    return ['curious', 'chasing', 'fighting'].includes(this.mood) || (this.mood === 'waking' && this.roused);
+  }
+
+  /** How many of your things are in their heap. */
+  get loot() {
+    return Object.values(this.hoard).reduce((sum, n) => sum + n, 0);
+  }
+
+  /** True if nobody minds you at the heap. */
+  get lenient() {
+    return Boolean(this.peace) || this.mood === 'asleep';
+  }
+
+  /** One that you could talk to. */
+  host(hero) {
+    return this.peace && ['idle', 'leaving'].includes(this.mood) ? this.#nearest(hero) : null;
+  }
+
+  /** @param {(item:string, many:number) => number} pocket returns how many fitted @returns {number} how many you got back */
+  takeBack(pocket) {
+    let got = 0;
+    for (const [item, many] of Object.entries(this.hoard)) {
+      const fitted = pocket(item, many);
+      this.hoard[item] -= fitted;
+      got += fitted;
+    }
+    return got;
+  }
+
+  /**
+   * @param {{night:boolean, hidden:boolean, pace:string, riding:boolean, thicket:boolean, vigour:number, things:string[], bites:number, fires:{x,z}[]}} sense
+   *   `things` is all you carry, one by one, `bites` how much of it is food, and `fires` are those of your own camp
+   * @returns {{cries:{kind:string,x,z,near:number}[], remark:string|null, hail:boolean, stole:string|null, pinch:object|null, hit:object|null,
+   *   clash:boolean, wounded:boolean, won:boolean}} `hail` is true when one of them wants a word with you
+   */
+  update(dt, hero, sense) {
+    const news = { cries: [], remark: null, hail: false, stole: null, pinch: null, hit: null, clash: false, wounded: false, won: false };
+    const gap = distance(hero, this.camp);
+    if (gap > GOBLIN_FAR) {
+      if (this.mood !== 'asleep' || this.seen) this.#settle();
+      return news;
+    }
+    this.timer += dt;
+    this.breath += dt;
+    this.rest = Math.max(0, this.rest - dt);
+    this.hands = Math.max(0, this.hands - dt);
+    this.fires = sense.fires;
+    for (const goblin of this.gang) for (const key of ['shy', 'wait']) goblin[key] = Math.max(0, goblin[key] - dt);
+    const acts = {
+      asleep: this.#sleep, waking: this.#wake, idle: this.#idle, curious: this.#comeClose, chasing: this.#swarm, fighting: this.#fight, fled: this.#flee, leaving: this.#walkHome,
+    };
+    acts[this.mood]?.call(this, dt, hero, sense, news, gap);
+    this.#babble(dt, hero, news);
+    return news;
+  }
+
+  /** Noise that no goblin sleeps through. */
+  rouse(hero) {
+    if (this.mood === 'asleep' && !this.peace && distance(hero, this.camp) < RACKET.reach) this.#rise(true);
+  }
+
+  /** A sword goes by. Those close to you jump back. */
+  startle(hero) {
+    if (this.mood !== 'chasing' && this.mood !== 'curious') return;
+    for (const goblin of this.gang) if (distance(goblin, hero) < STARTLE) Object.assign(goblin, { shy: 1.3, wait: GRAB_EVERY.one });
+  }
+
+  chase() {
+    Object.assign(this, { mood: 'chasing', timer: 0, lost: 0, pinches: 0, refused: true });
+  }
+
+  /** @param {{x,z}[]} people you first, then your friends */
+  fight(people) {
+    Object.assign(this, { mood: 'fighting', timer: 0, skirmish: new Skirmish(people, this.gang, GOBLIN_MIGHT) });
+  }
+
+  /** From now on you may pass. */
+  befriend(how) {
+    this.peace = how;
+    this.#goHome();
+  }
+
+  /** You have vanished in front of their noses. */
+  spook() {
+    Object.assign(this, { mood: 'fled', timer: 0 });
+  }
+
+  /** Ends any chase or fight. */
+  scatter() {
+    this.#settle();
+  }
+
+  draw(batches, hero) {
+    if (distance(hero, this.camp) > 240) return;
+    this.gang.forEach((goblin, i) => {
+      const { look, x, y, z, size } = goblin;
+      if (this.mood === 'asleep') poseSleeper(batches, look, { ...goblin, breath: Math.sin(this.breath * 2.1 + i * 1.3) });
+      else poseFigure(batches, look, { ...goblin, wave: this.mood === 'talking' && i === this.lead ? this.timer + 1 : 0 });
+      if (goblin.loaded) batches.bundle.add([size, 0, 0, x, 0, size, 0, y + 1.02 * size, 0, 0, size, z]);
+    });
+  }
+
+  // ---- one method for each mood
+
+  #sleep(dt, hero, { night, pace, thicket }, news, gap) {
+    if (gap < 30 && !this.seen && !thicket) {
+      this.seen = true;
+      news.remark = this.peace ? null : 'goblinsAsleep';
+    }
+    if (night) {
+      this.#rise(false);
+      return;
+    }
+    if (this.peace) return;
+    const loud = ['run', 'trot', 'gallop'].includes(pace) && gap < RACKET.reach;
+    this.racket = Math.max(0, this.racket + (loud ? dt : -dt * 0.3));
+    const step = FOOTFALL[pace];
+    const heard = step && distance(this.#nearest(hero), hero) < step.reach && Math.random() < step.chance * dt;
+    if (this.racket < RACKET.seconds && !heard) return;
+    this.#rise(true);
+    news.remark = 'goblinsWoke';
+  }
+
+  #wake(dt, hero, sense, news) {
+    if (this.timer < ROUSE_SECONDS) return;
+    if (this.roused) this.#notice(sense, news, null);
+    else Object.assign(this, { mood: 'idle', timer: 0 });
+  }
+
+  #idle(dt, hero, sense, news) {
+    if (!sense.night) {
+      this.#goHome();
+      return;
+    }
+    for (const goblin of this.gang) {
+      goblin.pause -= dt;
+      if (goblin.pause < 0) {
+        const a = Math.random() * TAU;
+        const far = 2 + Math.random() * 7;
+        Object.assign(goblin, { goal: { x: this.camp.x + Math.sin(a) * far, z: this.camp.z + Math.cos(a) * far }, pause: 4 + Math.random() * 9 });
+      }
+      this.#go(goblin, goblin.goal ?? goblin, GOBLIN_PACE.stroll, dt);
+      if (distance(goblin, goblin.goal ?? goblin) < 0.5) goblin.yaw = dampAngle(goblin.yaw, headingTo(goblin, this.camp), 2, dt);
+    }
+    if (this.#notices(hero, sense)) this.#notice(sense, news, 'goblinsChase');
+  }
+
+  /** They come up to you, and one of them has a question. */
+  #comeClose(dt, hero, { hidden, pace, riding }, news, gap) {
+    if (riding || pace === 'run') {
+      this.chase();
+      news.remark = 'goblinsChase';
+      return;
+    }
+    if (hidden || gap > TETHER) {
+      this.#goHome();
+      return;
+    }
+    this.lead = this.gang.indexOf(this.#nearest(hero));
+    this.gang.forEach((goblin, i) => {
+      const a = headingTo(hero, goblin) + (i - this.lead) * 0.05;
+      const ring = i === this.lead ? 2 : 3.2 + (i % 3) * 0.6;
+      const spot = { x: hero.x + Math.sin(a) * ring, z: hero.z + Math.cos(a) * ring };
+      this.#go(goblin, spot, distance(goblin, hero) > ring ? GOBLIN_PACE.curious : 0, dt, hero);
+    });
+    if (distance(this.gang[this.lead], hero) > 2.6) return;
+    Object.assign(this, { mood: 'talking', timer: 0 });
+    news.hail = true;
+  }
+
+  #swarm(dt, hero, sense, news, gap) {
+    this.lost = sense.hidden ? this.lost + dt : 0;
+    const done = this.pinches >= BORED || this.gang.every((goblin) => goblin.loaded);
+    if (gap > TETHER || this.timer > CHASE_SECONDS || this.lost > PUZZLED_SECONDS || done) {
+      this.#goHome();
+      news.remark = 'goblinsGone';
+      return;
+    }
+    this.gang.forEach((goblin, i) => {
+      if (goblin.loaded) {
+        this.#go(goblin, goblin.seat, GOBLIN_PACE.home, dt);
+        return;
+      }
+      if (goblin.shy || sense.hidden) {
+        this.#go(goblin, this.#awayFrom(goblin, hero), goblin.shy > 0.7 ? GOBLIN_PACE.hop : 0, dt, hero);
+        return;
+      }
+      // Each comes from its own side.
+      const a = (i / GOBLIN_COUNT) * TAU;
+      const near = distance(goblin, hero);
+      const spread = goblin.wait ? 2.4 : Math.min(near * 0.2, 1.5);
+      const goal = { x: hero.x + Math.sin(a) * spread, z: hero.z + Math.cos(a) * spread };
+      this.#go(goblin, goal, SCAMPER[i] * clamp(sense.vigour, 0.4, 1), dt, hero);
+      if (near < GRAB && !goblin.wait && !this.hands && hero.y - goblin.y < 0.9) this.#grab(goblin, sense, news);
+    });
+  }
+
+  #fight(dt, hero, sense, news, gap) {
+    const { skirmish } = this;
+    Object.assign(news, skirmish.update(dt));
+    for (const one of skirmish.gang) {
+      const foe = skirmish.foeOf(one)?.body ?? hero;
+      if (one.health <= 0) this.#go(one.body, this.#awayFrom(one.body, hero), GOBLIN_PACE.flee, dt);
+      else this.#go(one.body, foe, distance(one.body, foe) > 1.2 ? SCAMPER[3] : 0, dt, foe);
+    }
+    if (skirmish.won) {
+      this.skirmish = null;
+      this.peace = 'beaten';
+      news.won = true;
+      Object.assign(this, { mood: 'fled', timer: 0 });
+    } else if (gap > TETHER) this.#goHome();
+  }
+
+  #flee(dt, hero, sense, news, gap) {
+    for (const goblin of this.gang) {
+      const near = distance(goblin, hero) < 22 && distance(goblin, this.camp) < TETHER;
+      this.#go(goblin, this.#awayFrom(goblin, hero), near ? GOBLIN_PACE.flee : 0, dt, hero);
+    }
+    if (this.timer > 9 || gap > 50) this.#goHome();
+  }
+
+  #walkHome(dt, hero, sense, news) {
+    for (const goblin of this.gang) {
+      this.#go(goblin, goblin.seat, GOBLIN_PACE.home, dt);
+      if (distance(goblin, goblin.seat) < 0.6) goblin.loaded = false;
+    }
+    if (this.#notices(hero, sense)) this.#notice(sense, news, 'goblinsChase');
+    else if (this.timer > 4 && this.gang.every((goblin) => distance(goblin, goblin.seat) < 0.8)) {
+      if (sense.night) Object.assign(this, { mood: 'idle', timer: 0 });
+      else if (this.timer > 10) this.#settle();
+    }
+  }
+
+  // ---- what they do with you
+
+  #nearest(hero) {
+    return this.gang.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
+  }
+
+  #rise(roused) {
+    Object.assign(this, { mood: 'waking', timer: 0, roused, racket: 0 });
+    for (const goblin of this.gang) goblin.pause = Math.random() * 3;
+  }
+
+  #notices(hero, { hidden, pace, thicket }) {
+    if (hidden || this.peace || this.rest || distance(hero, this.camp) > TETHER) return false;
+    const sight = GOBLIN_SIGHT.far * (GOBLIN_SIGHT[pace] ?? 1) * (thicket ? GOBLIN_SIGHT.thicket : 1);
+    return distance(this.#nearest(hero), hero) < sight;
+  }
+
+  /** Somebody with food, who isn't in a hurry, is spoken to first. But only once. */
+  #notice({ bites, pace, riding, hidden }, news, remark) {
+    if (hidden) {
+      this.#goHome();
+      return;
+    }
+    news.remark = remark;
+    if (bites >= GOBLIN_PRICE && !this.refused && !riding && pace !== 'run') Object.assign(this, { mood: 'curious', timer: 0 });
+    else this.chase();
+  }
+
+  #goHome() {
+    Object.assign(this, { mood: 'leaving', timer: 0, skirmish: null, rest: PEACE_SECONDS });
+  }
+
+  #grab(goblin, { things }, news) {
+    this.hands = GRAB_EVERY.any;
+    goblin.wait = GRAB_EVERY.one;
+    if (things.length) {
+      news.stole = things[Math.floor(Math.random() * things.length)];
+      this.hoard[news.stole] = (this.hoard[news.stole] ?? 0) + 1;
+      goblin.loaded = true;
+      return;
+    }
+    this.pinches++;
+    goblin.shy = 1;
+    news[Math.random() < NASTY ? 'hit' : 'pinch'] = goblin;
+  }
+
+  // ---- how they move and sound
+
+  #awayFrom(goblin, { x, z }) {
+    return { x: goblin.x * 2 - x + 0.01, z: goblin.z * 2 - z };
+  }
+
+  /** @param {{x,z}} [watch] what it looks at while it stands */
+  #go(goblin, goal, speed, dt, watch = null) {
+    const before = { x: goblin.x, z: goblin.z };
+    const allows = (x, z) => wadeable(x, z) && this.fires.every((fire) => Math.hypot(x - fire.x, z - fire.z) > FIRE_FEAR || distance(goblin, fire) < FIRE_FEAR);
+    strideTo(goblin, goal, speed * going(goblin.x, goblin.z, 'foot'), dt, { allows, solidsNear: this.solidsNear, girth: 0.22, stride: STRIDE.folk });
+    if (watch && distance(before, goblin) < 0.4 * dt) goblin.yaw = dampAngle(goblin.yaw, headingTo(goblin, watch), 8, dt);
+  }
+
+  #babble(dt, hero, news) {
+    this.chatter -= dt;
+    if (this.chatter > 0 || this.mood === 'asleep') return;
+    this.chatter = this.hunting ? 0.7 + Math.random() * 1.4 : 4 + Math.random() * 6;
+    const { x, z } = this.gang[Math.floor(Math.random() * GOBLIN_COUNT)];
+    const near = 1 - distance({ x, z }, hero) / 55;
+    if (near > 0) news.cries.push({ kind: 'chatter', x, z, near });
+  }
+}
+
 // ---- systems/hunger.js
 /** Hunger. Everyone shares it, and one meal feeds all. Three a day are plenty. Going without is slow, never deadly. */
 
@@ -4602,84 +5348,6 @@ class Necklace {
   }
 }
 
-// ---- systems/skirmish.js
-/**
- * A fight, settled by numbers. Everyone picks a foe nobody else has yet, and wears them
- * down. One bandit is a little stronger than one of you, so alone you lose, and four of
- * you beat three.
- */
-
-
-/** Damage per second, and how much someone can take. */
-const OURS = { force: 1, health: 10 };
-const THEIRS = { force: 1.15, health: 11.5 };
-const ARMS_LENGTH = 1.9;
-const SWING_SECONDS = 0.5;
-/** How much harder you hit while you swing your sword yourself, and how long one press counts. */
-const EFFORT = 1.5;
-const EFFORT_SECONDS = 0.8;
-/** You take a wound each time this much of your health is gone. */
-const WOUND = OURS.health / 3;
-
-const fighter = (body, { health }, i) => ({ body, health, foe: null, swing: 0, next: i * 0.17 });
-
-class Skirmish {
-  /** @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang */
-  constructor(people, gang) {
-    this.people = people.map((body, i) => fighter(body, OURS, i));
-    this.gang = gang.map((body, i) => fighter(body, THEIRS, i));
-    this.wounds = 0;
-    this.effort = 0;
-  }
-
-  get won() {
-    return this.gang.every((one) => one.health <= 0);
-  }
-
-  /** Who this one fights. Foes that nobody is busy with come first, then close ones. */
-  foeOf(one) {
-    if (one.health > 0 && one.foe?.health > 0) return one.foe;
-    const [mates, foes] = this.people.includes(one) ? [this.people, this.gang] : [this.gang, this.people];
-    const cost = (foe) => distance(foe.body, one.body) + 6 * mates.filter((mate) => mate !== one && mate.health > 0 && mate.foe === foe).length;
-    one.foe = foes.filter((foe) => foe.health > 0).sort((a, b) => cost(a) - cost(b))[0] ?? null;
-    return one.foe;
-  }
-
-  /** You put your back into it. */
-  strike() {
-    this.effort = EFFORT_SECONDS;
-  }
-
-  /** @returns {{clash:boolean, wounded:boolean}} */
-  update(dt) {
-    const news = { clash: false, wounded: false };
-    this.effort = Math.max(0, this.effort - dt);
-    for (const one of [...this.people, ...this.gang]) {
-      one.swing = Math.max(0, one.swing - dt / SWING_SECONDS);
-      if (one.health <= 0) continue;
-      one.next -= dt;
-      if (one.next > 0) continue;
-      one.next = SWING_SECONDS;
-      if (!this.#land(one, this.gang.includes(one) ? THEIRS.force : OURS.force)) continue;
-      one.swing = 1;
-      news.clash = true;
-    }
-    const wounds = Math.floor((OURS.health - this.people[0].health) / WOUND + 0.001);
-    news.wounded = wounds > this.wounds;
-    this.wounds = wounds;
-    return news;
-  }
-
-  #land(one, force) {
-    // You choose your foe by where you stand.
-    if (one === this.people[0]) one.foe = this.gang.filter((foe) => foe.health > 0).sort((a, b) => distance(a.body, one.body) - distance(b.body, one.body))[0] ?? null;
-    const foe = this.foeOf(one);
-    if (!foe || distance(foe.body, one.body) > ARMS_LENGTH) return false;
-    foe.health -= force * SWING_SECONDS * (one === this.people[0] && this.effort ? EFFORT : 1);
-    return true;
-  }
-}
-
 // ---- systems/rascals.js
 /** Small trouble: the Ha'penny bandits by the road, and grubkins after dark. */
 
@@ -4703,7 +5371,9 @@ class Bandits {
   wait = 0;
   skirmish = null;
 
-  constructor() {
+  /** @param {boolean} [friendly] whether you have paid them, or beaten them, before */
+  constructor(friendly = false) {
+    if (friendly) this.mood = 'friendly';
     const camp = placeById('camp');
     this.camp = camp;
     this.gang = [0, 1, 2].map((i) => {
@@ -5000,6 +5670,26 @@ class Sound {
   }
   yelp(near, pan) { for (const at of [0, 0.2]) this.#cry([[0, 820], [0.05, 1350 - at * 900], [0.16, 560]], 0.13 * near, { shade: 3200, delay: at, pan }); }
   growl(near, pan) { this.#cry([[0, 74], [0.5, 92], [1.3, 66]], 0.3 * near, { type: 'sawtooth', wobble: [27, 16], shade: 420, pan }); }
+
+  /** A troll asleep: one long rattle in, and a sigh out. */
+  snore(near, pan) {
+    this.#cry([[0, 44], [0.8, 62], [1.5, 50]], 0.3 * near, { type: 'sawtooth', wobble: [19, 11], shade: 300, pan });
+    this.#thud(420, 0.22 * near, 1.3, 1.9, pan);
+  }
+  /** A troll that has noticed something. */
+  grunt(near, pan) { this.#cry([[0, 82], [0.12, 108], [0.42, 58]], 0.5 * near, { type: 'sawtooth', wobble: [31, 9], shade: 520, pan }); }
+  roar(near, pan) { this.#cry([[0, 58], [0.35, 118], [0.9, 96], [1.5, 46]], 0.6 * near, { type: 'sawtooth', wobble: [24, 22], shade: 700, pan }); }
+  /** A troll that is pleased. */
+  purr(near, pan) { this.#cry([[0, 70], [0.3, 92], [0.7, 78], [1.1, 104]], 0.42 * near, { type: 'triangle', wobble: [6, 4], shade: 600, pan }); }
+  stomp(near, pan) { this.#tone(74, 0.8 * near, 0.28, 'triangle', 34, 0, pan); this.#thud(190, 1.5 * near, 0.22, 0, pan); }
+  /** Goblins, all talking at once. */
+  chatter(near, pan) {
+    const many = 3 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < many; i++) {
+      const pitch = 520 + Math.random() * 520;
+      this.#tone(pitch, 0.05 * near, 0.07, 'square', pitch * (Math.random() < 0.5 ? 1.5 : 0.7), i * 0.085 + Math.random() * 0.03, pan);
+    }
+  }
 
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
@@ -5461,6 +6151,367 @@ class Tread {
   update(hurry, riding) {
     if (riding || (hurry && !this.hurried)) this.soft = false;
     this.hurried = hurry;
+  }
+}
+
+// ---- systems/trolls.js
+/**
+ * Trolls. By day each lies curled up at its den and is easily taken for a boulder. At night
+ * they wander. They see badly and hear well, they are slower than somebody who runs, and they
+ * never go far from home. One can't be beaten alone. All of them would do a lot for cheese.
+ */
+
+
+/** Metres per second. You walk at 4.6 and run at 7.6, both less when you are weary. */
+const TROLL_PACE = { wander: 1.7, home: 2.6, hunt: 5.7, fight: 3.6 };
+/** Trolls further off than this lie in their dens, and nobody is the wiser. */
+const TROLL_FAR = 240;
+/** How far from its den a troll wanders, and how far it follows anybody. */
+const ROAM = 90;
+const LEASH = 130;
+/** What wakes one: this close, and after so many seconds. Treading softly never does. */
+const WAKERS = { loud: { reach: 16, seconds: 0.5 }, walk: { reach: 5, seconds: 1.4 } };
+const TROLL_EARSHOT = 42;
+const SNORE_SECONDS = 4.4;
+/** You see what it is from here. */
+const KNOWN_AT = 20;
+/** Metres at which one sees you, how much is left of that, and at which it hears you. */
+const TROLL_SIGHT = { far: 28, still: 0.5, sneak: 0.65, thicket: 0.35 };
+const TROLL_HEARING = { run: 38, trot: 32, gallop: 45 };
+/** Seconds until it is up, and until it forgets you once it has lost you. */
+const RISE_SECONDS = 1.7;
+const FORGET_SECONDS = 5;
+/**
+ * A blow starts this close and lands after `raise` seconds, on whoever is still in reach and in front
+ * of it. Until it is `aimed` the troll keeps coming, so walking is not enough to get away: run.
+ */
+const BLOW = { start: 2.4, reach: 3.4, wide: 0.7, raise: 0.95, aimed: 0.66, rest: 1.5, pleased: 2.8 };
+/** Seconds of peace after it has given up, and how long a cheese lasts. */
+const LET_BE = 12;
+const MEAL_SECONDS = 14;
+const FULL_HOURS = 24;
+/** You can hand it something from this far. */
+const TOSS = 8;
+const PONY_FRIGHT = 12;
+/** In a fight. Four of you win it, just, if you help. */
+const TROLL_MIGHT = { force: 1.7, health: 93, reach: 3, every: 1.6, effort: 3, fickle: true };
+const FIGHT_LOST = 45;
+const TROLL_GIRTH = 0.75;
+const TROLL_STRIDE = 0.8;
+
+const allowed = (x, z) => !deepWater(x, z) && !onBridge(x, z) && creep(x, z) < 0.1;
+const nothing = () => [];
+
+class Trolls {
+  /** The troll and the people in a fight, if there is one. */
+  skirmish = null;
+
+  /**
+   * @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear
+   * @param {{full:number, beaten:boolean}[]} kept what `pack` gave, one for each den
+   */
+  constructor(solidsNear, kept = []) {
+    this.solidsNear = solidsNear;
+    /** `full` is the hour until which a fed one leaves you alone. A beaten one does so for good. */
+    this.trolls = DENS.map((den, i) => ({
+      den, full: 0, beaten: false, ...kept[i], seen: false, size: 0.95 + hash2(i, 3, 71) * 0.1, ...this.#abed(den),
+    }));
+  }
+
+  #abed({ x, z, yaw }) {
+    return {
+      x, z, y: ground(x, z), yaw, mood: 'asleep', timer: 0, stir: 0, rest: 0, breath: Math.random() * SNORE_SECONDS, stride: 0, swing: 0,
+      curl: 1, sit: 0, raise: 0, bent: 0, munch: 0, blow: null, aim: null, lost: 0, angry: false, goal: null, chat: 0, trod: 0,
+    };
+  }
+
+  /** What is worth saving. Where they wander is not. */
+  pack() {
+    return this.trolls.map(({ full, beaten }) => ({ full, beaten }));
+  }
+
+  /** True while one is after you. */
+  get hunting() {
+    return this.trolls.some((troll) => troll.mood === 'hunting' || troll.mood === 'fighting' || (troll.mood === 'waking' && troll.angry));
+  }
+
+  /** True if one that is up, and not in a good mood, is this close. */
+  about(hero, reach) {
+    return this.trolls.some((troll) => troll.mood !== 'asleep' && !this.#peaceful(troll) && distance(troll, hero) < reach);
+  }
+
+  /** True where ponies won't go. */
+  scares(hero) {
+    return this.about(hero, PONY_FRIGHT);
+  }
+
+  /**
+   * @param {{night:boolean, hidden:boolean, pace:string, now:number, thicket:boolean, vigour:number}} sense
+   *   `now` counts hours since the first day. `vigour` is how much of your speed you have left.
+   * @returns {{cries:{kind:string,x,z,near:number}[], remark:string|null, hit:object|null, clash:boolean, wounded:boolean, won:boolean}}
+   *   `hit` is the troll whose blow landed on you.
+   */
+  update(dt, hero, sense) {
+    const news = { cries: [], remark: null, hit: null, clash: false, wounded: false, won: false };
+    this.now = sense.now;
+    for (const troll of this.trolls) {
+      const gap = distance(troll, hero);
+      if (gap > TROLL_FAR) {
+        if (troll.mood !== 'asleep') Object.assign(troll, this.#abed(troll.den));
+        continue;
+      }
+      troll.timer += dt;
+      troll.rest = Math.max(0, troll.rest - dt);
+      this.#act(troll, gap, dt, hero, sense, news);
+      this.#pose(troll, dt, gap, news);
+    }
+    return news;
+  }
+
+  /** A sword swings: that is a noise no troll sleeps through. */
+  rouse(hero) {
+    for (const troll of this.trolls) if (troll.mood === 'asleep' && !this.#peaceful(troll) && distance(troll, hero) < WAKERS.loud.reach) troll.stir = 2;
+  }
+
+  /** One that would take a cheese from you now. */
+  beggar(hero) {
+    return this.trolls.find((troll) => troll.mood !== 'asleep' && !this.#peaceful(troll) && distance(troll, hero) < TOSS) ?? null;
+  }
+
+  feed(troll) {
+    if (troll.mood === 'fighting') this.skirmish = null;
+    Object.assign(troll, { mood: 'eating', timer: 0, blow: null, angry: false, full: this.now + FULL_HOURS });
+  }
+
+  /** The one that is after you and close enough to hit back at. */
+  foe(hero) {
+    return this.trolls.find((troll) => troll.mood === 'hunting' && distance(troll, hero) < 7) ?? null;
+  }
+
+  /** @param {{x,z}[]} people you first, then your friends */
+  fight(troll, people) {
+    Object.assign(troll, { mood: 'fighting', timer: 0, blow: null });
+    this.skirmish = new Skirmish(people, [troll], TROLL_MIGHT);
+  }
+
+  /** Ends any chase or fight, and sends all of them to bed. */
+  scatter() {
+    this.skirmish = null;
+    for (const troll of this.trolls) Object.assign(troll, this.#abed(troll.den));
+  }
+
+  /** You can't walk through one. */
+  *solids() {
+    for (const { x, z, mood, size } of this.trolls) yield { x, z, solid: (mood === 'asleep' ? 1.45 : 0.8) * size };
+  }
+
+  draw(batches, hero) {
+    for (const troll of this.trolls) {
+      if (distance(troll, hero) > 260) continue;
+      poseTroll(batches, { ...troll, breath: Math.sin((troll.breath / SNORE_SECONDS) * TAU) });
+    }
+  }
+
+  // ---- what one is up to
+
+  #peaceful(troll) {
+    return troll.beaten || troll.full > this.now;
+  }
+
+  #senses({ angry }, gap, { hidden, thicket, pace }) {
+    const sight = hidden ? 0 : TROLL_SIGHT.far * (TROLL_SIGHT[pace] ?? 1) * (thicket ? TROLL_SIGHT.thicket : 1) * (angry ? 1.25 : 1);
+    return gap < Math.max(sight, TROLL_HEARING[pace] ?? 0);
+  }
+
+  #act(troll, gap, dt, hero, sense, news) {
+    if (troll.mood === 'asleep') this.#sleep(troll, gap, dt, hero, sense, news);
+    else if (troll.mood === 'waking') this.#wake(troll, gap, dt, hero, sense, news);
+    else if (troll.mood === 'hunting') this.#hunt(troll, gap, dt, hero, sense, news);
+    else if (troll.mood === 'fighting') this.#fight(troll, gap, dt, hero, news);
+    else if (troll.mood === 'eating') this.#eat(troll, gap, dt, hero, news);
+    else if (this.#notices(troll, gap, hero, sense)) this.#chase(troll, hero, news, 'trollChase');
+    else if (troll.mood === 'roaming') this.#roam(troll, gap, dt, hero, sense, news);
+    else this.#goHome(troll, dt, sense);
+  }
+
+  #notices(troll, gap, hero, sense) {
+    return !troll.rest && !this.#peaceful(troll) && distance(hero, troll.den) < LEASH && this.#senses(troll, gap, sense);
+  }
+
+  #sleep(troll, gap, dt, hero, { night, pace, thicket }, news) {
+    troll.yaw = dampAngle(troll.yaw, troll.den.yaw, 2, dt);
+    if (gap < KNOWN_AT && !troll.seen && !thicket) {
+      troll.seen = true;
+      news.remark = 'trollAsleep';
+    }
+    if (troll.beaten) return;
+    if (!this.#peaceful(troll)) {
+      const loud = pace === 'run' || pace === 'trot' || pace === 'gallop';
+      const noise = loud ? WAKERS.loud : pace === 'walk' ? WAKERS.walk : null;
+      const before = troll.stir;
+      troll.stir = Math.max(0, troll.stir + (noise && gap < noise.reach ? dt / noise.seconds : -dt * 0.25));
+      // Your knee in its ribs
+      if (pace !== 'still' && gap < 1.45 * troll.size + 0.55) troll.stir = 1;
+      if (before < 0.4 && troll.stir >= 0.4) this.#cry(news, 'grunt', troll, gap);
+      if (troll.stir >= 1) {
+        Object.assign(troll, { mood: 'waking', timer: 0, angry: true, stir: 0 });
+        this.#cry(news, 'roar', troll, gap);
+        news.remark = 'trollWoke';
+        return;
+      }
+    }
+    if (night) Object.assign(troll, { mood: 'waking', timer: 0, angry: false });
+  }
+
+  #wake(troll, gap, dt, hero, sense, news) {
+    if (troll.angry) troll.yaw = dampAngle(troll.yaw, headingTo(troll, hero), 3, dt);
+    if (troll.timer < RISE_SECONDS) return;
+    if (troll.angry && this.#senses(troll, gap, sense)) this.#chase(troll, hero, news);
+    else this.#leave(troll, sense.night ? 0 : 3);
+  }
+
+  #chase(troll, hero, news, remark = null) {
+    Object.assign(troll, { mood: 'hunting', timer: 0, angry: true, lost: 0, blow: null, aim: { x: hero.x, z: hero.z } });
+    if (!remark) return;
+    news.remark = remark;
+    this.#cry(news, 'roar', troll, distance(troll, hero));
+  }
+
+  /** Back to the den, or to wandering. */
+  #leave(troll, rest = LET_BE) {
+    Object.assign(troll, { mood: 'leaving', timer: 0, angry: false, blow: null, rest, goal: null });
+  }
+
+  #hunt(troll, gap, dt, hero, sense, news) {
+    const sensed = this.#senses(troll, gap, sense);
+    if (sensed) Object.assign(troll, { lost: 0, aim: { x: hero.x, z: hero.z } });
+    else troll.lost += dt;
+    if (troll.blow) {
+      this.#strike(troll, gap, dt, hero, sense, news);
+      return;
+    }
+    if (troll.lost > FORGET_SECONDS || distance(troll, troll.den) > LEASH || distance(hero, troll.den) > LEASH + 25) {
+      news.remark = 'trollGone';
+      this.#leave(troll);
+      return;
+    }
+    if (sensed && gap < BLOW.start && Math.abs(hero.y - troll.y) < 2.5) {
+      Object.assign(troll, { blow: 'raise', timer: 0 });
+      this.#cry(news, 'grunt', troll, gap);
+      return;
+    }
+    this.#go(troll, troll.aim, TROLL_PACE.hunt * clamp(sense.vigour, 0.4, 1), dt);
+  }
+
+  /** Both fists go up, hang there, and come down where you were a moment ago. */
+  #strike(troll, gap, dt, hero, { vigour }, news) {
+    const toHero = headingTo(troll, hero);
+    const coming = troll.blow === 'raise' && troll.timer < BLOW.aimed && gap > 1.7;
+    this.#go(troll, hero, coming ? TROLL_PACE.hunt * clamp(vigour, 0.4, 1) : 0, dt);
+    if (troll.blow === 'rest') {
+      if (troll.timer > troll.pause) Object.assign(troll, { blow: null, timer: 0 });
+      return;
+    }
+    if (troll.timer < BLOW.aimed) troll.yaw = dampAngle(troll.yaw, toHero, 6, dt);
+    if (troll.timer < BLOW.raise) return;
+    const off = Math.abs(Math.atan2(Math.sin(toHero - troll.yaw), Math.cos(toHero - troll.yaw)));
+    const hit = gap < BLOW.reach && off < BLOW.wide;
+    Object.assign(troll, { blow: 'rest', timer: 0, raise: 0, bent: 1, pause: hit ? BLOW.pleased : BLOW.rest });
+    this.#cry(news, 'stomp', troll, gap, 1.6);
+    if (hit) news.hit = troll;
+  }
+
+  #fight(troll, gap, dt, hero, news) {
+    const { skirmish } = this;
+    const [me] = skirmish.gang;
+    const foe = skirmish.foeOf(me)?.body ?? hero;
+    const blows = me.swing;
+    Object.assign(news, skirmish.update(dt));
+    if (me.swing > blows) {
+      Object.assign(troll, { raise: 0, bent: 1 });
+      this.#cry(news, 'stomp', troll, gap, 1.6);
+    }
+    const close = distance(troll, foe) < TROLL_MIGHT.reach - 0.5;
+    this.#go(troll, foe, close ? 0 : TROLL_PACE.fight, dt);
+    if (close) troll.yaw = dampAngle(troll.yaw, headingTo(troll, foe), 6, dt);
+    if (skirmish.won) {
+      this.skirmish = null;
+      troll.beaten = true;
+      news.won = true;
+      this.#cry(news, 'grunt', troll, gap);
+      this.#leave(troll);
+    } else if (gap > FIGHT_LOST) {
+      this.skirmish = null;
+      news.remark = 'trollGone';
+      this.#leave(troll);
+    }
+  }
+
+  #eat(troll, gap, dt, hero, news) {
+    this.#go(troll, troll, 0, dt);
+    troll.yaw = dampAngle(troll.yaw, headingTo(troll, hero), 1.5, dt);
+    troll.chat -= dt;
+    if (troll.chat < 0) {
+      troll.chat = 3.5;
+      this.#cry(news, 'purr', troll, gap);
+    }
+    if (troll.timer > MEAL_SECONDS) this.#leave(troll);
+  }
+
+  #roam(troll, gap, dt, hero, { night }, news) {
+    if (!night) {
+      this.#leave(troll, 0);
+      return;
+    }
+    if (this.#peaceful(troll) && gap < 12 && !troll.greeted) this.#cry(news, 'purr', troll, gap);
+    troll.greeted = gap < (troll.greeted ? 25 : 12);
+    if (!troll.goal || distance(troll, troll.goal) < 1 || troll.timer > 30) {
+      const [a, far] = [Math.random() * TAU, Math.sqrt(Math.random()) * ROAM];
+      const goal = { x: troll.den.x + Math.sin(a) * far, z: troll.den.z + Math.cos(a) * far };
+      // Now and then it stands, and looks at nothing.
+      Object.assign(troll, { goal: allowed(goal.x, goal.z) ? goal : troll.den, timer: 0, chat: Math.random() * 7 });
+    }
+    this.#go(troll, troll.goal, troll.timer < troll.chat ? 0 : TROLL_PACE.wander, dt);
+  }
+
+  #goHome(troll, dt, { night }) {
+    const home = distance(troll, troll.den);
+    // A beaten one goes to bed, whatever the hour.
+    if (night && !troll.beaten && !troll.rest && home < ROAM) Object.assign(troll, { mood: 'roaming', timer: 0, goal: null });
+    else if (home < 0.6) Object.assign(troll, { mood: 'asleep', timer: 0, stir: 0 });
+    else this.#go(troll, troll.den, TROLL_PACE.home, dt);
+  }
+
+  // ---- how it moves and sounds
+
+  #go(troll, goal, speed, dt) {
+    const solidsNear = speed ? this.solidsNear : nothing;
+    const before = { x: troll.x, z: troll.z };
+    strideTo(troll, goal, speed * going(troll.x, troll.z, 'foot'), dt, { allows: allowed, solidsNear, girth: TROLL_GIRTH, stride: TROLL_STRIDE });
+    troll.trod += distance(before, troll);
+  }
+
+  #pose(troll, dt, gap, news) {
+    const { mood, timer } = troll;
+    troll.breath += dt;
+    if (mood === 'asleep' && troll.breath > SNORE_SECONDS) this.#cry(news, 'snore', troll, gap);
+    troll.breath %= SNORE_SECONDS;
+    if (troll.trod > TROLL_STRIDE * Math.PI) {
+      troll.trod = 0;
+      this.#cry(news, 'stomp', troll, gap, mood === 'hunting' ? 0.9 : 0.5);
+    }
+    troll.curl = damp(troll.curl, mood === 'asleep' ? 1 : 0, mood === 'asleep' ? 1.6 : 2.6, dt);
+    troll.sit = damp(troll.sit, mood === 'eating' ? 1 : 0, 3, dt);
+    troll.munch = damp(troll.munch, mood === 'eating' && timer > 1 ? 0.75 + 0.25 * Math.sin(timer * 5) : 0, 8, dt);
+    troll.bent = damp(troll.bent, 0, 2.2, dt);
+    if (mood === 'asleep') troll.swing = 0;
+    const next = mood === 'fighting' ? this.skirmish?.gang[0].next ?? 9 : troll.blow === 'raise' ? BLOW.raise - timer : 9;
+    troll.raise = next < BLOW.raise ? smoothstep(0, 0.5, 1 - next / BLOW.raise) : damp(troll.raise, 0, 20, dt);
+  }
+
+  #cry(news, kind, { x, z }, gap, loud = 1) {
+    const near = clamp((1 - gap / TROLL_EARSHOT) * loud, 0, 1);
+    if (near > 0) news.cries.push({ kind, x, z, near });
   }
 }
 
@@ -8871,13 +9922,104 @@ class Cityscape {
   }
 }
 
+// ---- world/hollow.js
+/** Gnawbone Hollow: what the goblins built, and what they "found". */
+
+
+const POLE = '#6b4c36';
+const IRON = '#4b4a50';
+
+/** Where things stand, as [side, out] from the fire. The track and the bridge are on the far side of the pole. */
+const SHELTERS = [[-8.5, -2.5], [-5.5, -8.5], [-7.5, 5]];
+const HEAP = [-1.5, 8.2];
+const LOOKOUT = [8.5, 4];
+
+const goblinHeap = () => beside(placeById('goblins'), ...HEAP);
+
+function pot() {
+  const s = new Shape();
+  for (const a of [0.3, 2.4, 4.5]) s.limb([[Math.sin(a) * 1.05, -0.1, Math.cos(a) * 1.05, 0.06], [Math.sin(a) * -0.06, 2.15, Math.cos(a) * -0.06, 0.04]], 4, [0.42, 0.3, 0.21]);
+  return s.tube(0, 1.1, 0, 0.02, 0.02, 0.95, 3, IRON)
+    .ball(0, 0.85, 0, 0.56, 0.44, 0.56, IRON, { rows: 5, sides: 9 }).tube(0, 1.05, 0, 0.5, 0.56, 0.12, 9, '#5c5b62')
+    .tube(0, 1.13, 0, 0.47, 0.47, 0.05, 9, '#8a9a4a').tube(0.22, 1.1, 0.1, 0.03, 0.04, 0.62, 4, '#a07c50', { bendX: 0.25 });
+}
+
+/** Bent poles with whatever cloth there was. The open end is at +z. */
+function shelter() {
+  const s = new Shape();
+  const cloths = ['#7a6a86', '#a5743c', '#5f7a6a', '#8a4a44', '#b09a66'];
+  const rib = (z, tall) => [[-1.15, 0], [-0.8, tall * 0.7], [0, tall], [0.85, tall * 0.66], [1.15, 0]].map(([x, y]) => [x, y, z]);
+  const ribs = [rib(-1.3, 0.85), rib(-0.4, 1.25), rib(0.5, 1.4), rib(1.2, 1.3)];
+  const tone = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  for (let i = 0; i < 3; i++) {
+    for (let k = 0; k < 4; k++) {
+      const [a, b, c, d] = [ribs[i][k], ribs[i][k + 1], ribs[i + 1][k + 1], ribs[i + 1][k]];
+      const color = tone(cloths[(i * 3 + k * 2) % 5]);
+      s.leaf(a, b, c, color).leaf(a, c, d, color);
+    }
+  }
+  for (const r of [ribs[0], ribs[3]]) s.limb(r.map((p) => [...p, 0.05]), 4, [0.42, 0.3, 0.21]);
+  for (let k = 0; k < 3; k++) s.leaf(ribs[0][k], ribs[0][k + 1], ribs[0][4], tone(cloths[1]));
+  return s.box(0, 0.06, -0.1, 1.5, 0.12, 2, '#9a8a58');
+}
+
+/** Single boots, spoons, a cart wheel, and a very good chair leg. */
+function oddsAndEnds() {
+  const s = new Shape()
+    .ball(0, 0.05, 0, 1.35, 0.5, 1.15, '#6d5c48', { lump: 0.35, rows: 4, sides: 9 })
+    .ball(-0.35, 0.45, 0.1, 0.62, 0.38, 0.55, '#8a7a5c', { lump: 0.4, rows: 4, sides: 7 });
+  const wheel = [0.85, 0.7, 0.35];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const at = (r, b) => [wheel[0] + Math.sin(b) * r, wheel[1] + Math.cos(b) * r * 0.88, wheel[2] - Math.cos(b) * r * 0.45];
+    s.limb([[...at(0.72, a), 0.06], [...at(0.72, a + Math.PI / 4), 0.06]], 4, [0.52, 0.38, 0.26]);
+    if (i % 2) s.limb([[...at(0, a), 0.05], [...at(0.7, a), 0.035]], 4, [0.58, 0.44, 0.3]);
+  }
+  for (const [x, y, z, yaw, hex] of [[-0.9, 0.42, 0.55, 0.4, '#7a4a34'], [0.15, 0.62, 0.55, 2.2, '#4a3a42'], [-0.5, 0.86, -0.1, 4, '#8a5a3c'], [-1.15, 0.2, -0.5, 5.2, '#5d6a4a']]) {
+    s.box(x, y, z, 0.17, 0.12, 0.4, hex, { yaw }).tube(x - Math.sin(yaw) * 0.12, y, z - Math.cos(yaw) * 0.12, 0.09, 0.1, 0.3, 6, hex);
+  }
+  for (const [x, z, roll] of [[0.05, 0.3, 0.5], [0.4, -0.35, -0.6], [-0.75, -0.35, 0.9]]) {
+    s.tube(x, 0.5, z, 0.025, 0.02, 0.5, 4, '#c6ccd2', { roll }).ball(x - Math.sin(roll) * 0.55, 0.5 + Math.cos(roll) * 0.55, z, 0.09, 0.12, 0.04, '#dde2e6', { roll, rows: 3, sides: 6 });
+  }
+  return s.box(-0.4, 0.8, -0.4, 0.1, 0.75, 0.1, '#a8744a', { roll: 0.5 }).box(0.2, 0.5, -0.75, 0.5, 0.36, 0.36, '#9a734d', { yaw: 0.4, roll: 0.2 });
+}
+
+/** A crooked pole to look out from, with rungs, a basket and a flag that was a shirt. */
+function lookout() {
+  const s = new Shape().limb([[0, -0.4, 0, 0.16], [0.12, 2, 0.04, 0.14], [0.02, 4, -0.03, 0.12], [0.1, 6.4, 0, 0.06]], 6, [0.42, 0.3, 0.21]);
+  for (let i = 0; i < 8; i++) s.box(0.06, 0.55 + i * 0.5, 0, 0.72 - i * 0.03, 0.07, 0.07, i % 3 ? '#8d6a4a' : POLE, { roll: Math.sin(i * 2.3) * 0.14, yaw: Math.sin(i) * 0.3 });
+  s.tube(0.04, 4.45, 0, 0.5, 0.66, 0.62, 8, '#a08050').tube(0.04, 4.95, 0, 0.7, 0.7, 0.1, 8, '#7c5c40');
+  const cloth = [0.62, 0.3, 0.26];
+  return s.leaf([0.1, 6.3, 0], [0.1, 5.7, 0], [1.1, 5.95, 0.1, 0.8], cloth).leaf([0.1, 6.3, 0], [1.1, 5.95, 0.1, 0.8], [0.95, 6.35, 0.05, 0.8], cloth)
+    .leaf([0.4, 5.84, 0.03, 0.4], [0.7, 5.5, 0.03, 0.9], [0.72, 5.87, 0.06, 0.6], [0.7, 0.6, 0.4]);
+}
+
+const HOLLOW_SHAPES = { goblinPot: pot(), goblinShelter: shelter(), goblinHeap: oddsAndEnds(), goblinPole: lookout() };
+/** A small bundle with a knot, for whatever they have just taken. */
+const BUNDLE = new Shape().ball(0, 0.16, 0, 0.18, 0.16, 0.17, '#a5743c', { lump: 0.2, rows: 4, sides: 7 }).tube(0, 0.28, 0, 0.03, 0.09, 0.12, 5, '#c9b98a');
+
+/** @param {(name:string, x:number, z:number, yaw?:number, size?:number, solid?:number) => void} put @param {(x:number, z:number) => void} fire */
+function furnishHollow(put, fire) {
+  const hollow = placeById('goblins');
+  fire(hollow.x, hollow.z);
+  put('goblinPot', hollow.x, hollow.z, hollow.yaw, 1, 1);
+  SHELTERS.forEach((spot, i) => {
+    const { x, z } = beside(hollow, ...spot);
+    put('goblinShelter', x, z, Math.atan2(hollow.x - x, hollow.z - z) + (i - 1) * 0.3, 1, 1.2);
+  });
+  const heap = goblinHeap();
+  put('goblinHeap', heap.x, heap.z, hollow.yaw + 2.6, 1, 1.2);
+  const pole = beside(hollow, ...LOOKOUT);
+  put('goblinPole', pole.x, pole.z, hollow.yaw + 0.7, 1, 0.3);
+}
+
 // ---- world/furnish.js
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor', ...Object.keys(HOLLOW_SHAPES)];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -8971,6 +10113,8 @@ function furnish(batches) {
   fire(camp.x, camp.z);
   put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
+
+  furnishHollow(put, fire);
 
   // Clinker Forge
   const forge = placeById('forge');
@@ -10918,7 +12062,7 @@ const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES, ...HOLLOW_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
@@ -11260,7 +12404,7 @@ function growSites(cx, cz, out) {
     const tree = !crowded && roll < treeChance(spot);
     if (!tree && roll > 0.3) continue;
     if (roadEdge(x, z) < 2.4 || riverGap(x, z) < 19) continue;
-    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
+    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8) || DENS.some((den) => Math.hypot(x - den.x, z - den.z) < DEN_CLEARING)) continue;
     spot.y = height(x, z);
     if (spot.y < (spot.wet > 0.1 ? 0.05 : 2) || spot.y > 420) continue;
     spot.steep = Math.hypot(height(x + 1.5, z) - spot.y, height(x, z + 1.5) - spot.y) / 1.5;
@@ -11414,6 +12558,8 @@ function isInCity(x, z) {
   const far = Math.hypot(x - CITY.x, z - CITY.z);
   return far < CITY_WALL.radius + 2.5 && (isPaved(x, z) || far > CITY_WALL.radius - 2);
 }
+/** Around the goblins' fire, where six of them sleep. */
+const isTrampled = (x, z) => Math.hypot(x - placeById('goblins').x, z - placeById('goblins').z) < 5;
 
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
@@ -11422,7 +12568,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0 || isTrampled(x, z)) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;
@@ -11676,9 +12822,13 @@ const TALES = {
   mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
   city: ['Four Hundred Lamps', 'We queued at the gate of Lanthorn. There was nobody else in the queue.'],
   map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
+  trolls: ['A Boulder That Snores', 'Trolls sleep by day and walk by night. This one had moss on it, and opinions about cheese.'],
+  goblins: ['Twelve Hands', 'The goblins of Gnawbone Hollow took an interest in our bags.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
+/** How far the camera stays above the ground. */
+const CAMERA_ABOVE = 0.7;
 /** The edges of the picture turn blue below this much breath. */
 const TIRED = 0.2;
 /** Mats in the colours of their owners. */
@@ -11711,11 +12861,11 @@ function newHunch() {
 }
 
 /** Where a friend stands to fight: an arm's length from the foe, or where they are if they are down. */
-function besideFoe({ body, health }, foe) {
+function besideFoe({ body, health }, foe, length) {
   const { x, z, yaw } = body;
   if (!foe || health <= 0) return { x, z, yaw, pace: 0 };
   const gap = distance(body, foe.body) || 1;
-  const share = Math.max(0, gap - 1.2) / gap;
+  const share = Math.max(0, gap - length) / gap;
   return { x: x + (foe.body.x - x) * share, z: z + (foe.body.z - z) * share, yaw: Math.atan2(foe.body.x - x, foe.body.z - z), pace: 5.5 };
 }
 
@@ -11807,6 +12957,7 @@ class Game {
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
+      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(),
     });
   }
 
@@ -11840,7 +12991,7 @@ class Game {
     if (this.mode !== 'title') {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
-          armed: Boolean(this.story.flags.swords), fighters: this.bandits.skirmish?.people ?? this.wolves.guards,
+          armed: Boolean(this.story.flags.swords), fighters: this.skirmish?.people ?? this.wolves.guards,
           drawn: this.time - this.swungAt < SHEATHE, strike: clamp(1 - (this.time - this.swungAt) / SWING_TIME, 0, 1),
         } });
     }
@@ -11851,6 +13002,8 @@ class Game {
     this.mickle.draw(batches);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
+    this.trolls.draw(batches, hero);
+    this.goblins.draw(batches, hero);
     this.wolves.draw(batches, renderer.dots, hero, night);
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
@@ -11866,6 +13019,16 @@ class Game {
       seeThrough: this.mode !== 'title',
       effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uHungry: this.hungry, uShade: this.fadeUp },
     });
+  }
+
+  /** The fight that goes on now, whoever it is with. */
+  get skirmish() {
+    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.trolls.skirmish;
+  }
+
+  /** True while somebody is after you who could be right behind you. Threshers and wolves have rules of their own. */
+  get hunted() {
+    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.goblins.hunting || this.trolls.hunting;
   }
 
   // ---- one step of play
@@ -11931,8 +13094,8 @@ class Game {
     const safe = this.#isSafe();
     const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
-    this.chased = rode.chasing;
-    this.fear = damp(this.fear, rode.chasing ? 0.45 : this.wolves.threat * 0.5, 2, dt);
+    this.chased = rode.chasing || this.trolls.hunting || this.goblins.hunting;
+    this.fear = damp(this.fear, rode.chasing ? 0.45 : this.trolls.hunting ? 0.25 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
     if (rode.watched) this.#remark('watched');
     if (rode.sighted) this.#first('thresher', 'thresher');
@@ -11968,9 +13131,88 @@ class Game {
       this.sound.pick();
       this.#remark('squashed');
     }
-    const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || ['chasing', 'fighting'].includes(this.bandits.mood);
+    Object.assign(sense, { thicket: inThicket(hero.x, hero.z), vigour: this.weariness.vigour * this.hunger.vigour });
+    this.#meetTrolls(dt, { ...sense, now: clock.day * 24 + clock.hour });
+    this.#meetGoblins(dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
+    const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || this.hunted;
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
     this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
+  }
+
+  #meetTrolls(dt, sense) {
+    const { trolls, party, party: { hero } } = this;
+    const news = trolls.update(dt, hero, sense);
+    this.#cries(news.cries);
+    if (news.remark) {
+      this.#remark(news.remark);
+      this.story.flags.trolls = true;
+      this.#tell('trolls');
+    }
+    if (party.riding && trolls.scares(hero)) {
+      party.dismount();
+      this.#remark('trollPonies');
+    }
+    if (news.hit) this.#hurt(news.hit, 17, 'Two fists like boulders, and then the sky, and then nothing.', 'trollHit');
+    if (news.clash) this.sound.clash();
+    if (news.wounded) this.#wound('You can wear down a hill, but not today.');
+    if (news.won) {
+      this.bag.add('cheese', 2);
+      this.#remark('trollBeaten');
+    }
+  }
+
+  #meetGoblins(dt, sense) {
+    const { goblins, bag, party: { hero } } = this;
+    const news = goblins.update(dt, hero, sense);
+    this.#cries(news.cries);
+    if (news.remark) this.#remark(news.remark);
+    if (goblins.hunting) this.#tell('goblins');
+    if (news.hail) this.#greetGoblins();
+    if (news.stole) {
+      bag.take(news.stole);
+      this.sound.pick();
+      this.#remark('goblinsStole');
+    }
+    if (news.pinch) {
+      this.party.knock(news.pinch.x, news.pinch.z, 3.5);
+      this.#remark('goblinsPinch');
+    }
+    if (news.hit) this.#hurt(news.hit, 5, 'Twelve small hands, and a good many elbows.', 'goblinsPinch');
+    if (news.clash) this.sound.clash();
+    if (news.wounded) this.#wound('Brought down by a heap of ears.');
+    if (news.won) this.#remark('goblinsBeaten');
+  }
+
+  async #greetGoblins() {
+    const { goblins } = this;
+    const effect = await this.#say(SCENES.goblins);
+    if (effect === 'tradeGoblins' && this.bag.share(GOBLIN_PRICE)) {
+      goblins.befriend('traded');
+      this.#remark('goblinsTraded');
+    } else if (effect === 'fightGoblins') this.#fight(goblins);
+    else if (effect === 'spookGoblins') {
+      if (!this.necklace.worn) this.#toggleNecklace();
+      goblins.spook();
+    } else goblins.chase();
+  }
+
+  /** What they stole lies on the heap. */
+  #takeBack() {
+    if (this.goblins.takeBack((item, many) => this.bag.add(item, many))) {
+      this.sound.pick();
+      this.#remark('tookBack');
+    } else this.#remark('full');
+  }
+
+  #feedTroll(troll) {
+    if (!this.bag.take('cheese')) return;
+    this.trolls.feed(troll);
+    this.sound.munch();
+    this.#remark('trollFed');
+  }
+
+  #cries(cries) {
+    for (const { kind, x, z, near } of cries) this.sound[kind](near, this.#sideOf({ x, z }));
   }
 
   #meetWolves(dt, sense) {
@@ -12066,21 +13308,24 @@ class Game {
     } else if (effect === 'payToll') {
       await this.#say(SCENES.noApples);
       this.bandits.chase();
-    } else if (effect === 'fight') this.#fight();
+    } else if (effect === 'fight') this.#fight(this.bandits);
     else if (effect === 'spookBandits') {
       if (!this.necklace.worn) this.#toggleNecklace();
       this.bandits.flee();
     } else this.bandits.chase();
   }
 
-  #fight() {
+  /** Everyone here against a gang, or against one troll. */
+  #fight(gang, troll) {
+    const people = [this.party.hero, ...this.party.friends];
     this.party.dismount();
-    this.bandits.fight([this.party.hero, ...this.party.friends]);
+    if (troll) gang.fight(troll, people);
+    else gang.fight(people);
   }
 
   /** F: a blow with your sword, if you have one. */
   #swing() {
-    const { bandits, party } = this;
+    const { bandits, goblins, trolls, party } = this;
     if (!this.story.flags.swords) {
       this.#remark('noSword');
       return;
@@ -12088,8 +13333,18 @@ class Game {
     if (party.riding || this.time - this.swungAt < SWING_TIME) return;
     this.swungAt = this.time;
     this.sound.swish();
-    if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight();
-    bandits.skirmish?.strike();
+    if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight(bandits);
+    // Goblins stand and fight only when four swords come at them.
+    if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
+    else goblins.startle(party.hero);
+    goblins.rouse(party.hero);
+    trolls.rouse(party.hero);
+    const troll = trolls.foe(party.hero);
+    if (troll) {
+      this.#fight(trolls, troll);
+      this.#remark(party.friends.length === FRIENDS.length ? 'trollFight' : 'trollTooFew');
+    }
+    this.skirmish?.strike();
     this.wolves.strike();
     if (this.threshers.nearest(party.hero) < 5) this.#remark('strawSword');
     if (this.grubkins.strike(party.hero)) {
@@ -12120,6 +13375,7 @@ class Game {
     await this.hud.fade(`${text} You wake where you last slept.`);
     this.threshers.scatter();
     this.wolves.scatter();
+    this.#endChases();
     this.hearts = 3;
     this.bag.pockets.apple = Math.max(0, this.bag.pockets.apple - 2);
     this.necklace.worn = false;
@@ -12129,6 +13385,12 @@ class Game {
     await new Promise((done) => setTimeout(done, 1700));
     this.hud.clearFade();
     this.busy = false;
+  }
+
+  #endChases() {
+    this.bandits.calm();
+    this.trolls.scatter();
+    this.goblins.scatter();
   }
 
   #recover(dt) {
@@ -12160,6 +13422,11 @@ class Game {
     for (const villager of this.#folk()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
+    const { trolls, goblins } = this;
+    const beggar = this.bag.count('cheese') ? trolls.beggar(hero) : null;
+    if (beggar) options.push({ gap: 0, label: 'Give the troll some cheese', run: () => this.#feedTroll(beggar) });
+    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded']));
+    if (goblins.lenient && goblins.loot) offer(goblinHeap(), 3, 'Take back your things', () => this.#takeBack());
     const way = this.ferry.offer(hero);
     if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
     if (way === 'haul') offer(hero, 1, 'Haul the ferry over', () => {
@@ -12179,7 +13446,7 @@ class Game {
     const { camp, bag } = this;
     if (camp?.ready) {
       if (!camp.lit && bag.count('wood') >= FIREWOOD) offer(camp, 5, 'Light a fire', () => this.#lightFire());
-      if (!this.wolves.near) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
+      if (!this.wolves.near && !this.hunted) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
     }
     if (!this.story.flags.together && !this.story.flags.fetched) offer(WAITING[0], 5, 'Talk to Brindle and Fig', () => this.#meetFriends());
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
@@ -12188,7 +13455,7 @@ class Game {
       if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
       else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
-    if (!options.length && !riding && !this.bandits.skirmish) {
+    if (!options.length && !riding && !this.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
       const idle = hero.pace === 'still' || this.chased;
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
@@ -12341,6 +13608,7 @@ class Game {
     const { hero } = this.party;
     return {
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
+      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
@@ -12357,6 +13625,7 @@ class Game {
     if (party.riding) return hero.grounded ? null : 'airborne';
     if (party.calling) return null;
     if (!this.story.flags.together && herd.gapTo(hero) > PONIES_APART) return 'apart';
+    if (this.trolls.scares(hero)) return 'troll';
     if (party.poniesRefuse()) return 'refuse';
     return herd.tooFar(party.members, hero).length ? 'far' : null;
   }
@@ -12366,6 +13635,7 @@ class Game {
     const no = this.#noRide();
     if (no === 'airborne') this.hud.remark('tansy', 'Land first, Pell.');
     else if (no === 'apart') this.hud.remark('tansy', 'The ponies are at Kettle Cottage, over the river.');
+    else if (no === 'troll') this.#remark('trollPonies');
     else if (no === 'refuse') this.#remark('ponies');
     else if (party.riding) party.dismount();
     else if (party.calling) party.calling = 0;
@@ -12379,7 +13649,7 @@ class Game {
   /** Why you can't camp here: a name in `choices.js`, or null. */
   #noCamp() {
     const { hero } = this.party;
-    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160) return 'danger';
+    if (this.calmFor < 4 || this.threshers.nearest(hero) < 160 || this.trolls.about(hero, 60)) return 'danger';
     if (distance(hero, CITY) < CITY.radius) return 'inCity';
     if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
     return roomGap(hero) < 1 ? 'indoors' : null;
@@ -12402,9 +13672,9 @@ class Game {
   #camping(dt) {
     const { camp, party } = this;
     const near = camp && !party.riding && distance(party.hero, camp) < CAMP_REACH;
-    const { skirmish } = this.bandits;
+    const { skirmish } = this;
     if (skirmish) {
-      party.stations = skirmish.people.slice(1).map((one) => besideFoe(one, skirmish.foeOf(one)));
+      party.stations = skirmish.people.slice(1).map((one) => besideFoe(one, skirmish.foeOf(one), skirmish.might.reach - 0.7));
       return;
     }
     party.stations = near ? party.friends.map((_, i) => camp.mat(i + 1)) : null;
@@ -12441,6 +13711,7 @@ class Game {
     this.wake = { x: hero.x, z: hero.z };
     this.threshers.scatter();
     this.wolves.scatter();
+    this.#endChases();
     if (this.camp) this.camp.lit = false;
     this.save();
     await new Promise((done) => setTimeout(done, 1500));
@@ -12585,12 +13856,18 @@ class Game {
     return this.camp?.lit ? [...this.fixtures.fires, { x: this.camp.x, z: this.camp.z, y: ground(this.camp.x, this.camp.z) + 0.5 }] : this.fixtures.fires;
   }
 
-  *#solidsNear(x, z) {
+  /** What stands still: the rest gets out of its own way. */
+  *#fixedNear(x, z) {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
     yield* this.fixtures.city.near(x, z);
-    yield* this.creepwood.solids;
     yield* this.mickle.solids;
+  }
+
+  *#solidsNear(x, z) {
+    yield* this.#fixedNear(x, z);
+    yield* this.creepwood.solids;
+    yield* this.trolls.solids();
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
@@ -12675,6 +13952,8 @@ class Game {
     this.ferry = new Ferry();
     this.mickle = new Mickle();
     this.citizens = new Citizens();
+    this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
+    this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
     this.mire = new Mire();
     this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
@@ -12725,6 +14004,9 @@ class Game {
     this.map.unpack(journey.map);
     this.ferry = new Ferry(journey.ferry);
     this.mickle = new Mickle(journey.mickle);
+    this.bandits = new Bandits(journey.bandits);
+    this.trolls = new Trolls((x, z) => this.#fixedNear(x, z), journey.trolls);
+    this.goblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.goblins);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -12744,7 +14026,7 @@ class Game {
     const { renderer } = this;
     this.batches = {};
     for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: !DECKS.has(name), warp: WARP[name] });
-    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire };
+    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire, bundle: BUNDLE };
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }
@@ -12771,11 +14053,22 @@ class Game {
     const free = indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
     camera.shown = damp(camera.shown, free, free < camera.shown ? 12 : 4, dt);
     // Close behind you it looks down over your head.
-    const tilt = free < far ? Math.max(pitch, 0.62 - free * 0.06) : pitch;
+    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' ? -1 : this.#riseBehind(free));
     camera.shownPitch = damp(camera.shownPitch ?? tilt, tilt, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);
     const flat = Math.cos(camera.shownPitch);
     this.look = [-Math.sin(camera.yaw) * flat, -Math.sin(camera.shownPitch), -Math.cos(camera.yaw) * flat];
+  }
+
+  /** How steeply the camera has to look down to see you over the ground behind you. */
+  #riseBehind(far) {
+    const { camera, party: { hero } } = this;
+    const from = (camera.height ?? hero.y) + EYE_HEIGHT;
+    return Math.max(...[0.35, 0.65, 1].map((part) => {
+      const back = far * part;
+      const rise = ground(hero.x + Math.sin(camera.yaw) * back, hero.z + Math.cos(camera.yaw) * back) + CAMERA_ABOVE - from;
+      return Math.min(Math.atan2(rise, back), 1);
+    }));
   }
 
   #eye() {
@@ -12784,7 +14077,7 @@ class Game {
     const look = this.look ?? [0, 0, -1];
     const at = [hero.x, (camera.height ?? hero.y) + rise, hero.z];
     const eye = at.map((v, i) => v - look[i] * camera.shown);
-    eye[1] = Math.max(eye[1], ground(eye[0], eye[2]) + 0.7, 0.8);
+    eye[1] = Math.max(eye[1], ground(eye[0], eye[2]) + CAMERA_ABOVE, 0.8);
     return eye;
   }
 }

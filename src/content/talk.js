@@ -5,11 +5,12 @@
  */
 
 import { CITY_NAMES } from './city.js';
+import { TROUBLE_REMARKS, TROUBLE_SCENES, TROUBLE_TALK } from './trouble.js';
 
 export const NAMES = {
   ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
-  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
+  hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
 };
 
 export const INTRO = {
@@ -78,6 +79,7 @@ export const SMITH = { id: 'smith', look: 'smith', talk: [
 
 /** Friends' talk. The first unheard match wins, then the idle lines take turns. */
 export const FRIEND_TALK = [
+  ...TROUBLE_TALK,
   { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
   { id: 'wolvesNow', repeat: true, when: (c) => c.wolves, lines: [['tansy', 'Do not run. Stay close and walk. They want somebody who is by themselves.']] },
@@ -109,6 +111,7 @@ export const FRIEND_TALK = [
 ];
 
 export const SCENES = {
+  ...TROUBLE_SCENES,
   together: {
     lines: [
       ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
@@ -121,17 +124,7 @@ export const SCENES = {
       ['fig', 'Gravy told me she is ready. Gravy is mine.'],
     ],
   },
-  bandits: {
-    lines: [['bandit', "Evening, evening. Small travellers, and not one big one among you. That's a toll, that is. Three apples."], ['tansy', 'That is not a real toll.'], ['bandit', "It's as real as this stick."]],
-    choices: [
-      { label: 'Pay three apples', effect: 'payToll', lines: [['bandit', 'Lovely. Mind how you go. And if you see straw on the wind, get behind a river.']] },
-      { label: 'Draw your swords', effect: 'fight', when: (c) => c.flags.swords, lines: [['bandit', 'Oh, they have got cutlery. Lads! They have got CUTLERY!']] },
-      { label: 'Run for it', effect: 'runFromBandits' },
-      { label: 'Put on the necklace', effect: 'spookBandits', lines: [['bandit', "Where'd... there was somebody THERE. Joss does not do ghosts. Joss is LEAVING."]] },
-    ],
-  },
   noApples: { lines: [['bandit', "That's not three apples. That is a hopeful face. Get them, lads!"]] },
-  banditsFriendly: { lines: [['bandit', 'You again! No toll for regulars. Sit by the fire if you want it.']] },
   creepClosing: { lines: [['fig', "Pell. That tree was further away. I'm certain that tree was further away."], ['tansy', 'Everyone keep looking at them. They stop when you look.']] },
   rescue: {
     lines: [
@@ -159,6 +152,7 @@ export const SCENES = {
 
 /** Short remarks that appear without stopping the game. */
 export const REMARKS = {
+  ...TROUBLE_REMARKS,
   thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
   hooves: [
     ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
@@ -173,7 +167,7 @@ export const REMARKS = {
   pulledOut: [['tansy', 'Got you. Nobody is to do that again.'], ['brindle', 'There. All of you, and both boots. Mostly.'], ['fig', 'We pulled and it made a NOISE.']],
   noSword: [['tansy', 'With what? Our bare hands?'], ['brindle', 'We have three pots. We have no sword.']],
   strawSword: [['tansy', 'It goes straight through the straw! Run!'], ['brindle', "You can't hurt straw! Water!"]],
-  won: [['tansy', 'Ha! And stay off the road!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
+  won: [['tansy', 'Ha! And it was never your bridge!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
   windy: [['tansy', "It's wide open here. It could get windy."], ['brindle', 'No bushes, no bank, no wall. We will feel the wind tonight.']],
   noWood: [['tansy', "We've no wood for a fire. It will be cold without one. Trees have sticks."], ['brindle', 'Three good sticks make a fire. We do not have three good sticks.']],
   campStart: [['tansy', 'Mats out, everyone. Give us half a minute.'], ['brindle', 'Here will do nicely. Let me find the flat bits.']],

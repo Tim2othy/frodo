@@ -2,13 +2,14 @@
 
 import { TAU, placed } from '../core/math.js';
 import { Cityscape } from './cityfurnish.js';
+import { HOLLOW_SHAPES, furnishHollow } from './hollow.js';
 import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
 import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'gatePosts', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor', ...Object.keys(HOLLOW_SHAPES)];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -102,6 +103,8 @@ export function furnish(batches) {
   fire(camp.x, camp.z);
   put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
+
+  furnishHollow(put, fire);
 
   // Clinker Forge
   const forge = placeById('forge');

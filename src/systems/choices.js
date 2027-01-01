@@ -7,7 +7,7 @@ const MEALS = { apple: 'an apple' };
 const OBSTACLES = {
   danger: 'Something is too close', noTime: 'Something is too close', notHungry: 'Nobody is hungry', noFood: 'Nothing to eat',
   wet: 'Only on dry land', indoors: 'Not in your house', inCity: 'Not in the city',
-  airborne: 'Land first', apart: 'At Kettle Cottage', refuse: "They won't come in here", far: 'Out of earshot',
+  airborne: 'Land first', apart: 'At Kettle Cottage', refuse: "They won't come in here", troll: 'Not with a troll about', far: 'Out of earshot',
   riding: 'You are riding',
 };
 

@@ -41,10 +41,12 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
 | `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
 | `src/world/models.js`, `raft.js` | Shapes of huts, rocks and landmarks; of the ferry |
+| `src/world/hollow.js` | The goblins' camp |
+| `src/content/trouble.js` | What is said about trolls, goblins and the bandits' bridge |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
 | `src/actors/` | Figures, the party's movement, and the ponies |
-| `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
+| `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, trolls, goblins, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
 | `src/systems/citizens.js` | People in the streets of the city |

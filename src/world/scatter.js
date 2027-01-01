@@ -7,7 +7,7 @@ import {
 } from './land.js';
 import { CITY_WALL, isPaved } from './city.js';
 import { thicket } from './cover.js';
-import { HOME, PLACES } from './places.js';
+import { DENS, DEN_CLEARING, HOME, PLACES, placeById } from './places.js';
 import { treeNames, variantFor } from './trees.js';
 
 const CELL = 64;
@@ -289,7 +289,7 @@ function growSites(cx, cz, out) {
     const tree = !crowded && roll < treeChance(spot);
     if (!tree && roll > 0.3) continue;
     if (roadEdge(x, z) < 2.4 || riverGap(x, z) < 19) continue;
-    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
+    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8) || DENS.some((den) => Math.hypot(x - den.x, z - den.z) < DEN_CLEARING)) continue;
     spot.y = height(x, z);
     if (spot.y < (spot.wet > 0.1 ? 0.05 : 2) || spot.y > 420) continue;
     spot.steep = Math.hypot(height(x + 1.5, z) - spot.y, height(x, z + 1.5) - spot.y) / 1.5;
@@ -443,6 +443,8 @@ function isInCity(x, z) {
   const far = Math.hypot(x - CITY.x, z - CITY.z);
   return far < CITY_WALL.radius + 2.5 && (isPaved(x, z) || far > CITY_WALL.radius - 2);
 }
+/** Around the goblins' fire, where six of them sleep. */
+const isTrampled = (x, z) => Math.hypot(x - placeById('goblins').x, z - placeById('goblins').z) < 5;
 
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
@@ -451,7 +453,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0 || isTrampled(x, z)) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;
