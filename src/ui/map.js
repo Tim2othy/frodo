@@ -79,6 +79,12 @@ export class WorldMap {
     }
   }
 
+  // STUB for the city: replace it with the version of the map helper.
+  /** The mapmaker's map: all land this side of the mountains' foothills. */
+  study() {
+    for (let row = 0; row < ROWS; row++) this.seen.fill(1, row * COLUMNS, row * COLUMNS + (2400 - WEST) / SQUARE);
+  }
+
   knows(x, z) {
     const column = Math.floor((x - WEST) / SQUARE);
     const row = Math.floor((z - NORTH) / SQUARE);

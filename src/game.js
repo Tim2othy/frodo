@@ -9,6 +9,7 @@ import { Renderer } from './gfx/renderer.js';
 import { nightAt, skyAt } from './gfx/sky.js';
 import { Bag } from './systems/bag.js';
 import { CAMP_REACH, Camp, FIREWOOD } from './systems/camp.js';
+import { Citizens } from './systems/citizens.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
 import { Ferry } from './systems/ferry.js';
@@ -25,6 +26,7 @@ import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
 import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
+import { INN_DOOR } from './world/city.js';
 import { createCountry } from './world/country.js';
 import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, sillGap, wilds } from './world/land.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
@@ -35,6 +37,7 @@ import { DECKS } from './world/raft.js';
 import { paintWater } from './world/rivers.js';
 import { Scatter } from './world/scatter.js';
 import { Terrain } from './world/terrain.js';
+import { ROOMS, roomAt, roomGap } from './world/walls.js';
 
 const DETAIL = { low: [3, 0.35], medium: [5, 0.75], high: [7, 1] };
 const TALES = {
@@ -50,6 +53,8 @@ const TALES = {
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
   ferry: ['Hand Over Hand', 'We pulled ourselves across the Sill on a raft. Nobody fell in.'],
   mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
+  city: ['Four Hundred Lamps', 'We queued at the gate of Lanthorn. There was nobody else in the queue.'],
+  map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
@@ -186,6 +191,7 @@ export class Game {
     const { input, party } = this;
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
+    this.fixtures.city.show(party.hero);
     this.#menuKeys();
     this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
@@ -205,8 +211,8 @@ export class Game {
     const lamps = this.fixtures.lights.filter((l) => (!l.night || night > 0.3) && Math.hypot(l.x - hero.x, l.z - hero.z) < 90)
       .map((l) => ({ ...l, color: l.color.map((c) => c * (l.night ? night : 1) * (1 + Math.sin(this.time * 9 + l.x) * 0.04)) }));
 
-    const indoors = this.mode !== 'title' && distance(hero, HOME) < HOME.radius;
-    if (!indoors) batches.homeRoof.add(placed(HOME.x, ground(HOME.x, HOME.z), HOME.z, HOME.door));
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
+    for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
@@ -224,6 +230,7 @@ export class Game {
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
     if (necklace.moths > 0.05) lamps.push({ x: hero.x, y: hero.y + 1.2, z: hero.z, reach: 4 + necklace.moths * 7, color: [0.5, 0.55, 0.9].map((c) => c * necklace.moths) });
+    this.fixtures.city.glimmer(renderer.dots, hero, this.time, night);
     drawMotes(renderer.dots, hero, this.time, night, { chimneys: this.fixtures.chimneys, fires: this.#fires() });
 
     this.hud.follow(this.#headOf(this.hud.speaker));
@@ -260,6 +267,7 @@ export class Game {
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
+    this.citizens.update(dt, hero, clock.isNight);
     party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
@@ -503,7 +511,7 @@ export class Game {
       const gap = distance(at, hero);
       if (gap < reach) options.push({ gap: gap / reach, label, run });
     };
-    for (const villager of this.#folk()) if (villager.talk) offer(villager, 2.4, `Talk to ${['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1)}`, () => this.#talkTo(villager));
+    for (const villager of this.#folk()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
     const way = this.ferry.offer(hero);
@@ -513,6 +521,7 @@ export class Game {
       this.#remark('ferryHaul');
     });
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
+    offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
       await this.#say(SCENES.mine);
@@ -603,8 +612,10 @@ export class Game {
     const script = special ?? plain[count % plain.length];
     if (special) this.toldSpecial.set(special, this.clock.day);
     else this.told.set(villager.id, count + 1);
-    await this.#say(script);
+    const choice = await this.#say(script);
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
+    if (choice === 'swapApples') this.#swapApples();
+    if (script.effect === 'giveMap') this.#takeMap();
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
@@ -614,6 +625,20 @@ export class Game {
       this.story.flags.hermit = true;
       this.#tell('hermit');
     }
+  }
+
+  /** Three apples for a loaf and a cheese. */
+  #swapApples() {
+    if (!this.bag.take('apple', 3)) return;
+    for (const item of ['bread', 'cheese']) this.#pocket(item, 1);
+  }
+
+  /** The mapmaker's gift. */
+  #takeMap() {
+    this.story.flags.goodMap = true;
+    this.map.study();
+    this.#tell('map');
+    this.hud.remark(null, `Press ${this.input.label('map')} to open the map.`);
   }
 
   #chat() {
@@ -663,7 +688,11 @@ export class Game {
       this.hud.remark('tansy', 'Not here. Not with that about.');
       return;
     }
-    if (hero.y < 0.6 || onBridge(hero.x, hero.z) || distance(hero, HOME) < HOME.radius + 1) {
+    if (distance(hero, CITY) < CITY.radius) {
+      this.hud.remark('tansy', 'On the cobbles? There is an inn by the square.');
+      return;
+    }
+    if (hero.y < 0.6 || onBridge(hero.x, hero.z) || roomGap(hero) < 1) {
       this.hud.remark('tansy', 'Not here. Somewhere flat and dry.');
       return;
     }
@@ -809,6 +838,7 @@ export class Game {
       this.story.found.add(at.id);
       if (first || this.at !== undefined) this.hud.place(at.name, at.text);
       if (first && at.id !== 'town') this.sound.found();
+      if (at.id === 'city') this.#tell('city');
     }
     this.at = at?.id ?? null;
     const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
@@ -825,7 +855,7 @@ export class Game {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }];
+    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
     return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
   }
 
@@ -835,7 +865,7 @@ export class Game {
       const gap = distance(f, hero);
       if (gap > 200) continue;
       const yaw = gap < 5 ? Math.atan2(hero.x - f.x, hero.z - f.z) : f.yaw;
-      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: this.time * 1.3 + f.x, swing: 0.07, size: f.size ?? 1.05 });
+      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: f.stride ?? this.time * 1.3 + f.x, swing: f.swing ?? 0.07, size: f.size ?? 1.05 });
     }
   }
 
@@ -855,6 +885,7 @@ export class Game {
   *#solidsNear(x, z) {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
+    yield* this.fixtures.city.near(x, z);
     yield* this.creepwood.solids;
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
@@ -927,6 +958,7 @@ export class Game {
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
+    this.citizens = new Citizens();
     this.mire = new Mire();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
@@ -1001,7 +1033,7 @@ export class Game {
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope'].map((name) => this.batches[name]);
   }
 
   // ---- camera
@@ -1015,9 +1047,9 @@ export class Game {
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       if (!this.dialogue.open) camera.yaw -= input.direction().x * 0.95 * dt;
     }
-    const indoors = distance(hero, HOME) < HOME.radius && this.mode !== 'title';
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
     const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;
-    const far = this.mode === 'title' ? 30 : (indoors ? 6.6 : camera.far) + (this.party.riding ? 3.5 : 0);
+    const far = this.mode === 'title' ? 30 : (indoors ? indoors.radius + 3.1 : camera.far) + (this.party.riding ? 3.5 : 0);
     camera.shown = damp(camera.shown, far, 4, dt);
     camera.shownPitch = damp(camera.shownPitch ?? pitch, pitch, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);

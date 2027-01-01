@@ -1,6 +1,7 @@
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 import { TAU, placed } from '../core/math.js';
+import { Cityscape } from './cityfurnish.js';
 import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
 import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
@@ -12,7 +13,7 @@ const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
 /**
- * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[]}}
+ * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[], city: Cityscape}}
  *   lights with `night: true` only shine after dark
  */
 export function furnish(batches) {
@@ -120,5 +121,6 @@ export function furnish(batches) {
   solids.push({ x: mine.x + 7.6, z: mine.z, solid: 4.2 }, { x: mine.x + 5.3, z: mine.z - 3.8, solid: 2 }, { x: mine.x + 5.3, z: mine.z + 3.8, solid: 2 });
   light(mine.x + 2, mine.z, 2.2, 12, LAMP_LIGHT, false);
 
-  return { solids, lights, chimneys, fires };
+  const city = new Cityscape(batches);
+  return { solids, lights: [...lights, ...city.lights], chimneys: [...chimneys, ...city.chimneys], fires, city };
 }

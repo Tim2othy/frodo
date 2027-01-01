@@ -3,7 +3,7 @@
 import { clamp, damp, dampAngle, distance, smoothstep } from '../core/math.js';
 import { creep, deepWater, ground, keepInside, onBridge } from '../world/land.js';
 import { going } from '../world/going.js';
-import { HOME } from '../world/places.js';
+import { inWall, offWalls, roomGap } from '../world/walls.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
 import { Herd } from './ponies.js';
 
@@ -19,7 +19,6 @@ const CRUMB = 0.25;
 const RADIUS = 0.34;
 /** How much of each step a bush turns aside, and how much it takes away, on foot and on a pony. */
 const BRUSH = { foot: { aside: 0.85, drag: 0.3 }, pony: { aside: 0.4, drag: 0.12 } };
-const DOOR_HALF = 0.22;
 
 export const FRIENDS = ['tansy', 'brindle', 'fig'];
 /** Where each friend walks: metres back along your trail, and metres to the side. */
@@ -227,15 +226,7 @@ export class Party {
       next.x = x + ((next.x - x) / gap) * (solid + radius);
       next.z = z + ((next.z - z) / gap) * (solid + radius);
     }
-    const [hx, hz] = [next.x - HOME.x, next.z - HOME.z];
-    const fromHome = Math.hypot(hx, hz);
-    const offDoor = Math.atan2(Math.sin(Math.atan2(hx, hz) - HOME.door), Math.cos(Math.atan2(hx, hz) - HOME.door));
-    if (Math.abs(fromHome - HOME.radius) < 0.46 && Math.abs(offDoor) > DOOR_HALF) {
-      const wasInside = distance(this.hero, HOME) < HOME.radius;
-      const to = HOME.radius + (wasInside ? -0.46 : 0.46);
-      next.x = HOME.x + (hx / fromHome) * to;
-      next.z = HOME.z + (hz / fromHome) * to;
-    }
+    offWalls(next, this.hero, radius);
   }
 
   #fall(dt, jump) {
@@ -278,7 +269,7 @@ export class Party {
     const aside = (by) => ({
       x: crumb.x - ((crumb.z - older.z) / length) * by, z: crumb.z + ((crumb.x - older.x) / length) * by, up: crumb.up,
     });
-    const room = smoothstep(HOME.radius + 1, HOME.radius + 4, distance(crumb, HOME));
+    const room = smoothstep(1, 4, roomGap(crumb));
     const wanted = this.#isFree(aside(side * spread)) ? side * spread * room : 0;
     friend.side = damp(friend.side, wanted, 3, dt);
     const spot = aside(friend.side);
@@ -286,7 +277,7 @@ export class Party {
   }
 
   #isFree({ x, z }) {
-    if (deepWater(x, z) || onBridge(x, z)) return false;
+    if (deepWater(x, z) || onBridge(x, z) || inWall(x, z, RADIUS)) return false;
     for (const thing of this.solidsNear(x, z)) {
       if (thing.solid && Math.hypot(x - thing.x, z - thing.z) < thing.solid + RADIUS) return false;
     }
@@ -314,6 +305,6 @@ export class Party {
 
   /** True where the ponies refuse to go. */
   poniesRefuse() {
-    return creep(this.hero.x, this.hero.z) > 0.2 || distance(this.hero, HOME) < HOME.radius + 1;
+    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1;
   }
 }

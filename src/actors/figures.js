@@ -2,6 +2,7 @@
 
 import { jointed, lerp, placed } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
+import { cityFolk } from './cityfolk.js';
 
 const EYE = '#2a2024';
 
@@ -152,6 +153,7 @@ export const FIGURES = {
   villagerC: folk('#b8879a', '#f2ead8', '#e3b48e', '#a5543c', 'kerchief', '#e0b84a'),
   bandit: folk('#4a4448', '#7c3a30', '#c9966e', '#3a2c2c', 'kerchief', '#7c3a30'),
   smith: folk('#5b4a42', '#a5543c', '#b98058', '#3a2c2c', 'kerchief', '#7c3a30'),
+  ...cityFolk(folk),
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
