@@ -37,8 +37,6 @@ The game saves by itself, in the browser.
 
 - **Go anywhere.** Town is green and safe. The further you go, the wilder and thicker the
   forest gets.
-- **Every journey has its own country.** Hills, woods, bogs and roads are different each
-  time you start over.
 - **The necklace hides you, but it calls moths.** After a while the moths show
   hunters where you are. Take it off and they drift away.
 - **Threshers** are scarecrows on straw horses, and they are looking for you. You hear
@@ -46,6 +44,8 @@ The game saves by itself, in the browser.
   seen you, only water will save you.
 - **Two dry ways over the river:** the bridge, and a raft on a rope further south. You
   pull it across yourself, and no Thresher can follow.
+- **No bridge in sight.** The second river, the Mickle, is too deep to wade. There are four ways
+  over it, and something is wrong with each. Your friends say what they suspect; you choose.
 - **Riders listen.** If one stops, it heard something. Keep still: it only guesses where you
   are. Big roads have the most riders, bogs almost none.
 - **Mind the bog.** Green humps hold you, black peat does not.
