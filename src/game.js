@@ -11,6 +11,7 @@ import { Bag } from './systems/bag.js';
 import { CAMP_REACH, Camp, FIREWOOD } from './systems/camp.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
+import { Hunger } from './systems/hunger.js';
 import { Mire, firmGround } from './systems/mire.js';
 import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
@@ -51,6 +52,8 @@ const TIRED = 0.2;
 const MAT_COLORS = { pell: [0.36, 0.62, 0.58], tansy: [0.85, 0.58, 0.3], brindle: [0.5, 0.43, 0.65], fig: [0.55, 0.68, 0.36] };
 /** A pony's bags can be reached from this far. */
 const SADDLE_REACH = 7;
+/** Close enough to a fire to warm your food. */
+const FIRESIDE = 6;
 /** Metres between complaints about the distance. */
 const LONG_TRIP = 1100;
 /** How wrong your idea of where the smith lives can be, in metres. */
@@ -177,7 +180,7 @@ export class Game {
     const { hero } = this.party;
     saveJourney({
       seed: this.seed, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
-      pockets: this.bag.pockets, saddle: this.bag.saddle, awake: this.weariness.awake, friends: this.party.friends.map((f) => f.name),
+      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(),
@@ -190,7 +193,7 @@ export class Game {
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
     this.#menuKeys();
-    if (this.dialogue.open) this.dialogue.update(dt, input);
+    this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);
@@ -233,7 +236,7 @@ export class Game {
       terrain: this.terrain, focus: [hero.x, hero.y + 1, hero.z], feet: [hero.x, hero.y, hero.z], lamps, time: this.time,
       mist: this.creepwood.gloom * 0.016 + this.creepwood.dread * 0.05,
       seeThrough: this.mode !== 'title',
-      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uShade: this.fadeUp },
+      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uHungry: this.hungry, uShade: this.fadeUp },
     });
   }
 
@@ -245,18 +248,22 @@ export class Game {
     const talking = this.dialogue.open;
     const held = talking || this.busy || this.creepwood.mood === 'caught';
     if (!held) {
-      this.weariness.update(clock.update(dt));
+      const hours = clock.update(dt);
+      this.weariness.update(hours);
+      this.hunger.update(hours, clock.hour);
       if (input.wasPressed('necklace')) this.#toggleNecklace();
       if (input.wasPressed('swing')) this.#swing();
       if (input.wasPressed('pony')) this.#togglePonies();
       if (input.wasPressed('rest')) this.#makeCamp();
+      if (input.wasPressed('eat')) this.#eat();
     }
     const wasUp = !hero.grounded;
     const jump = !held && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
+    this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.mire.ease });
+    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -275,7 +282,8 @@ export class Game {
     if (!held) this.#mutter(dt);
     this.#recover(dt);
     this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
-    this.hud.update({ clock, bag: this.bag, necklace, input });
+    this.hungry = damp(this.hungry, this.hunger.edge, 1.5, dt);
+    this.hud.update({ necklace, input });
     this.hud.hints(input, this.time < this.hintsUntil && !talking);
     this.sound.update(dt, {
       river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: this.creepwood.dread,
@@ -455,10 +463,7 @@ export class Game {
     this.munch = this.hearts < 3 && this.calmFor > 6 && this.bag.count('apple') > 0 ? (this.munch ?? 0) + dt : 0;
     if (this.munch > 3) {
       this.munch = 0;
-      this.bag.take('apple');
-      this.hearts++;
-      this.sound.pick();
-      this.#remark('apple');
+      this.#serve('apple');
     }
   }
 
@@ -530,10 +535,34 @@ export class Game {
     return true;
   }
 
+  /** T: a meal of the most sensible thing at hand. */
+  #eat() {
+    const item = this.hunger.choose(this.bag);
+    if (this.calmFor < 4) this.#remark('noTime');
+    else if (!this.hunger.peckish) this.#remark('notHungry');
+    else if (!item) this.#remark('noFood');
+    else this.#serve(item);
+  }
+
+  /** Everyone here shares one thing. `from` is the store it comes out of, if that matters. */
+  #serve(item, from) {
+    const warm = this.#fires().some((fire) => distance(fire, this.party.hero) < FIRESIDE);
+    const remark = this.hunger.famished ? 'relief' : warm ? 'fireside' : item;
+    this.bag.take(item, 1, from && [from]);
+    this.hunger.eat(item, warm);
+    if (item === 'apple') this.hearts = Math.min(3, this.hearts + 1);
+    this.story.flags.ate = true;
+    this.sound.munch();
+    this.#remark(remark);
+  }
+
   async #meetFriends() {
     this.story.flags.fetched = true;
     await this.#say(SCENES.together);
-    for (const friend of WAITING) this.party.join(friend.name, friend);
+    for (const friend of WAITING) {
+      this.party.join(friend.name, friend);
+      this.bag.unpack(friend.name);
+    }
     this.story.flags.together = true;
     this.#tell('together');
   }
@@ -542,15 +571,13 @@ export class Game {
     const context = this.#context();
     const fitting = villager.talk.filter((t) => !t.when || t.when(context));
     const count = this.told.get(villager.id) ?? 0;
-    const special = fitting.find((t) => t.when && !this.toldSpecial.has(t));
+    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
     const plain = fitting.filter((t) => !t.when);
     const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.add(special);
+    if (special) this.toldSpecial.set(special, this.clock.day);
     else this.told.set(villager.id, count + 1);
     await this.#say(script);
-    if (script.effect === 'giveApples') {
-      this.#pocket('apple', 4);
-    }
+    for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
@@ -579,7 +606,7 @@ export class Game {
   #context() {
     const { hero } = this.party;
     return {
-      present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
+      present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), x: hero.x, chased: this.chased,
     };
   }
@@ -657,7 +684,9 @@ export class Game {
   }
 
   #passNight(comfort) {
-    this.party.herd.drift(this.clock.sleepUntilMorning());
+    const hours = this.clock.sleepUntilMorning();
+    this.party.herd.drift(hours);
+    this.hunger.sleep(hours);
     this.weariness.sleep(comfort);
     Object.assign(this.party.hero, { breath: Math.max(comfort, this.party.hero.breath), winded: false });
   }
@@ -670,13 +699,24 @@ export class Game {
     const winded = hero.breath < TIRED;
     if (winded && !this.wasWinded && !this.chased) this.#remark('winded');
     this.wasWinded = winded;
-    if (this.mutterIn > 0 || this.hud.speaking || this.calmFor < 8) return;
-    const { weariness } = this;
-    const mood = weariness.exhausted ? 'exhausted' : weariness.sleepy ? 'sleepy' : this.walked > LONG_TRIP ? 'longTrip' : null;
+    if (this.hud.speaking || this.calmFor < 8) return;
+    const { weariness, hunger } = this;
+    const meal = hunger.missed(this.clock.hour);
+    if (meal) this.#askFor(meal);
+    if (meal || this.mutterIn > 0) return;
+    const mood = weariness.exhausted ? 'exhausted' : hunger.famished ? 'famished' : weariness.sleepy ? 'sleepy' : this.walked > LONG_TRIP ? 'longTrip' : null;
     this.mutterIn = mood ? 50 + Math.random() * 45 : 5;
     if (!mood) return;
     if (mood === 'longTrip') this.walked = 0;
     this.#remark(mood);
+  }
+
+  /** Somebody would like breakfast, lunch or supper. */
+  #askFor(meal) {
+    this.hunger.asked = meal;
+    this.mutterIn = Math.max(this.mutterIn, 25);
+    this.#remark(this.hunger.famished ? 'famished' : meal);
+    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.input.label('eat')} to eat.`);
   }
 
   // ---- small helpers
@@ -798,7 +838,7 @@ export class Game {
     this.menus.pause(mode === 'pause');
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
-      this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]));
+      this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
       this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: together && !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
@@ -817,9 +857,16 @@ export class Game {
   }
 
   #showBag() {
-    this.hud.bag(this.bag, (item, from) => {
-      this.bag.shift(item, from);
+    const { bag, hunger } = this;
+    const then = (act) => (...what) => {
+      act(...what);
       this.#showBag();
+    };
+    this.hud.bag(bag, {
+      words: hunger.words,
+      canEat: (item) => this.calmFor > 4 && (hunger.peckish || (item === 'apple' && this.hearts < 3)),
+      onEat: then((item, from) => this.#serve(item, from)),
+      onMove: then((item, from, to) => bag.shift(item, from, to)),
     });
   }
 
@@ -841,10 +888,11 @@ export class Game {
     this.mire = new Mire();
     this.bag = new Bag();
     this.weariness = new Weariness();
+    this.hunger = new Hunger();
     this.scatter.keepClear(null);
     this.creepwood.gloom = 0;
     this.story = { flags: { hunch: newHunch() }, found: new Set(), heard: new Set(), tales: [] };
-    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, fear: 0, tired: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Set() });
+    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
     this.wake = { x: HOME.x, z: HOME.z };
     Object.assign(this.party.hero, { breath: 1, winded: false });
     this.party.dismount();
@@ -868,8 +916,9 @@ export class Game {
     flags.hunch ??= newHunch();
     this.story = { flags, found: new Set(), heard: new Set(heard), tales };
     this.hearts = journey.hearts;
-    Object.assign(this.bag, { pockets: journey.pockets ?? { apple: Math.min(journey.apples ?? 2, 6), wood: 0 }, saddle: journey.saddle ?? { apple: 0, wood: 0 } });
+    this.bag.restore({ ...journey, pockets: journey.pockets ?? { apple: Math.min(journey.apples ?? 2, 6) } }, friends);
     this.weariness = new Weariness(journey.awake);
+    this.hunger = new Hunger(journey.hunger);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
     // Journeys from before every country was different go on at home, in a new one.

@@ -246,7 +246,7 @@ void main() { vAt = aCorner * .5 + .5; gl_Position = vec4(aCorner, 0, 1); }`, `#
 precision highp float;
 uniform sampler2D uColor, uDepth;
 uniform vec2 uSize, uRange;
-uniform float uHidden, uDread, uHurt, uTired, uShade, uTime;
+uniform float uHidden, uDread, uHurt, uTired, uHungry, uShade, uTime;
 in vec2 vAt; out vec4 color;
 float far(vec2 at) { float d = texture(uDepth, at).x * 2. - 1.; return 2. * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x)); }
 void main() {
@@ -264,6 +264,7 @@ void main() {
   c *= 1. - rim * (.55 + uHidden * .8 + uDread * 1.5);
   c = mix(c, c * vec3(.62, .70, .78), uDread * .6);
   c = mix(c, vec3(.75, .16, .12), uHurt * smoothstep(.05, .5, rim));
+  c = mix(c, vec3(.10, .62, .36) * (.5 + grey * .6), sqrt(uHungry) * .75 * (1. - smoothstep(0., .22 + .3 * uHungry, vAt.y))); // deeper than grass
   c = mix(c, vec3(.30, .48, .88), uTired * .5 * smoothstep(.08, .5, rim));
   c *= uShade;
   ivec2 i = ivec2(gl_FragCoord.xy) & 3;

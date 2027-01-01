@@ -18,21 +18,7 @@ html, body { height: 100%; overflow: hidden; background: #1c2430; color: var(--c
 #view { position: fixed; inset: 0 auto auto 0; image-rendering: pixelated; touch-action: none; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(10, 14, 22, 0.75); }
-.corner { position: absolute; display: flex; gap: 14px; align-items: center; }
-.top-left { top: 24px; left: 26px; }
-.top-left div:last-child { display: grid; line-height: 1.3; }
-#when { font: italic 19px/1.2 var(--serif); }
-#when::first-letter { text-transform: uppercase; }
-#day { opacity: 0.75; font-size: 13px; }
-#dial { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: linear-gradient(#5d9bd0 50%, #1a2140 50%); position: relative; }
-#sun { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
-.bottom-left { bottom: 24px; left: 26px; }
-#apples { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
-#apples::before { content: ''; width: 15px; height: 14px; border-radius: 48% 48% 50% 50%; background: #d8402f; box-shadow: inset -3px -2px 0 rgba(80, 10, 10, 0.3); }
-#wood { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
-#wood::before { content: ''; width: 19px; height: 7px; border-radius: 4px; background: #a8774a; box-shadow: inset -5px 0 0 #d9b98a; rotate: -24deg; }
-.bottom-right { bottom: 20px; right: 24px; }
-#charm { display: grid; justify-items: center; gap: 1px; font-size: 12px; opacity: 0.8; }
+#charm { position: absolute; bottom: 20px; right: 24px; display: grid; justify-items: center; gap: 1px; font-size: 12px; opacity: 0.8; }
 #charm svg { width: 58px; }
 #charm circle { fill: none; stroke-width: 3; }
 #charm .track { stroke: var(--line); fill: rgba(20, 27, 38, 0.45); }
@@ -73,7 +59,7 @@ button:hover, button:focus-visible, button.chosen { background: var(--cream); co
 button:disabled { opacity: 0.4; pointer-events: none; }
 #dialogue button { text-align: left; font-weight: 500; }
 button.quiet { background: none; border-color: transparent; font-size: 14px; }
-.menu { position: fixed; inset: 0; display: grid; justify-items: center; align-content: center; gap: 20px; padding: 24px; text-align: center; overflow-y: auto; }
+.menu { position: fixed; inset: 0; display: grid; justify-items: center; align-content: safe center; gap: 20px; padding: 24px; text-align: center; overflow-y: auto; }
 #title { background: linear-gradient(rgba(20, 27, 38, 0.1), rgba(20, 27, 38, 0.55)); }
 #title h1 { font: italic clamp(58px, 11vw, 128px)/1 var(--serif); text-shadow: 0 3px 26px rgba(20, 27, 38, 0.6); }
 .tagline { font: 21px/1.4 var(--serif); text-shadow: 0 1px 8px rgba(20, 27, 38, 0.9); }
@@ -95,10 +81,15 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 #bag { background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
 #bag h2 { font: italic 40px/1.1 var(--serif); }
 #bag h3 { font: italic 22px/1.2 var(--serif); color: var(--gold); margin-bottom: 12px; }
-#bag small { font: 500 14px/1 var(--sans); color: var(--cream); opacity: 0.7; margin-left: 6px; }
-.stores { display: grid; grid-template-columns: repeat(2, minmax(200px, 270px)); gap: 34px; align-items: start; }
-.stores button { display: grid; grid-template-columns: 1fr auto; width: 100%; margin-bottom: 8px; text-align: left; }
-.stores button span { grid-column: 1 / 3; font-size: 13px; font-weight: 500; opacity: 0.75; }
+#bag small, #map small { font: 500 14px/1 var(--sans); color: var(--cream); opacity: 0.7; margin-left: 6px; }
+.stores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 3vw, 30px); align-items: start; width: min(900px, 100%); }
+.thing { display: grid; grid-template-columns: 1fr auto; margin-bottom: 8px; padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(246, 234, 208, 0.07); text-align: left; font-weight: 600; }
+.thing span { grid-column: 1 / 3; font-size: 13px; font-weight: 500; opacity: 0.75; }
+.thing div { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.thing div:empty { display: none; }
+.thing button { padding: 3px 9px; border-radius: 7px; font-size: 13px; font-weight: 500; }
+.thing .eat { border-color: var(--gold); }
+.away { opacity: 0.5; }
 .stores p, #bag-hint { opacity: 0.75; }
 #map { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 270px; gap: 20px; padding: 28px; background: rgba(20, 27, 38, 0.82); backdrop-filter: blur(6px); }
 #map canvas { width: 100%; height: 100%; border-radius: 4px; box-shadow: 0 10px 44px rgba(0, 0, 0, 0.5); cursor: grab; min-height: 0; touch-action: none; }
@@ -122,23 +113,13 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 <canvas id="view"></canvas>
 
 <div id="hud" hidden>
-  <div class="corner top-left">
-    <div id="dial"><i id="sun"></i></div>
-    <div><strong id="when"></strong><span id="day"></span></div>
-  </div>
-  <div class="corner bottom-left">
-    <div id="apples"></div>
-    <div id="wood"></div>
-  </div>
-  <div class="corner bottom-right">
-    <div id="charm">
-      <svg viewBox="0 0 60 60" aria-hidden="true">
-        <circle class="track" cx="30" cy="30" r="26"></circle>
-        <circle class="fill" cx="30" cy="30" r="26"></circle>
-        <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
-      </svg>
-      <span id="charm-key"></span>
-    </div>
+  <div id="charm">
+    <svg viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="track" cx="30" cy="30" r="26"></circle>
+      <circle class="fill" cx="30" cy="30" r="26"></circle>
+      <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
+    </svg>
+    <span id="charm-key"></span>
   </div>
   <div id="place"><strong></strong><span></span></div>
   <div id="remark"></div>
@@ -156,7 +137,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 
 <section id="map" hidden>
   <canvas></canvas>
-  <aside><h2>Places</h2><ul id="places"></ul><h2>Tales</h2><ul id="tales"></ul></aside>
+  <aside><h2>Places</h2><ul id="places"></ul><h2>Tales <small id="day"></small></h2><ul id="tales"></ul></aside>
   <p class="keys">Drag to move, scroll to zoom</p>
 </section>
 
@@ -164,6 +145,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
   <h2>What you carry</h2>
   <div class="stores">
     <div><h3>Your pockets <small id="pockets-room"></small></h3><div id="pockets"></div></div>
+    <div><h3>Friends' packs <small id="packs-room"></small></h3><div id="packs"></div></div>
     <div><h3>Saddlebags <small id="saddle-room"></small></h3><div id="saddle"></div></div>
   </div>
   <p id="bag-hint"></p>
@@ -310,6 +292,7 @@ const ACTIONS = {
   necklace: { label: 'Necklace', keys: ['KeyN'] },
   pony: { label: 'Ponies', keys: ['KeyP'] },
   rest: { label: 'Make camp', keys: ['KeyB'] },
+  eat: { label: 'Eat', keys: ['KeyT'] },
   bag: { label: 'Bag', keys: ['KeyI'] },
   map: { label: 'Map', keys: ['KeyM'] },
   turnLeft: { label: 'Camera left', keys: ['KeyQ'] },
@@ -355,9 +338,11 @@ class Input {
     return this.bindings[action].some((code) => this.held.has(code));
   }
 
-  /** True once per key press. */
+  /** True once per key press. Whoever asks first gets the press, so it never does two things. */
   wasPressed(action) {
-    return this.bindings[action].some((code) => this.pressed.has(code));
+    const codes = this.bindings[action].filter((code) => this.pressed.has(code));
+    for (const code of codes) this.pressed.delete(code);
+    return codes.length > 0;
   }
 
   /** Movement as `x` (right) and `y` (forward), at most 1 long. */
@@ -414,6 +399,8 @@ class Input {
       return;
     }
     if (event.metaKey || event.ctrlKey) return;
+    // These click a button that has the focus. That is enough for one press.
+    if (event.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(event.code)) return;
     if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
     if (!event.repeat) {
       this.pressed.add(event.code);
@@ -446,6 +433,7 @@ function defaultKeys() {
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
  * A choice is `{ label, lines?, effect? }`; effects are handled in src/game.js.
+ * A villager's `gift` goes into your bag. What is `daily` can be said again the next day.
  */
 
 const NAMES = {
@@ -474,7 +462,8 @@ const VILLAGERS = [
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
-    { when: (c) => c.apples < 3, effect: 'giveApples', lines: [['wilma', "You're going out with pockets that empty? Take these. Four apples, and I counted."]] },
+    { when: (c) => c.apples < 3, gift: { apple: 4 }, lines: [['wilma', "You're going out with pockets that empty? Take these. Four apples, and I counted."]] },
+    { when: (c) => c.meals < 2, daily: true, gift: { bread: 2, cheese: 1 }, lines: [['wilma', 'I can hear your stomach from the gate. Two loaves and a cheese. They are from yesterday, but so are we all.']] },
     { lines: [['wilma', 'Apples grow wild all round here. Shake the trees with red in them. It is not stealing if the tree lets go.']] },
     { lines: [['wilma', 'Watch for grubkins after dark. They look like potatoes. They eat like goats. Jump on them, they hate it.']] },
   ] },
@@ -496,6 +485,7 @@ const HERMIT = { id: 'hermit', look: 'villagerB', talk: [
     ['hermit', 'Your aunt sat on that same stump, forty years ago. She got as far as the door and decided against it. Sensible woman. Kept the teapot, I hear.'],
     ['hermit', "Sleep here if you like. My fire's honest. The mountain is another two kilometres of bad weather."],
   ] },
+  { when: (c) => c.meals < 2, daily: true, gift: { bread: 1, cheese: 2 }, lines: [['hermit', "You look like my cupboard in spring. Here. Take the good cheese. The bad cheese and I have an understanding."]] },
   { lines: [['hermit', "Past here it's stones and wind. I like it. The stones don't gossip."]] },
 ] };
 
@@ -546,6 +536,8 @@ const SCENES = {
       ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
       ['fig', 'I said I HOPED they would come by balloon.'],
       ['tansy', 'A straw rider stood outside our fence last night. We are leaving, and we would like not to do it by ourselves.'],
+      ['brindle', 'There is bread and cheese in my pack. Fig has packed cake.'],
+      ['fig', 'Most of a cake.'],
       ['brindle', 'I have packed three pots. The ponies are on the grass: Button, Duchess, Mister Oats and Gravy.'],
       ['brindle', 'They stay about where you leave them, and they come when called, if they can hear it. They wander. Who does not.'],
       ['fig', 'Gravy told me she is ready. Gravy is mine.'],
@@ -625,9 +617,37 @@ const REMARKS = {
   squashed: [['fig', 'Ha! Mashed!']],
   grubkins: [['fig', 'There are eyes in the grass. Low ones.'], ['tansy', 'Eyes, in the grass. Low ones. Mind your apples.']],
   betrayed: [['brindle', 'Too many moths! They can see where you are. Take it off!']],
-  apple: [['tansy', 'Here. Apple. Eat it while you walk.']],
+  apple: [['tansy', 'Here. Apple. Eat it while you walk.'], ['brindle', 'One apple, cut fairly. I took out the worm.'], ['fig', 'My bit had a worm. Had.']],
   ponies: [['brindle', "The ponies won't go in. I don't blame them."], ['tansy', 'The ponies stop here. Sensible animals.']],
   hit: [['tansy', 'Pell! Up! Get up and keep moving!']],
+  morning: [
+    ['tansy', "Breakfast first. I don't walk on nothing."], ['tansy', "I'm hungry. Who has the bread?"],
+    ['brindle', 'A morning like this wants porridge. I would settle for bread.'], ['brindle', 'I am hungry. So are the pots, I think.'],
+    ['fig', 'I am awake and I am empty.'], ['fig', 'My stomach got up before me.'],
+  ],
+  midday: [
+    ['tansy', "It's midday. Let's eat before somebody gets cross. Me."], ['tansy', "I'm hungry. We can eat and walk at the same time."],
+    ['brindle', 'The sun is at the top. At home I would be stirring something now.'], ['brindle', 'A small lunch would not hurt anybody.'],
+    ['fig', 'I am hungry. I have been brave about it until now.'], ['fig', 'Is that thunder? No. That is me.'],
+  ],
+  evening: [
+    ['tansy', "I'm hungry. Supper, and then we find a place to sleep."], ['tansy', "We should eat something. It's a long night on an empty stomach."],
+    ['brindle', 'This is the hour for soup. I say that every evening, and every evening I am right.'], ['brindle', 'I am hungry. A bite before dark would be kind.'],
+    ['fig', 'Supper. I am not asking. I am just saying the word.'], ['fig', 'I am hungry in both legs.'],
+  ],
+  famished: [
+    ['tansy', 'I am so hungry that I am being polite. We have to eat.'], ['tansy', "We can't walk another day on air."],
+    ['brindle', 'I looked into all three pots. I knew they were empty. I looked anyway.'], ['brindle', 'I am too hungry to talk about soup.'],
+    ['fig', 'I licked a stone. It was only a stone.'], ['fig', 'That hill looks like a pie. They all do.'],
+  ],
+  bread: [['tansy', 'Bread, standing up. It counts.'], ['brindle', 'Chew it well. It was baked to last.'], ['fig', 'I like the end bit. I got the end bit.']],
+  cheese: [['tansy', 'Good cheese. Cut it thinner next time.'], ['brindle', 'That would have been nice on toast. Everything would.'], ['fig', 'It fought back. I won.']],
+  cake: [['tansy', "Cake on the road. We're doing well."], ['brindle', 'My grandmother used more seeds. I did not say that out loud.'], ['fig', 'That was my cake. It is all right. It was good.']],
+  fireside: [['tansy', 'Everything tastes better next to a fire.'], ['brindle', 'Warm food. Now I remember why I have hands.'], ['fig', 'I burned mine. I like it burned.']],
+  relief: [['tansy', 'Oh, that is better. Let us not do that again.'], ['brindle', 'I can feel my ears again.'], ['fig', 'I ate so fast that I missed it.']],
+  noFood: [['tansy', "There's nothing left. We need apples, or somebody kind."], ['brindle', 'The packs are empty. I have turned them over twice.'], ['fig', 'There are crumbs. There were crumbs.']],
+  notHungry: [['tansy', "We've only just eaten."], ['brindle', 'Save it. It will taste better later.'], ['fig', 'I am full. Write that down.']],
+  noTime: [['tansy', 'Now? Swallow later!'], ['brindle', 'Not now. I cannot chew and be frightened.']],
 };
 
 // ---- core/rng.js
@@ -1501,11 +1521,11 @@ class Party {
   }
 
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
-  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1 }) {
+  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1, recovery = 1 }) {
     const { hero } = this;
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
     const running = run && moving && (this.riding || !hero.winded) && !sneak;
-    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : dt / RECOVER_SECONDS), 0, 1);
+    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : (dt * recovery) / RECOVER_SECONDS), 0, 1);
     hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;
@@ -2129,7 +2149,7 @@ void main() { vAt = aCorner * .5 + .5; gl_Position = vec4(aCorner, 0, 1); }`, `#
 precision highp float;
 uniform sampler2D uColor, uDepth;
 uniform vec2 uSize, uRange;
-uniform float uHidden, uDread, uHurt, uTired, uShade, uTime;
+uniform float uHidden, uDread, uHurt, uTired, uHungry, uShade, uTime;
 in vec2 vAt; out vec4 color;
 float far(vec2 at) { float d = texture(uDepth, at).x * 2. - 1.; return 2. * uRange.x * uRange.y / (uRange.y + uRange.x - d * (uRange.y - uRange.x)); }
 void main() {
@@ -2147,6 +2167,7 @@ void main() {
   c *= 1. - rim * (.55 + uHidden * .8 + uDread * 1.5);
   c = mix(c, c * vec3(.62, .70, .78), uDread * .6);
   c = mix(c, vec3(.75, .16, .12), uHurt * smoothstep(.05, .5, rim));
+  c = mix(c, vec3(.10, .62, .36) * (.5 + grey * .6), sqrt(uHungry) * .75 * (1. - smoothstep(0., .22 + .3 * uHungry, vAt.y))); // deeper than grass
   c = mix(c, vec3(.30, .48, .88), uTired * .5 * smoothstep(.08, .5, rim));
   c *= uShade;
   ivec2 i = ivec2(gl_FragCoord.xy) & 3;
@@ -2387,56 +2408,105 @@ function skyAt(hour) {
 }
 
 // ---- systems/bag.js
-/** What you carry: little in your own pockets, more in the ponies' saddlebags. */
+/** What you carry: little in your own pockets, food in your friends' packs, more in the ponies' saddlebags. */
 
+/** `food` is for how many hours a thing keeps everyone going. Three good meals make a day. */
 const GOODS = {
-  apple: { name: 'Apples', text: 'Good for bruises.' },
+  bread: { name: 'Bread', text: 'Dense. Could stop a door.', food: 7 },
+  cheese: { name: 'Hard cheese', text: 'Gets better with age, and with walking.', food: 6 },
+  cake: { name: 'Seed cake', text: 'Somebody has been at the edges.', food: 5 },
+  apple: { name: 'Apples', text: 'Small, but good for bruises.', food: 2 },
   wood: { name: 'Firewood', text: 'Three make a fire.' },
 };
-const POCKET_ROOM = 6;
-const SADDLE_ROOM = 24;
+/** What each friend has packed for the road. */
+const PROVISIONS = { tansy: { bread: 1, cheese: 1 }, brindle: { bread: 1, cheese: 1 }, fig: { cake: 2 } };
+/** How many things fit. A pack is for food only, and each friend has one. */
+const ROOM = { pockets: 6, pack: 4, saddle: 24 };
+/** New things go into the first store with room. Used things come out of the last one that has any. */
+const STORES = ['pockets', 'packs', 'saddle'];
 
+const stock = (goods) => ({ ...Object.fromEntries(Object.keys(GOODS).map((item) => [item, 0])), ...goods });
 const total = (store) => Object.values(store).reduce((sum, n) => sum + n, 0);
 
 class Bag {
-  pockets = { apple: 2, wood: 0 };
-  saddle = { apple: 0, wood: 0 };
+  pockets = stock({ apple: 2 });
+  packs = stock(PROVISIONS.tansy);
+  saddle = stock();
   /** True while a pony stands close enough to reach its bags. */
   ponies = false;
+  /** How many friends are with you. */
+  friends = 1;
+
+  /** Journeys from before there were packs: everyone has just packed. */
+  restore({ pockets, packs, saddle }, friends) {
+    Object.assign(this, { pockets: stock(pockets), packs: stock(packs), saddle: stock(saddle) });
+    if (!packs) friends.forEach((name) => this.unpack(name));
+    this.friends = friends.length;
+  }
+
+  /** A friend joins you with a full pack. */
+  unpack(name) {
+    for (const [item, many] of Object.entries(PROVISIONS[name])) this.packs[item] += many;
+  }
+
+  /** How many things a store holds. None while it is out of reach. */
+  size(store) {
+    return { pockets: ROOM.pockets, packs: this.friends * ROOM.pack, saddle: this.ponies ? ROOM.saddle : 0 }[store];
+  }
+
+  used(store) {
+    return total(this[store]);
+  }
+
+  /** True if this could go in there, as soon as there is room. */
+  suits(store, item) {
+    return this.size(store) > 0 && (store !== 'packs' || Boolean(GOODS[item].food));
+  }
+
+  space(store, item) {
+    return this.suits(store, item) ? Math.max(0, this.size(store) - this.used(store)) : 0;
+  }
+
+  get #reach() {
+    return STORES.filter((store) => this.size(store) > 0);
+  }
 
   /** How many you can use right now. */
   count(item) {
-    return this.pockets[item] + (this.ponies ? this.saddle[item] : 0);
+    return this.#reach.reduce((sum, store) => sum + this[store][item], 0);
   }
 
-  get room() {
-    return POCKET_ROOM - total(this.pockets) + (this.ponies ? SADDLE_ROOM - total(this.saddle) : 0);
+  /** How many meals for everyone that makes, apples included. */
+  get meals() {
+    return Math.floor(Object.keys(GOODS).reduce((sum, item) => sum + this.count(item) * (GOODS[item].food ?? 0), 0) / GOODS.cheese.food);
   }
 
   /** @returns {number} how many fitted */
   add(item, many = 1) {
-    const taken = Math.min(many, this.room);
-    const pocketed = Math.min(taken, POCKET_ROOM - total(this.pockets));
-    this.pockets[item] += pocketed;
-    this.saddle[item] += taken - pocketed;
-    return taken;
+    let left = many;
+    for (const store of STORES) {
+      const fits = Math.min(left, this.space(store, item));
+      this[store][item] += fits;
+      left -= fits;
+    }
+    return many - left;
   }
 
-  /** Uses up some, from the saddlebags first. Returns false if there are not enough. */
-  take(item, many = 1) {
-    if (this.count(item) < many) return false;
-    const packed = this.ponies ? Math.min(many, this.saddle[item]) : 0;
-    this.saddle[item] -= packed;
-    this.pockets[item] -= many - packed;
+  /** Uses up some. Returns false if there are not enough. */
+  take(item, many = 1, from = this.#reach) {
+    if (from.reduce((sum, store) => sum + this[store][item], 0) < many) return false;
+    let left = many;
+    for (const store of from.toReversed()) {
+      const used = Math.min(left, this[store][item]);
+      this[store][item] -= used;
+      left -= used;
+    }
     return true;
   }
 
-  /** Moves one thing between your pockets and the saddlebags. */
-  shift(item, from) {
-    if (!this.ponies || !this[from][item]) return;
-    const to = from === 'pockets' ? 'saddle' : 'pockets';
-    if (total(this[to]) >= (to === 'saddle' ? SADDLE_ROOM : POCKET_ROOM)) return;
-    this[from][item]--;
+  /** Moves one thing to another store. */
+  shift(item, from, to) {
+    if (!this.space(to, item) || !this.take(item, 1, [from])) return;
     this[to][item]++;
   }
 }
@@ -2522,11 +2592,6 @@ class Clock {
 
   get isNight() {
     return this.hour < 5.5 || this.hour > 20.3;
-  }
-
-  get name() {
-    const names = [[5.5, 'deep night'], [7, 'dawn'], [11.5, 'morning'], [14, 'midday'], [18, 'afternoon'], [20.3, 'dusk'], [22.5, 'nightfall'], [24, 'deep night']];
-    return names.find(([until]) => this.hour < until)[1];
   }
 }
 
@@ -2655,6 +2720,95 @@ class Creepwood {
     this.mood = 'quiet';
     this.trees = [];
     this.inside = 0;
+  }
+}
+
+// ---- systems/hunger.js
+/** Hunger. Everyone shares it, and one meal feeds all. Three a day are plenty. Going without is slow, never deadly. */
+
+
+/** Hungry hours at which you could eat, at which it starts to show, and at which it can't get worse. */
+const PECKISH = 2;
+const HUNGRY = 14;
+const FAMISHED = 20;
+const STARVED = 25;
+/** An hour asleep counts for this much. */
+const ASLEEP = 0.3;
+/** Starved, you keep this much of your speed, and get your breath back this fast. */
+const FAINT = 0.85;
+const BREATHLESS = 0.5;
+/** By a fire, food goes further. */
+const WARM_MEAL = 1.25;
+/** When stomachs speak up, from and until, unless there was a bite in the last few hours. */
+const MEALTIMES = { morning: [6, 10], midday: [12, 13.5], evening: [18, 19.5] };
+const FEW_HOURS = 3;
+
+const mealtime = (hour) => Object.keys(MEALTIMES).find((meal) => hour >= MEALTIMES[meal][0] && hour < MEALTIMES[meal][1]) ?? null;
+
+class Hunger {
+  constructor({ empty = 1, since = 1, asked = null } = {}) {
+    /** Hungry hours: how much everyone could eat. */
+    this.empty = empty;
+    /** Hours since the last bite. */
+    this.since = since;
+    /** The mealtime that somebody has already spoken up about. */
+    this.asked = asked;
+  }
+
+  update(hours, hour) {
+    this.empty = Math.min(STARVED, this.empty + hours);
+    this.since += hours;
+    if (!mealtime(hour)) this.asked = null;
+  }
+
+  sleep(hours) {
+    this.empty = Math.min(STARVED, this.empty + hours * ASLEEP);
+    this.since += hours;
+    this.asked = null;
+  }
+
+  /** @param {boolean} warm true beside a fire */
+  eat(item, warm) {
+    this.empty = Math.max(0, this.empty - GOODS[item].food * (warm ? WARM_MEAL : 1));
+    this.since = 0;
+  }
+
+  /** The most sensible thing at hand: the most filling one that isn't wasted, or else the smallest. */
+  choose(bag) {
+    const foods = Object.keys(GOODS).filter((item) => GOODS[item].food && bag.count(item)).sort((a, b) => GOODS[b].food - GOODS[a].food);
+    return foods.find((item) => GOODS[item].food <= this.empty + 1) ?? foods.at(-1);
+  }
+
+  /** The meal that somebody misses now, if any. */
+  missed(hour) {
+    const meal = mealtime(hour);
+    return meal !== this.asked && this.since > FEW_HOURS ? meal : null;
+  }
+
+  /** How much it shows, from 0 to 1. */
+  get edge() {
+    return clamp((this.empty - HUNGRY) / (STARVED - HUNGRY), 0, 1);
+  }
+
+  get vigour() {
+    return lerp(1, FAINT, this.edge);
+  }
+
+  /** How fast you get your breath back. */
+  get recovery() {
+    return lerp(1, BREATHLESS, this.edge);
+  }
+
+  get peckish() {
+    return this.empty >= PECKISH;
+  }
+
+  get famished() {
+    return this.empty > FAMISHED;
+  }
+
+  get words() {
+    return [[PECKISH, 'Nobody is hungry.'], [HUNGRY, 'Everyone could eat.'], [FAMISHED, 'Everyone is hungry.'], [Infinity, 'Everyone is very hungry.']].find(([until]) => this.empty < until)[1];
   }
 }
 
@@ -3142,6 +3296,7 @@ class Sound {
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
   pick() { this.#tone(660, 0.09, 0.14, 'triangle', 990); }
+  munch() { [0, 0.17, 0.33].forEach((at) => this.#thud(1300 - at * 1500, 0.22, 0.07, at)); }
   talk() { this.#tone(330 + Math.random() * 120, 0.018, 0.05, 'triangle'); }
   hurt() { this.#thud(140, 0.9, 0.3); this.#tone(190, 0.2, 0.35, 'sawtooth', 70); }
   found() { [0, 4, 7, 12].forEach((n, i) => this.#tone(392 * 2 ** (n / 12), 0.07, 1.2, 'triangle', null, i * 0.13)); }
@@ -3540,10 +3695,13 @@ class Weariness {
 }
 
 // ---- ui/hud.js
-/** The interface over the game: clock, hearts, prompts, remarks, talking and menus. */
+/** The interface over the game: necklace, prompts, remarks, talking, the bag and menus. */
 
 
 const LETTERS_PER_SECOND = 55;
+/** For so many seconds after a talk, and when choices appear, one press too many does nothing. */
+const TALK_PAUSE = 0.3;
+const SHORT_NAMES = { pockets: 'pockets', packs: 'packs', saddle: 'saddlebags' };
 const START_OVER = 'Lose your old journey? Click again';
 const $ = (selector) => document.querySelector(selector);
 
@@ -3562,13 +3720,7 @@ class Hud {
     $('#hud').hidden = !visible;
   }
 
-  update({ clock, bag, necklace, input }) {
-    const turn = (clock.hour / 24) * TAU;
-    $('#sun').style.transform = `translate(${-Math.sin(turn) * 14}px, ${Math.cos(turn) * 14}px)`;
-    this.#text('#when', clock.name);
-    this.#text('#day', `Day ${clock.day}`);
-    this.#text('#apples', `${bag.count('apple')}`);
-    this.#text('#wood', `${bag.count('wood')}`);
+  update({ necklace, input }) {
     this.#text('#charm-key', input.label('necklace'));
     const charm = $('#charm');
     charm.classList.toggle('worn', necklace.worn);
@@ -3588,7 +3740,7 @@ class Hud {
     const value = visible ? 'on' : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Eat', input.label('eat')], ['Bag', input.label('bag')], ['Map', input.label('map')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
@@ -3624,22 +3776,34 @@ class Hud {
     bubble.style.translate = `${Math.round(left)}px ${Math.round(top)}px`;
   }
 
-  /** The open bag. Clicking a thing moves it between pockets and saddlebags. */
-  bag(bag, onShift) {
-    for (const [store, room] of [['pockets', POCKET_ROOM], ['saddle', SADDLE_ROOM]]) {
-      const things = Object.entries(GOODS).filter(([item]) => bag[store][item]);
-      const rows = things.map(([item, { name, text }]) => {
-        const button = element('button', name);
-        button.append(element('b', `${bag[store][item]}`), element('span', text));
-        button.disabled = !bag.ponies;
-        button.addEventListener('click', () => onShift(item, store));
-        return button;
+  /**
+   * The open bag. Each thing can be eaten or moved to another store.
+   * @param {{words:string, canEat:(item:string) => boolean, onEat:Function, onMove:Function}} table
+   */
+  bag(bag, { words, canEat, onEat, onMove }) {
+    const button = (label, enabled, run, className) => {
+      const node = element('button', label, className);
+      node.disabled = !enabled;
+      node.addEventListener('click', run);
+      return node;
+    };
+    for (const store of STORES) {
+      const near = bag.size(store) > 0;
+      const rows = Object.entries(GOODS).filter(([item]) => bag[store][item]).map(([item, { name, text, food }]) => {
+        const row = element('div', name, 'thing');
+        const deeds = element('div', '');
+        if (near && food) deeds.append(button('Eat', canEat(item), () => onEat(item, store), 'eat'));
+        for (const to of STORES) {
+          if (near && to !== store && bag.suits(to, item)) deeds.append(button(`To ${SHORT_NAMES[to]}`, bag.space(to, item), () => onMove(item, store, to)));
+        }
+        row.append(element('b', `${bag[store][item]}`), element('span', text), deeds);
+        return row;
       });
+      $(`#${store}`).classList.toggle('away', !near);
       $(`#${store}`).replaceChildren(...(rows.length ? rows : [element('p', 'Empty')]));
-      const used = things.reduce((sum, [item]) => sum + bag[store][item], 0);
-      $(`#${store}-room`).textContent = `${used} of ${room}`;
+      $(`#${store}-room`).textContent = near ? `${bag.used(store)} of ${bag.size(store)}` : 'out of reach';
     }
-    $('#bag-hint').textContent = bag.ponies ? 'Click a thing to move it across.' : 'The saddlebags are with the ponies. Stand next to one to reach them.';
+    $('#bag-hint').textContent = `${words}${bag.ponies ? '' : ' The saddlebags are with the ponies. Stand next to one to reach them.'}`;
   }
 
   fade(text) {
@@ -3652,7 +3816,8 @@ class Hud {
     $('#fade').classList.remove('show');
   }
 
-  journal(found, tales) {
+  journal(found, tales, day) {
+    $('#day').textContent = `Day ${day}`;
     const row = ([title, text]) => {
       const item = element('li', '');
       item.append(element('b', title), text);
@@ -3679,6 +3844,7 @@ class Hud {
 /** Runs one script at a time and reports the chosen effect. */
 class Dialogue {
   script = null;
+  pause = 0;
 
   constructor(onLetter) {
     this.onLetter = onLetter;
@@ -3706,16 +3872,12 @@ class Dialogue {
     return new Promise((done) => { this.done = done; });
   }
 
+  /** Also runs for a moment after a talk, to keep its last key presses from starting another. */
   update(dt, input) {
+    if (this.open && !this.ready) this.#type(dt);
+    this.pause = Math.max(0, this.pause - dt);
+    if (this.pause) for (const action of ['interact', 'jump']) input.wasPressed(action);
     if (!this.open) return;
-    if (!this.ready) {
-      const before = Math.floor(this.letters);
-      this.letters += dt * LETTERS_PER_SECOND;
-      const text = this.script.lines[this.at][1];
-      this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
-      if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
-      if (this.letters >= text.length) this.#finishLine();
-    }
     const buttons = [...this.box.querySelectorAll('.choices button')];
     if (buttons.length) {
       const move = Number(input.wasPressed('down')) - Number(input.wasPressed('up'));
@@ -3723,6 +3885,15 @@ class Dialogue {
       buttons.forEach((button, i) => button.classList.toggle('chosen', i === this.pick));
       if (input.wasPressed('interact')) buttons[this.pick].click();
     } else if (input.wasPressed('interact') || input.wasPressed('jump')) this.advance();
+  }
+
+  #type(dt) {
+    const before = Math.floor(this.letters);
+    this.letters += dt * LETTERS_PER_SECOND;
+    const text = this.script.lines[this.at][1];
+    this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
+    if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
+    if (this.letters >= text.length) this.#finishLine();
   }
 
   advance() {
@@ -3755,6 +3926,7 @@ class Dialogue {
       this.box.classList.add('ready');
       return;
     }
+    this.pause = TALK_PAUSE;
     this.box.querySelector('.choices').replaceChildren(...this.script.choices.map((choice) => {
       const button = element('button', choice.label);
       button.addEventListener('click', () => this.#choose(choice));
@@ -3772,6 +3944,7 @@ class Dialogue {
 
   #close() {
     this.script = null;
+    this.pause = TALK_PAUSE;
     this.box.hidden = true;
     this.done(this.effect);
   }
@@ -5681,6 +5854,8 @@ const TIRED = 0.2;
 const MAT_COLORS = { pell: [0.36, 0.62, 0.58], tansy: [0.85, 0.58, 0.3], brindle: [0.5, 0.43, 0.65], fig: [0.55, 0.68, 0.36] };
 /** A pony's bags can be reached from this far. */
 const SADDLE_REACH = 7;
+/** Close enough to a fire to warm your food. */
+const FIRESIDE = 6;
 /** Metres between complaints about the distance. */
 const LONG_TRIP = 1100;
 /** How wrong your idea of where the smith lives can be, in metres. */
@@ -5807,7 +5982,7 @@ class Game {
     const { hero } = this.party;
     saveJourney({
       seed: this.seed, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
-      pockets: this.bag.pockets, saddle: this.bag.saddle, awake: this.weariness.awake, friends: this.party.friends.map((f) => f.name),
+      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(),
@@ -5820,7 +5995,7 @@ class Game {
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
     this.#menuKeys();
-    if (this.dialogue.open) this.dialogue.update(dt, input);
+    this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);
@@ -5863,7 +6038,7 @@ class Game {
       terrain: this.terrain, focus: [hero.x, hero.y + 1, hero.z], feet: [hero.x, hero.y, hero.z], lamps, time: this.time,
       mist: this.creepwood.gloom * 0.016 + this.creepwood.dread * 0.05,
       seeThrough: this.mode !== 'title',
-      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uShade: this.fadeUp },
+      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uHungry: this.hungry, uShade: this.fadeUp },
     });
   }
 
@@ -5875,18 +6050,22 @@ class Game {
     const talking = this.dialogue.open;
     const held = talking || this.busy || this.creepwood.mood === 'caught';
     if (!held) {
-      this.weariness.update(clock.update(dt));
+      const hours = clock.update(dt);
+      this.weariness.update(hours);
+      this.hunger.update(hours, clock.hour);
       if (input.wasPressed('necklace')) this.#toggleNecklace();
       if (input.wasPressed('swing')) this.#swing();
       if (input.wasPressed('pony')) this.#togglePonies();
       if (input.wasPressed('rest')) this.#makeCamp();
+      if (input.wasPressed('eat')) this.#eat();
     }
     const wasUp = !hero.grounded;
     const jump = !held && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
+    this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.mire.ease });
+    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -5905,7 +6084,8 @@ class Game {
     if (!held) this.#mutter(dt);
     this.#recover(dt);
     this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
-    this.hud.update({ clock, bag: this.bag, necklace, input });
+    this.hungry = damp(this.hungry, this.hunger.edge, 1.5, dt);
+    this.hud.update({ necklace, input });
     this.hud.hints(input, this.time < this.hintsUntil && !talking);
     this.sound.update(dt, {
       river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: this.creepwood.dread,
@@ -6085,10 +6265,7 @@ class Game {
     this.munch = this.hearts < 3 && this.calmFor > 6 && this.bag.count('apple') > 0 ? (this.munch ?? 0) + dt : 0;
     if (this.munch > 3) {
       this.munch = 0;
-      this.bag.take('apple');
-      this.hearts++;
-      this.sound.pick();
-      this.#remark('apple');
+      this.#serve('apple');
     }
   }
 
@@ -6160,10 +6337,34 @@ class Game {
     return true;
   }
 
+  /** T: a meal of the most sensible thing at hand. */
+  #eat() {
+    const item = this.hunger.choose(this.bag);
+    if (this.calmFor < 4) this.#remark('noTime');
+    else if (!this.hunger.peckish) this.#remark('notHungry');
+    else if (!item) this.#remark('noFood');
+    else this.#serve(item);
+  }
+
+  /** Everyone here shares one thing. `from` is the store it comes out of, if that matters. */
+  #serve(item, from) {
+    const warm = this.#fires().some((fire) => distance(fire, this.party.hero) < FIRESIDE);
+    const remark = this.hunger.famished ? 'relief' : warm ? 'fireside' : item;
+    this.bag.take(item, 1, from && [from]);
+    this.hunger.eat(item, warm);
+    if (item === 'apple') this.hearts = Math.min(3, this.hearts + 1);
+    this.story.flags.ate = true;
+    this.sound.munch();
+    this.#remark(remark);
+  }
+
   async #meetFriends() {
     this.story.flags.fetched = true;
     await this.#say(SCENES.together);
-    for (const friend of WAITING) this.party.join(friend.name, friend);
+    for (const friend of WAITING) {
+      this.party.join(friend.name, friend);
+      this.bag.unpack(friend.name);
+    }
     this.story.flags.together = true;
     this.#tell('together');
   }
@@ -6172,15 +6373,13 @@ class Game {
     const context = this.#context();
     const fitting = villager.talk.filter((t) => !t.when || t.when(context));
     const count = this.told.get(villager.id) ?? 0;
-    const special = fitting.find((t) => t.when && !this.toldSpecial.has(t));
+    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
     const plain = fitting.filter((t) => !t.when);
     const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.add(special);
+    if (special) this.toldSpecial.set(special, this.clock.day);
     else this.told.set(villager.id, count + 1);
     await this.#say(script);
-    if (script.effect === 'giveApples') {
-      this.#pocket('apple', 4);
-    }
+    for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
@@ -6209,7 +6408,7 @@ class Game {
   #context() {
     const { hero } = this.party;
     return {
-      present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
+      present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), x: hero.x, chased: this.chased,
     };
   }
@@ -6287,7 +6486,9 @@ class Game {
   }
 
   #passNight(comfort) {
-    this.party.herd.drift(this.clock.sleepUntilMorning());
+    const hours = this.clock.sleepUntilMorning();
+    this.party.herd.drift(hours);
+    this.hunger.sleep(hours);
     this.weariness.sleep(comfort);
     Object.assign(this.party.hero, { breath: Math.max(comfort, this.party.hero.breath), winded: false });
   }
@@ -6300,13 +6501,24 @@ class Game {
     const winded = hero.breath < TIRED;
     if (winded && !this.wasWinded && !this.chased) this.#remark('winded');
     this.wasWinded = winded;
-    if (this.mutterIn > 0 || this.hud.speaking || this.calmFor < 8) return;
-    const { weariness } = this;
-    const mood = weariness.exhausted ? 'exhausted' : weariness.sleepy ? 'sleepy' : this.walked > LONG_TRIP ? 'longTrip' : null;
+    if (this.hud.speaking || this.calmFor < 8) return;
+    const { weariness, hunger } = this;
+    const meal = hunger.missed(this.clock.hour);
+    if (meal) this.#askFor(meal);
+    if (meal || this.mutterIn > 0) return;
+    const mood = weariness.exhausted ? 'exhausted' : hunger.famished ? 'famished' : weariness.sleepy ? 'sleepy' : this.walked > LONG_TRIP ? 'longTrip' : null;
     this.mutterIn = mood ? 50 + Math.random() * 45 : 5;
     if (!mood) return;
     if (mood === 'longTrip') this.walked = 0;
     this.#remark(mood);
+  }
+
+  /** Somebody would like breakfast, lunch or supper. */
+  #askFor(meal) {
+    this.hunger.asked = meal;
+    this.mutterIn = Math.max(this.mutterIn, 25);
+    this.#remark(this.hunger.famished ? 'famished' : meal);
+    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.input.label('eat')} to eat.`);
   }
 
   // ---- small helpers
@@ -6428,7 +6640,7 @@ class Game {
     this.menus.pause(mode === 'pause');
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
-      this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]));
+      this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
       this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: together && !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
@@ -6447,9 +6659,16 @@ class Game {
   }
 
   #showBag() {
-    this.hud.bag(this.bag, (item, from) => {
-      this.bag.shift(item, from);
+    const { bag, hunger } = this;
+    const then = (act) => (...what) => {
+      act(...what);
       this.#showBag();
+    };
+    this.hud.bag(bag, {
+      words: hunger.words,
+      canEat: (item) => this.calmFor > 4 && (hunger.peckish || (item === 'apple' && this.hearts < 3)),
+      onEat: then((item, from) => this.#serve(item, from)),
+      onMove: then((item, from, to) => bag.shift(item, from, to)),
     });
   }
 
@@ -6471,10 +6690,11 @@ class Game {
     this.mire = new Mire();
     this.bag = new Bag();
     this.weariness = new Weariness();
+    this.hunger = new Hunger();
     this.scatter.keepClear(null);
     this.creepwood.gloom = 0;
     this.story = { flags: { hunch: newHunch() }, found: new Set(), heard: new Set(), tales: [] };
-    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, fear: 0, tired: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Set() });
+    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
     this.wake = { x: HOME.x, z: HOME.z };
     Object.assign(this.party.hero, { breath: 1, winded: false });
     this.party.dismount();
@@ -6498,8 +6718,9 @@ class Game {
     flags.hunch ??= newHunch();
     this.story = { flags, found: new Set(), heard: new Set(heard), tales };
     this.hearts = journey.hearts;
-    Object.assign(this.bag, { pockets: journey.pockets ?? { apple: Math.min(journey.apples ?? 2, 6), wood: 0 }, saddle: journey.saddle ?? { apple: 0, wood: 0 } });
+    this.bag.restore({ ...journey, pockets: journey.pockets ?? { apple: Math.min(journey.apples ?? 2, 6) } }, friends);
     this.weariness = new Weariness(journey.awake);
+    this.hunger = new Hunger(journey.hunger);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
     // Journeys from before every country was different go on at home, in a new one.

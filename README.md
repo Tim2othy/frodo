@@ -24,6 +24,7 @@ game. It needs no installation, no server and no internet connection.
 | Put the moth necklace on or off | N |
 | Call the ponies and get on, or get off | P |
 | Make camp | B |
+| Eat | T |
 | Open your bag | I |
 | Map | M |
 | Turn the camera | Drag the mouse, or Q and R |
@@ -49,6 +50,9 @@ The game saves by itself, in the browser.
   can beat three bandits. Nobody can beat a Thresher.
 - **Sleep every night.** You get slower and slower without it. Camp out of the wind,
   bring three pieces of firewood, and you wake rested.
+- **Eat three times a day.** Everyone eats together: bread, cheese and cake from your
+  friends' packs, apples from the trees. Go without, and the bottom of the picture turns
+  green.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.
 - **The map** starts with your village and some hearsay. You draw the rest by walking.
 

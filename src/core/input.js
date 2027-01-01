@@ -16,6 +16,7 @@ export const ACTIONS = {
   necklace: { label: 'Necklace', keys: ['KeyN'] },
   pony: { label: 'Ponies', keys: ['KeyP'] },
   rest: { label: 'Make camp', keys: ['KeyB'] },
+  eat: { label: 'Eat', keys: ['KeyT'] },
   bag: { label: 'Bag', keys: ['KeyI'] },
   map: { label: 'Map', keys: ['KeyM'] },
   turnLeft: { label: 'Camera left', keys: ['KeyQ'] },
@@ -61,9 +62,11 @@ export class Input {
     return this.bindings[action].some((code) => this.held.has(code));
   }
 
-  /** True once per key press. */
+  /** True once per key press. Whoever asks first gets the press, so it never does two things. */
   wasPressed(action) {
-    return this.bindings[action].some((code) => this.pressed.has(code));
+    const codes = this.bindings[action].filter((code) => this.pressed.has(code));
+    for (const code of codes) this.pressed.delete(code);
+    return codes.length > 0;
   }
 
   /** Movement as `x` (right) and `y` (forward), at most 1 long. */
@@ -120,6 +123,8 @@ export class Input {
       return;
     }
     if (event.metaKey || event.ctrlKey) return;
+    // These click a button that has the focus. That is enough for one press.
+    if (event.target.tagName === 'BUTTON' && ['Enter', 'Space'].includes(event.code)) return;
     if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
     if (!event.repeat) {
       this.pressed.add(event.code);

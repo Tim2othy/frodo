@@ -13,23 +13,13 @@
 <canvas id="view"></canvas>
 
 <div id="hud" hidden>
-  <div class="corner top-left">
-    <div id="dial"><i id="sun"></i></div>
-    <div><strong id="when"></strong><span id="day"></span></div>
-  </div>
-  <div class="corner bottom-left">
-    <div id="apples"></div>
-    <div id="wood"></div>
-  </div>
-  <div class="corner bottom-right">
-    <div id="charm">
-      <svg viewBox="0 0 60 60" aria-hidden="true">
-        <circle class="track" cx="30" cy="30" r="26"></circle>
-        <circle class="fill" cx="30" cy="30" r="26"></circle>
-        <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
-      </svg>
-      <span id="charm-key"></span>
-    </div>
+  <div id="charm">
+    <svg viewBox="0 0 60 60" aria-hidden="true">
+      <circle class="track" cx="30" cy="30" r="26"></circle>
+      <circle class="fill" cx="30" cy="30" r="26"></circle>
+      <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
+    </svg>
+    <span id="charm-key"></span>
   </div>
   <div id="place"><strong></strong><span></span></div>
   <div id="remark"></div>
@@ -47,7 +37,7 @@
 
 <section id="map" hidden>
   <canvas></canvas>
-  <aside><h2>Places</h2><ul id="places"></ul><h2>Tales</h2><ul id="tales"></ul></aside>
+  <aside><h2>Places</h2><ul id="places"></ul><h2>Tales <small id="day"></small></h2><ul id="tales"></ul></aside>
   <p class="keys">Drag to move, scroll to zoom</p>
 </section>
 
@@ -55,6 +45,7 @@
   <h2>What you carry</h2>
   <div class="stores">
     <div><h3>Your pockets <small id="pockets-room"></small></h3><div id="pockets"></div></div>
+    <div><h3>Friends' packs <small id="packs-room"></small></h3><div id="packs"></div></div>
     <div><h3>Saddlebags <small id="saddle-room"></small></h3><div id="saddle"></div></div>
   </div>
   <p id="bag-hint"></p>
