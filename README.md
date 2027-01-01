@@ -56,6 +56,10 @@ The game saves by itself, in the browser.
 - **Wolves** live in deep forest. You hear them first. Stay together, don't run, and light a
   fire or make for open land.
 - **You tire.** Run too long and the edges of the picture turn blue.
+- **Trolls** sleep by day and look like mossy boulders. Tread softly past them. At night they
+  walk about: run, or give them cheese.
+- **Goblins** guard one of the bridges over the Mickle. Sneak past by day, or trade for three
+  pieces of food. At night they go for your bag.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
 - **Fetch your friends first.** Two of them and the ponies are at a cottage over the
