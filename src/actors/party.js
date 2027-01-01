@@ -17,6 +17,8 @@ const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
 const RADIUS = 0.34;
+/** How much of each step a bush turns aside, and how much it takes away, on foot and on a pony. */
+const BRUSH = { foot: { aside: 0.85, drag: 0.3 }, pony: { aside: 0.4, drag: 0.12 } };
 const DOOR_HALF = 0.22;
 
 export const FRIENDS = ['tansy', 'brindle', 'fig'];
@@ -29,7 +31,7 @@ const CALL_SECONDS = 16;
 const CATCH_UP = 8.5;
 
 export class Party {
-  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid,soft}>} solidsNear `soft` things only turn you aside */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
     this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
@@ -164,6 +166,7 @@ export class Party {
 
   #walk(dx, dz) {
     const { hero } = this;
+    [dx, dz] = this.#pushAside(dx, dz);
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       const next = { x: hero.x + mx, z: hero.z + mz };
       if (!this.#canStand(next, Math.hypot(mx, mz))) continue;
@@ -173,6 +176,37 @@ export class Party {
       hero.z = next.z;
       return;
     }
+  }
+
+  /**
+   * Bushes turn a step a little to the side, more so toward their middle, so that you slide
+   * round them. They never stop you, and never move you while you stand still.
+   */
+  #pushAside(dx, dz) {
+    const step = Math.hypot(dx, dz);
+    if (step < 0.0001) return [dx, dz];
+    const { hero } = this;
+    const { aside, drag } = BRUSH[this.riding ? 'pony' : 'foot'];
+    const [fx, fz] = [dx / step, dz / step];
+    let [across, held] = [0, 0];
+    for (const { x, z, soft } of this.solidsNear(hero.x, hero.z)) {
+      if (!soft) continue;
+      const [ox, oz] = [hero.x - x, hero.z - z];
+      const ahead = -(ox * fx + oz * fz);
+      const deep = (1 - Math.hypot(ox, oz) / (soft + RADIUS)) * smoothstep(-soft, 0, ahead);
+      if (deep <= 0) continue;
+      // You leave on the side you are on already. Straight at the middle, the bush decides.
+      const offset = ox * fz - oz * fx;
+      const side = Math.abs(offset) > 0.02 ? Math.sign(offset) : Math.sin(x * 7 + z * 3) < 0 ? -1 : 1;
+      across += side * smoothstep(0, 0.75, deep);
+      held = Math.max(held, smoothstep(0, 1, deep));
+    }
+    if (!held) return [dx, dz];
+    const turn = clamp(across, -1, 1) * aside;
+    const forth = (1 - held * drag) * step;
+    const to = [fx * forth + fz * turn * step, fz * forth - fx * turn * step];
+    // Not into deep water, and not up a cliff
+    return this.#canStand({ x: hero.x + to[0], z: hero.z + to[1] }, Math.hypot(...to)) ? to : [dx, dz];
   }
 
   #canStand(next, step) {

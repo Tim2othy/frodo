@@ -69,9 +69,27 @@ layout(location = 5) in vec4 iY;
 layout(location = 6) in vec4 iZ;
 layout(location = 7) in vec4 iTint;
 uniform vec4 uFeet;
-vec3 worldPosition() {
+uniform float uWarp; // above 0 only for plants: no two of them grow alike. Small plants have a larger value
+/** Bends, twists and bulges a plant, by chance but always the same way on the same spot. */
+vec3 grownAskew(vec3 w, out float twist) {
+  vec2 root = vec2(iX.w, iZ.w);
+  float up = max(w.y - iY.w, 0.) * uWarp;
+  vec4 own = vec4(hash(root), hash(root + 31.7), hash(root + 57.1), hash(root + 83.9)) - .5;
+  float crown = smoothstep(1., 4., up);
+  twist = own.x * up * .2;
+  vec2 r = w.xz - root;
+  r = vec2(r.x * cos(twist) + r.y * sin(twist), r.y * cos(twist) - r.x * sin(twist));
+  r *= 1. + own.yz * .45 * crown;
+  r += own.zw * up * min(up, 8.) * .02 / uWarp;
+  r += sin(up * vec2(.9, 1.1) + own.wx * 30.) * own.yw * min(up, 2.) * .3 / uWarp;
+  vec3 bulge = sin(vec3(r.y, up, r.x) * vec3(1.5, 1.2, 1.7) + own.xyz * 40.) * crown * .24 / uWarp;
+  return vec3(root.x + r.x, w.y, root.y + r.y) + bulge;
+}
+vec3 worldPosition(out float twist) {
   vec4 p = vec4(aPosition, 1);
   vec3 w = vec3(dot(iX, p), dot(iY, p), dot(iZ, p));
+  twist = 0.;
+  if (uWarp > 0.) w = grownAskew(w, twist);
   float sway = max(aExtra.x, 0.);
   float gust = sin(uTime * 1.3 + w.x * .11 + w.z * .07) + .5 * sin(uTime * 2.9 + w.x * .5);
   w.xz += vec2(.09, .05) * sway * gust;
@@ -83,24 +101,31 @@ vec3 worldPosition() {
 `;
 
 export const SHADERS = {
-  prop: [`${HEAD}${PROP_VERTEX}
-out vec3 vRel, vNormal, vColor; out vec2 vExtra; out float vAlpha; flat out float vBlade;
+  prop: [`${HEAD}${NOISE}${PROP_VERTEX}
+out vec3 vRel, vNormal, vColor; out vec2 vExtra; out float vAlpha; flat out float vBlade; out float vLeaf;
 void main() {
   vBlade = aExtra.x; // flat: takes the value of each triangle's last corner, the tip of a blade
-  vRel = worldPosition() - uEye;
-  vNormal = vec3(dot(iX.xyz, aNormal), dot(iY.xyz, aNormal), dot(iZ.xyz, aNormal));
-  vColor = aColor * iTint.rgb; vExtra = aExtra; vAlpha = iTint.a;
+  float twist;
+  vRel = worldPosition(twist) - uEye;
+  vec3 n = vec3(dot(iX.xyz, aNormal), dot(iY.xyz, aNormal), dot(iZ.xyz, aNormal));
+  vNormal = vec3(n.x * cos(twist) + n.z * sin(twist), n.y, n.z * cos(twist) - n.x * sin(twist));
+  // Bark and fruit keep their own colour and only take the brightness of the tint.
+  vColor = aColor * (aExtra.y < 0. ? vec3(min(dot(iTint.rgb, vec3(.72)), 1.05)) : iTint.rgb);
+  vExtra = vec2(aExtra.x, max(aExtra.y, 0.)); vAlpha = iTint.a;
+  vLeaf = uWarp > 0. && aExtra.y >= 0. ? 1. : 0.;
   gl_Position = uViewProj * vec4(vRel, 1);
 }`, `${HEAD}${NOISE}${LIGHT}
-in vec3 vRel, vNormal, vColor; in vec2 vExtra; in float vAlpha; flat in float vBlade; out vec4 color;
+in vec3 vRel, vNormal, vColor; in vec2 vExtra; in float vAlpha; flat in float vBlade; in float vLeaf; out vec4 color;
 uniform vec3 uHero;
 uniform float uSeeThrough;
-/** True where scenery stands between the camera and the hero. */
+uniform float uWarp;
+/** True where scenery stands between the camera and the hero, or plants right before the camera. */
 bool inTheWay() {
   float along = dot(vRel, uHero) / dot(uHero, uHero);
-  return uSeeThrough > .5 && along < .94 && length(vRel - uHero * along) < 1.5;
+  return uSeeThrough > .5 && ((along < .94 && length(vRel - uHero * along) < 1.5) || (uWarp > 0. && length(vRel) < 3.6));
 }
 void main() {
+  if (uSeeThrough > .5 && uWarp > 0. && length(vRel) < 1.8) discard;
   if (inTheWay() && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2., 4.) > .5) discard;
   if (vAlpha < .99 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2., 4.) / 4. >= vAlpha) discard;
   vec3 albedo = vColor;
@@ -111,11 +136,13 @@ void main() {
     float fall = noise(vec2((w.z + w.x) * 2.2, w.y * .5 + uTime * 5.)) + .5 * noise(vec2((w.z + w.x) * 5., w.y + uTime * 9.));
     albedo = mix(vec3(.42, .66, .74), vec3(.95, .98, 1.), step(.72, fall));
   }
-  color = vec4(encode(fogged(lit(albedo, grass ? vec3(0, 1, 0) : normalize(vNormal), vRel, vExtra.y), vRel)), grass ? .5 : 1.);
+  vec3 c = lit(albedo, grass ? vec3(0, 1, 0) : normalize(vNormal), vRel, vExtra.y);
+  c += pow(albedo, vec3(2.2)) * uSunColor * vec3(.30, .32, .16) * vLeaf; // light that falls through leaves
+  color = vec4(encode(fogged(c, vRel)), grass ? .5 : 1.);
 }`],
 
-  shadow: [`${HEAD}${PROP_VERTEX}
-void main() { gl_Position = uSunProj * vec4(worldPosition() - uEye, 1); }`, `${HEAD}
+  shadow: [`${HEAD}${NOISE}${PROP_VERTEX}
+void main() { float twist; gl_Position = uSunProj * vec4(worldPosition(twist) - uEye, 1); }`, `${HEAD}
 void main() {}`],
 
   terrain: [`${HEAD}

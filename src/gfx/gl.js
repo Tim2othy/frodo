@@ -79,12 +79,7 @@ export class Batch {
 
   /** @param {number[]} matrix 3x4, from `placed` or `jointed` */
   add(matrix, r = 1, g = 1, b = 1, alpha = 1) {
-    const at = this.count * INSTANCE_FLOATS;
-    if (at + INSTANCE_FLOATS > this.data.length) {
-      const bigger = new Float32Array(this.data.length * 2);
-      bigger.set(this.data);
-      this.data = bigger;
-    }
+    const at = this.#room(1);
     this.data.set(matrix, at);
     this.data[at + 12] = r;
     this.data[at + 13] = g;
@@ -92,6 +87,26 @@ export class Batch {
     this.data[at + 15] = alpha;
     this.count++;
     this.dirty = true;
+  }
+
+  /** Many copies at once, already packed: 12 numbers of matrix and 4 of tint each. */
+  addAll(packed) {
+    const at = this.#room(packed.length / INSTANCE_FLOATS);
+    this.data.set(packed, at);
+    this.count += packed.length / INSTANCE_FLOATS;
+    this.dirty = true;
+  }
+
+  /** Makes room for more copies. Returns where they go. */
+  #room(many) {
+    const at = this.count * INSTANCE_FLOATS;
+    const needed = at + many * INSTANCE_FLOATS;
+    if (needed > this.data.length) {
+      const bigger = new Float32Array(Math.max(needed, this.data.length * 2));
+      bigger.set(this.data);
+      this.data = bigger;
+    }
+    return at;
   }
 
   draw() {
