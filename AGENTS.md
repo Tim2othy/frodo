@@ -35,6 +35,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/farms.js`, `city.js` | Where farms, fields, streets and gates are |
 | `src/world/roads.js` | Finds ways over the land, and answers how far the closest road is |
 | `src/world/going.js` | How much greenery and bog slow you down |
+| `src/world/cityfurnish.js`, `citymodels.js` | What is built in the city, only when you are near; the shapes |
+| `src/world/walls.js` | Houses you can enter, and round walls with gaps |
 | `src/world/places.js` | Named places, your house, huts and lamps |
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
 | `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
@@ -45,6 +47,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
+| `src/systems/citizens.js` | People in the streets of the city |
 | `src/ui/` | HUD, dialogue, menus, the ring of choices, the map |
 | `src/ui/map/` | Parts of the map: what you know, the watercolour, ink, icons, lettering, paper |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |

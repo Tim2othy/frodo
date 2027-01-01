@@ -1,7 +1,7 @@
 /** Small drawings on the map: places, the village and the city close up, and what swims in the sea. */
 
 import { TAU, clamp } from '../../core/math.js';
-import { hash2 } from '../../core/rng.js';
+import { CITY_PLAN, MAP_HOUSE } from '../../world/city.js';
 import { CITY } from '../../world/land.js';
 import { HOME, TOWN_HUTS } from '../../world/places.js';
 import { FADED, INK, RED, fillShape, stroke } from './ink.js';
@@ -165,16 +165,8 @@ export function inkCity(g, at, scale) {
     for (const turn of [from, to]) inkTower(g, ...on(turn, wall), Math.max(3, 5 * scale));
   }
   inkDisc(g, cx, cy, 27 * scale, TRODDEN);
-  const houses = [];
-  for (const [far, many] of [[42, 13], [82, 25], [102, 31]]) {
-    for (let i = 0; i < many; i++) {
-      const turn = ((i + 0.5) / many) * TAU;
-      const offStreet = Math.min(...[0, 0.25, 0.75, 1].map((gate) => Math.abs(turn - gate * TAU))) * far;
-      if (offStreet > 8) houses.push([...on(turn, far + (hash2(i, far, 8) - 0.5) * 5), hash2(i, far, 9)]);
-    }
-  }
-  houses.sort((a, b) => a[1] - b[1]);
-  for (const [x, y, pick] of houses) inkHouse(g, x, y, (4.4 + pick) * scale, pick < 0.3 ? THATCH_TINT : ROOF_TINT);
+  const houses = [...CITY_PLAN.houses, { ...MAP_HOUSE, wash: 0 }].map(({ x, z, wash }) => [...at(x, z), wash]).sort((a, b) => a[1] - b[1]);
+  for (const [x, y, wash] of houses) inkHouse(g, x, y, 4.9 * scale, wash % 3 ? ROOF_TINT : THATCH_TINT);
   const s = clamp(scale * 1.1, 0.8, 2.4);
   const mast = [[cx - 4 * s, cy + 4 * s], [cx - 2.5 * s, cy - 18 * s], [cx + 2.5 * s, cy - 18 * s], [cx + 4 * s, cy + 4 * s]];
   fillShape(g, mast, WALL_TINT);

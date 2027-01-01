@@ -23,6 +23,7 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 - **Hodge, Wilma, Orrin, Sedge**: neighbours in Puddlewick, each with useful advice.
 - **Wendle Clinker**: a smith with four spare swords.
 - **Quill**: the hermit at Halfway Hut, who knew the aunt.
+- **Ottoline Quire**: the mapmaker in Lanthorn. Old, exact and short-sighted.
 - **Ha'penny Joss**: runs a three-person toll that is not a real toll.
 
 ## The world
@@ -67,6 +68,18 @@ the sketch.
 
 - **Seven streams** run into the two rivers or the sea. Near their spring you can wade
   them, further down you look for a footbridge.
+
+### Lanthorn
+
+A round wall with three gates, 72 houses in crooked streets, a market square and the Great
+Lantern, a tower you can steer by at night from as far as home. The city is proud of its four
+hundred lamps and less so of its moths.
+
+- **Ottoline Quire**, the mapmaker, lives on the north side of the square, in the house with the
+  compass over the door. She has drawn the whole country by asking travellers. She tells you
+  about the Mickle and its four crossings, and gives you her map.
+- The cheese seller swaps three apples for a loaf and a cheese, once a day.
+- You can sleep at the Singed Moth. Nobody camps on the cobbles. No rider comes near.
 
 ### Roads
 

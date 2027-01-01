@@ -48,6 +48,8 @@ The game saves by itself, in the browser.
   pull it across yourself, and no Thresher can follow.
 - **No bridge in sight.** The second river, the Mickle, is too deep to wade. There are four ways
   over it, and something is wrong with each. Your friends say what they suspect; you choose.
+- **Visit the city.** Lanthorn lies two miles north and one mile west. The mapmaker by the
+  square knows a lot, and has a map for you.
 - **Riders listen.** If one stops, it heard something. Keep still: it only guesses where you
   are. Big roads have the most riders, bogs almost none.
 - **Mind the bog.** Green humps hold you, black peat does not.
