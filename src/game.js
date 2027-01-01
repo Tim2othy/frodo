@@ -26,7 +26,7 @@ import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
 import { createCountry } from './world/country.js';
 import { BOUNDS, FERRY, LAND, bog, deepWood, ground, onBridge, riverDistance, wilds } from './world/land.js';
-import { NO_SHADOW, SCENERY, WEAPONS } from './world/models.js';
+import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
 import { Scatter } from './world/scatter.js';
@@ -69,8 +69,6 @@ const SHEATHE = 4;
 const LOAD_MS = 60;
 /** Metres per pixel in the picture of all roads that the land shader reads. */
 const ROAD_PIXEL = 2;
-/** Trees that drop firewood. */
-const WOODY = new Set(['round', 'pine', 'dead']);
 
 const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
 
@@ -529,8 +527,8 @@ export class Game {
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
     for (const tree of this.scatter.near(hero.x, hero.z, 3)) {
       if (this.picked.get(tree.id) === this.clock.day) continue;
-      if (tree.name === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
-      else if (WOODY.has(tree.name) && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
+      if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
+      else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
     if (!options.length && !riding && !this.bandits.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
@@ -547,9 +545,9 @@ export class Game {
   }
 
   #gather(tree) {
-    if (!this.#pocket('wood', tree.name === 'dead' ? 2 : 1)) return;
+    if (!this.#pocket('wood', tree.kind === 'dead' ? 2 : 1)) return;
     this.picked.set(tree.id, this.clock.day);
-    this.hud.remark(null, tree.name === 'dead' ? 'Two dry sticks.' : 'One good stick.');
+    this.hud.remark(null, tree.kind === 'dead' ? 'Two dry sticks.' : 'One good stick.');
   }
 
   /** Packs something away. Returns false, and says so, if nothing fits. */
@@ -977,8 +975,8 @@ export class Game {
   #makeBatches() {
     const { renderer } = this;
     this.batches = {};
-    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true });
-    const moving = { stalker: SCENERY.creep, loot: SCENERY.apples, campFire: SCENERY.campfire };
+    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true, warp: WARP[name] });
+    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire };
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }

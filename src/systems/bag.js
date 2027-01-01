@@ -11,7 +11,7 @@ export const GOODS = {
 /** What each friend has packed for the road. */
 const PROVISIONS = { tansy: { bread: 1, cheese: 1 }, brindle: { bread: 1, cheese: 1 }, fig: { cake: 2 } };
 /** How many things fit. A pack is for food only, and each friend has one. */
-const ROOM = { pockets: 6, pack: 4, saddle: 24 };
+const CAPACITY = { pockets: 6, pack: 4, saddle: 24 };
 /** New things go into the first store with room. Used things come out of the last one that has any. */
 export const STORES = ['pockets', 'packs', 'saddle'];
 
@@ -41,7 +41,7 @@ export class Bag {
 
   /** How many things a store holds. None while it is out of reach. */
   size(store) {
-    return { pockets: ROOM.pockets, packs: this.friends * ROOM.pack, saddle: this.ponies ? ROOM.saddle : 0 }[store];
+    return { pockets: CAPACITY.pockets, packs: this.friends * CAPACITY.pack, saddle: this.ponies ? CAPACITY.saddle : 0 }[store];
   }
 
   used(store) {

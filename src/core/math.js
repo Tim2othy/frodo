@@ -15,6 +15,14 @@ export function dampAngle(a, b, rate, dt) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * (1 - Math.exp(-rate * dt));
 }
 
+/** Vectors as [x, y, z]. */
+export const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+export function unit3(v) {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / length, v[1] / length, v[2] / length];
+}
+
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // ---- 4x4 matrices, column-major, for cameras

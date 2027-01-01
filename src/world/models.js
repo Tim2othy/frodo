@@ -2,49 +2,10 @@
 
 import { TAU } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
+import { TREE_SHAPES } from './trees.js';
+import { UNDERGROWTH } from './undergrowth.js';
 
 const BARK = '#5b4436';
-
-function roundTree(apples) {
-  const s = new Shape()
-    .tube(0, -0.3, 0, 0.26, 0.15, 2.3, 6, BARK, { bendX: 0.15 })
-    .ball(0.1, 3, 0, 1.5, 1.15, 1.4, '#ffffff', { lump: 0.3, sway: 1 })
-    .ball(-0.7, 2.45, 0.5, 0.95, 0.75, 0.9, '#e8e8e8', { lump: 0.3, sway: 1 })
-    .ball(0.8, 2.5, -0.5, 0.9, 0.7, 0.95, '#d8d8d8', { lump: 0.3, sway: 1 });
-  for (let i = 0; apples && i < 9; i++) {
-    const a = i * 2.4;
-    s.ball(Math.sin(a) * 1.35, 2.3 + (i % 4) * 0.3, Math.cos(a) * 1.3, 0.13, 0.13, 0.13, '#d8402f', { rows: 3, sides: 5, sway: 1 });
-  }
-  return s;
-}
-
-function pine() {
-  const s = new Shape().tube(0, -0.3, 0, 0.24, 0.16, 1.5, 6, BARK);
-  [[0.9, 1.5, 2], [2.1, 1.15, 1.8], [3.3, 0.8, 1.7]].forEach(([y, r, h], i) =>
-    s.tube(0, y, 0, r, 0, h, 7, ['#dcdcdc', '#eeeeee', '#ffffff'][i], { sway: 0.5 + i * 0.4, yaw: i }));
-  return s;
-}
-
-function deadTree() {
-  const s = new Shape().tube(0, -0.3, 0, 0.22, 0.1, 2.6, 6, '#7d7068', { bendX: 0.3 });
-  [[1.1, 0.9, 0.6], [1.6, -1, 2.4], [2, 0.8, 4.2], [1.4, 0.7, 5.3]].forEach(([y, roll, yaw]) =>
-    s.tube(0.1, y, 0, 0.09, 0.02, 1.2, 4, '#877a70', { roll, yaw }));
-  return s;
-}
-
-/** A Creepwood tree: bent, bare, with a knot-hole that glows at night. */
-function creepTree() {
-  const s = new Shape()
-    .tube(0, -0.4, 0, 0.62, 0.3, 2.4, 7, '#3a3338', { bendX: 0.5 })
-    .tube(0.5, 1.9, 0, 0.32, 0.14, 2.2, 6, '#3f383c', { bendX: -0.7, bendZ: 0.3 })
-    .ball(0.24, 1.2, 0.46, 0.13, 0.2, 0.08, '#e0b84a', { glow: 0.5, rows: 3, sides: 6 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    s.tube(0, 0.15, 0, 0.2, 0.04, 1.2, 4, '#332d31', { roll: 1.75, yaw: a });
-    s.tube(0, 3.3 + (i % 3) * 0.3, 0.1, 0.11, 0.02, 1.7, 4, '#3a3338', { roll: 0.9 + (i % 2) * 0.4, yaw: a + 0.4 });
-  }
-  return s.ball(0, 4.5, 0.2, 1.3, 0.5, 1.2, '#4b5a4c', { lump: 0.6, sway: 1 }).ball(0.9, 4, -0.4, 0.9, 0.35, 0.8, '#42504a', { lump: 0.6, sway: 1 });
-}
 
 /** A crooked hut: round wall, tall bent thatch. */
 function hut(wall, thatch, door) {
@@ -188,42 +149,23 @@ function waterfall(drop) {
   return s.ball(3, 0.1, 0, 3, 0.5, 5.2, '#e8f4f6', { rows: 4, sides: 9, lump: 0.3 });
 }
 
-/** One clump of a thicket, a little taller than small folk. */
-function thicketClump() {
-  const s = new Shape()
-    .ball(0, 0.6, 0, 1.25, 0.85, 1.15, '#dcdcdc', { lump: 0.5, sway: 0.5 })
-    .ball(0.45, 1.05, -0.3, 0.8, 0.6, 0.75, '#ffffff', { lump: 0.5, sway: 0.8 });
-  for (let i = 0; i < 5; i++) s.tube(Math.sin(i * 1.26) * 0.7, 0.7, Math.cos(i * 1.26) * 0.7, 0.2, 0, 1.05, 4, i % 2 ? '#f4f4f4' : '#c4c4c4', { roll: -Math.sin(i * 1.26) * 0.45, pitch: Math.cos(i * 1.26) * 0.45, sway: 1 });
-  return s;
-}
-
-const tuft = () => {
-  const s = new Shape();
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.7;
-    const [x, z] = [Math.sin(a) * 0.1, Math.cos(a) * 0.1];
-    const [dx, dz] = [Math.cos(a) * 0.05, -Math.sin(a) * 0.05];
-    const tip = [x * 2.6, 0.34 + (i % 2) * 0.12, z * 2.6, 2];
-    for (const flip of [1, -1]) s.triangle([x - dx * flip, 0, z - dz * flip], [x + dx * flip, 0, z + dz * flip], tip, [1, 1, 1]);
-  }
-  return s;
-};
-
-const flower = () => new Shape().tube(0, 0, 0, 0.02, 0.02, 0.3, 3, '#6b8a3c', { sway: 1.6 }).ball(0, 0.34, 0, 0.1, 0.07, 0.1, '#ffffff', { rows: 3, sides: 5, sway: 1.8 });
-
 /** Every kind of scenery: how to build it and whether it casts shadows. */
 export const SCENERY = {
-  round: roundTree(false), apple: roundTree(true), pine: pine(), dead: deadTree(), creep: creepTree(),
-  roundFar: new Shape().tube(0, 0, 0, 0.2, 0.2, 1.8, 3, BARK).ball(0, 2.8, 0, 1.6, 1.3, 1.6, '#efefef', { rows: 3, sides: 5 }),
-  pineFar: new Shape().tube(0, 0.6, 0, 1.45, 0, 4.3, 5, '#e6e6e6'),
-  bush: new Shape().ball(0, 0.35, 0, 0.75, 0.55, 0.7, '#ffffff', { lump: 0.4, sway: 0.6 }),
-  thicket: thicketClump(), thicketFar: new Shape().ball(0, 0.7, 0, 1.3, 1, 1.25, '#eeeeee', { rows: 3, sides: 5, lump: 0.3 }),
-  rock: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }),
+  ...TREE_SHAPES, ...UNDERGROWTH,
+  rock0: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }).puff([0.1, 0.88, 0], [0.55, 0.14, 0.5], 3, [0.42, 0.52, 0.26], { rough: 0.4 }),
+  rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), tuft: tuft(), flower: flower(),
+  falls: waterfall(25),
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
-export const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'thicketFar', 'falls', 'homeRoof']);
+const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
+const castsNone = (name) => small.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
+export const NO_SHADOW = new Set(Object.keys(SCENERY).filter(castsNone));
+/** How far the shader may bend each plant out of shape. Small plants need a larger value. */
+export const WARP = Object.fromEntries([
+  ...Object.keys(TREE_SHAPES).map((name) => [name, 1]),
+  ...Object.keys(UNDERGROWTH).filter((name) => !['tuft', 'log', 'stump'].includes(name)).map((name) => [name, small.includes(name) ? 5 : 2.5]),
+]);

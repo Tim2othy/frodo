@@ -194,6 +194,14 @@ function dampAngle(a, b, rate, dt) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * (1 - Math.exp(-rate * dt));
 }
 
+/** Vectors as [x, y, z]. */
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+function unit3(v) {
+  const length = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / length, v[1] / length, v[2] / length];
+}
+
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // ---- 4x4 matrices, column-major, for cameras
@@ -727,6 +735,22 @@ function fbm(x, y, seed = 0, octaves = 3) {
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+/** As `glow`: a part that keeps its own colour and takes only its brightness from the tint. */
+const OWN = -1;
+
+/** The corners and faces of a solid with twenty equal sides. */
+const GEM = [[0, 1, 0], [0, -1, 0]];
+for (let i = 0; i < 10; i++) GEM.push([Math.sin((i * TAU) / 10) * 0.894, i % 2 ? -0.447 : 0.447, Math.cos((i * TAU) / 10) * 0.894]);
+const GEM_FACES = Array.from({ length: 5 }, (_, i) => {
+  const [a, b, c, d] = [0, 1, 2, 3].map((k) => 2 + ((i * 2 + k) % 10));
+  return [[0, a, c], [a, b, c], [b, d, c], [1, d, b]];
+}).flat();
+
+/**
+ * Instead of a colour, plants take a function that paints one face at a time.
+ * @typedef {(middle:number[], up:number) => number[]} Paint `up` is 1 for a face that looks at the sky
+ */
+
 /**
  * `sway` lets wind move a part. `glow` lights it at night; above 1 it always glows.
  * @typedef {{pitch?:number, yaw?:number, roll?:number, sway?:number, glow?:number, lump?:number}} PartOptions
@@ -737,6 +761,7 @@ class Shape {
     this.data = [];
   }
 
+  /** @param {number[]|Paint} color */
   triangle(a, b, c, color, glow = 0) {
     const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -744,7 +769,8 @@ class Shape {
     const length = Math.hypot(...n);
     if (length < 1e-9) return this;
     const shade = 0.94 + 0.12 * hash2(this.data.length, 3, 5);
-    const tone = color.map((channel) => clamp(channel * shade, 0, 1));
+    const paint = typeof color === 'function' ? color([0, 1, 2].map((i) => (a[i] + b[i] + c[i]) / 3), n[1] / length) : color;
+    const tone = paint.map((channel) => clamp(channel * shade, 0, 1));
     for (const p of [a, b, c]) {
       this.data.push(p[0], p[1], p[2], n[0] / length, n[1] / length, n[2] / length, ...tone, p[3] ?? 0, glow);
     }
@@ -791,6 +817,73 @@ class Shape {
       }
     }
     return this.#faces(faces, x, y, z, hex, options);
+  }
+
+  /** A leaf or a blade: one triangle that shows both sides. */
+  leaf(a, b, c, color, glow = 0) {
+    return this.triangle(a, b, c, color, glow).triangle(b, a, c, color, glow);
+  }
+
+  /** A bent tube through points of [x, y, z, radius, sway]. Radius 0 makes a sharp end. */
+  limb(points, sides, color, glow = 0) {
+    const rings = [];
+    let side = null;
+    points.forEach((p, i) => {
+      const [from, to] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+      const along = unit3([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
+      // Carrying one side from ring to ring keeps the tube from twisting.
+      const ahead = cross3(side ?? (Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]), along);
+      side = cross3(along, unit3(ahead));
+      const other = cross3(along, side);
+      rings.push(Array.from({ length: sides }, (_, k) => {
+        const [s, c] = [Math.sin((k / sides) * TAU) * p[3], Math.cos((k / sides) * TAU) * p[3]];
+        return [p[0] + side[0] * c + other[0] * s, p[1] + side[1] * c + other[1] * s, p[2] + side[2] * c + other[2] * s, p[4] ?? 0];
+      }));
+    });
+    for (let i = 1; i < rings.length; i++) {
+      for (let k = 0; k < sides; k++) {
+        const [a, b, c, d] = [rings[i - 1][k], rings[i - 1][(k + 1) % sides], rings[i][(k + 1) % sides], rings[i][k]];
+        this.triangle(a, b, c, color, glow).triangle(a, c, d, color, glow);
+      }
+    }
+    return this;
+  }
+
+  /** Something tiny and round, such as a berry. */
+  bead([x, y, z], r, color, sway = 0) {
+    const ring = [[r, 0], [0, -r], [-r, 0], [0, r]].map(([dx, dz]) => [x + dx, y, z + dz, sway]);
+    const [top, bottom] = [[x, y + r, z, sway], [x, y - r, z, sway]];
+    ring.forEach((p, i) => this.triangle(top, p, ring[(i + 1) % 4], color, OWN).triangle(bottom, ring[(i + 1) % 4], p, color, OWN));
+    return this;
+  }
+
+  /**
+   * A clump of leaves: a gem with uneven corners, and `frill` big leaves that lie on it like
+   * loose shingles. Each is about `leaf` times as long as the clump is wide.
+   */
+  puff([x, y, z], [rx, ry, rz], seed, color, { rough = 0.35, frill = 0, leaf = 0.55, sway = 0, glow = 0 } = {}) {
+    const turn = hash2(seed, 1, 88) * TAU;
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    const at = (p) => [x + p[0] * rx, y + p[1] * ry, z + p[2] * rz, sway];
+    const corners = GEM.map(([gx, gy, gz], i) => {
+      const r = 1 + rough * (hash2(seed, i, 89) - 0.5) * 2;
+      return at([(gx * c + gz * s) * r, gy * r, (gz * c - gx * s) * r]);
+    });
+    for (const face of GEM_FACES) this.triangle(...face.map((k) => corners[k]), color, glow);
+    for (let i = 0; i < frill; i++) {
+      // Evenly from top to bottom, and round and round
+      const up = 0.97 - (1.6 * (i + 0.5)) / frill;
+      const a = i * 2.4 + turn;
+      const flat = Math.sqrt(1 - up * up);
+      const out = [Math.sin(a) * flat, up, Math.cos(a) * flat];
+      const b = hash2(seed, i, 92) * TAU;
+      const along = unit3(cross3(out, [Math.sin(b), Math.cos(b) * 0.6, Math.cos(b * 2)]));
+      const side = cross3(along, out);
+      const long = leaf * (0.75 + 0.6 * hash2(seed, i, 91));
+      const spot = (forth, aside, lift) => at(out.map((v, k) => v * (0.93 + lift) + along[k] * forth * long + side[k] * aside * long));
+      this.triangle(spot(-0.35, -0.42, 0), spot(-0.35, 0.42, 0), spot(0.85, 0, 0.5 * long), color, glow);
+    }
+    return this;
   }
 
   #faces(faces, x, y, z, hex, { pitch = 0, yaw = 0, roll = 0, sway = 0, glow = 0 }) {
@@ -1520,6 +1613,8 @@ const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
 const RADIUS = 0.34;
+/** How much of each step a bush turns aside, and how much it takes away, on foot and on a pony. */
+const BRUSH = { foot: { aside: 0.85, drag: 0.3 }, pony: { aside: 0.4, drag: 0.12 } };
 const DOOR_HALF = 0.22;
 
 const FRIENDS = ['tansy', 'brindle', 'fig'];
@@ -1532,7 +1627,7 @@ const CALL_SECONDS = 16;
 const CATCH_UP = 8.5;
 
 class Party {
-  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid,soft}>} solidsNear `soft` things only turn you aside */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
     this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
@@ -1667,6 +1762,7 @@ class Party {
 
   #walk(dx, dz) {
     const { hero } = this;
+    [dx, dz] = this.#pushAside(dx, dz);
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       const next = { x: hero.x + mx, z: hero.z + mz };
       if (!this.#canStand(next, Math.hypot(mx, mz))) continue;
@@ -1676,6 +1772,37 @@ class Party {
       hero.z = next.z;
       return;
     }
+  }
+
+  /**
+   * Bushes turn a step a little to the side, more so toward their middle, so that you slide
+   * round them. They never stop you, and never move you while you stand still.
+   */
+  #pushAside(dx, dz) {
+    const step = Math.hypot(dx, dz);
+    if (step < 0.0001) return [dx, dz];
+    const { hero } = this;
+    const { aside, drag } = BRUSH[this.riding ? 'pony' : 'foot'];
+    const [fx, fz] = [dx / step, dz / step];
+    let [across, held] = [0, 0];
+    for (const { x, z, soft } of this.solidsNear(hero.x, hero.z)) {
+      if (!soft) continue;
+      const [ox, oz] = [hero.x - x, hero.z - z];
+      const ahead = -(ox * fx + oz * fz);
+      const deep = (1 - Math.hypot(ox, oz) / (soft + RADIUS)) * smoothstep(-soft, 0, ahead);
+      if (deep <= 0) continue;
+      // You leave on the side you are on already. Straight at the middle, the bush decides.
+      const offset = ox * fz - oz * fx;
+      const side = Math.abs(offset) > 0.02 ? Math.sign(offset) : Math.sin(x * 7 + z * 3) < 0 ? -1 : 1;
+      across += side * smoothstep(0, 0.75, deep);
+      held = Math.max(held, smoothstep(0, 1, deep));
+    }
+    if (!held) return [dx, dz];
+    const turn = clamp(across, -1, 1) * aside;
+    const forth = (1 - held * drag) * step;
+    const to = [fx * forth + fz * turn * step, fz * forth - fx * turn * step];
+    // Not into deep water, and not up a cliff
+    return this.#canStand({ x: hero.x + to[0], z: hero.z + to[1] }, Math.hypot(...to)) ? to : [dx, dz];
   }
 
   #canStand(next, step) {
@@ -1868,12 +1995,7 @@ class Batch {
 
   /** @param {number[]} matrix 3x4, from `placed` or `jointed` */
   add(matrix, r = 1, g = 1, b = 1, alpha = 1) {
-    const at = this.count * INSTANCE_FLOATS;
-    if (at + INSTANCE_FLOATS > this.data.length) {
-      const bigger = new Float32Array(this.data.length * 2);
-      bigger.set(this.data);
-      this.data = bigger;
-    }
+    const at = this.#room(1);
     this.data.set(matrix, at);
     this.data[at + 12] = r;
     this.data[at + 13] = g;
@@ -1881,6 +2003,26 @@ class Batch {
     this.data[at + 15] = alpha;
     this.count++;
     this.dirty = true;
+  }
+
+  /** Many copies at once, already packed: 12 numbers of matrix and 4 of tint each. */
+  addAll(packed) {
+    const at = this.#room(packed.length / INSTANCE_FLOATS);
+    this.data.set(packed, at);
+    this.count += packed.length / INSTANCE_FLOATS;
+    this.dirty = true;
+  }
+
+  /** Makes room for more copies. Returns where they go. */
+  #room(many) {
+    const at = this.count * INSTANCE_FLOATS;
+    const needed = at + many * INSTANCE_FLOATS;
+    if (needed > this.data.length) {
+      const bigger = new Float32Array(Math.max(needed, this.data.length * 2));
+      bigger.set(this.data);
+      this.data = bigger;
+    }
+    return at;
   }
 
   draw() {
@@ -2046,9 +2188,27 @@ layout(location = 5) in vec4 iY;
 layout(location = 6) in vec4 iZ;
 layout(location = 7) in vec4 iTint;
 uniform vec4 uFeet;
-vec3 worldPosition() {
+uniform float uWarp; // above 0 only for plants: no two of them grow alike. Small plants have a larger value
+/** Bends, twists and bulges a plant, by chance but always the same way on the same spot. */
+vec3 grownAskew(vec3 w, out float twist) {
+  vec2 root = vec2(iX.w, iZ.w);
+  float up = max(w.y - iY.w, 0.) * uWarp;
+  vec4 own = vec4(hash(root), hash(root + 31.7), hash(root + 57.1), hash(root + 83.9)) - .5;
+  float crown = smoothstep(1., 4., up);
+  twist = own.x * up * .2;
+  vec2 r = w.xz - root;
+  r = vec2(r.x * cos(twist) + r.y * sin(twist), r.y * cos(twist) - r.x * sin(twist));
+  r *= 1. + own.yz * .45 * crown;
+  r += own.zw * up * min(up, 8.) * .02 / uWarp;
+  r += sin(up * vec2(.9, 1.1) + own.wx * 30.) * own.yw * min(up, 2.) * .3 / uWarp;
+  vec3 bulge = sin(vec3(r.y, up, r.x) * vec3(1.5, 1.2, 1.7) + own.xyz * 40.) * crown * .24 / uWarp;
+  return vec3(root.x + r.x, w.y, root.y + r.y) + bulge;
+}
+vec3 worldPosition(out float twist) {
   vec4 p = vec4(aPosition, 1);
   vec3 w = vec3(dot(iX, p), dot(iY, p), dot(iZ, p));
+  twist = 0.;
+  if (uWarp > 0.) w = grownAskew(w, twist);
   float sway = max(aExtra.x, 0.);
   float gust = sin(uTime * 1.3 + w.x * .11 + w.z * .07) + .5 * sin(uTime * 2.9 + w.x * .5);
   w.xz += vec2(.09, .05) * sway * gust;
@@ -2060,24 +2220,31 @@ vec3 worldPosition() {
 `;
 
 const SHADERS = {
-  prop: [`${HEAD}${PROP_VERTEX}
-out vec3 vRel, vNormal, vColor; out vec2 vExtra; out float vAlpha; flat out float vBlade;
+  prop: [`${HEAD}${NOISE}${PROP_VERTEX}
+out vec3 vRel, vNormal, vColor; out vec2 vExtra; out float vAlpha; flat out float vBlade; out float vLeaf;
 void main() {
   vBlade = aExtra.x; // flat: takes the value of each triangle's last corner, the tip of a blade
-  vRel = worldPosition() - uEye;
-  vNormal = vec3(dot(iX.xyz, aNormal), dot(iY.xyz, aNormal), dot(iZ.xyz, aNormal));
-  vColor = aColor * iTint.rgb; vExtra = aExtra; vAlpha = iTint.a;
+  float twist;
+  vRel = worldPosition(twist) - uEye;
+  vec3 n = vec3(dot(iX.xyz, aNormal), dot(iY.xyz, aNormal), dot(iZ.xyz, aNormal));
+  vNormal = vec3(n.x * cos(twist) + n.z * sin(twist), n.y, n.z * cos(twist) - n.x * sin(twist));
+  // Bark and fruit keep their own colour and only take the brightness of the tint.
+  vColor = aColor * (aExtra.y < 0. ? vec3(min(dot(iTint.rgb, vec3(.72)), 1.05)) : iTint.rgb);
+  vExtra = vec2(aExtra.x, max(aExtra.y, 0.)); vAlpha = iTint.a;
+  vLeaf = uWarp > 0. && aExtra.y >= 0. ? 1. : 0.;
   gl_Position = uViewProj * vec4(vRel, 1);
 }`, `${HEAD}${NOISE}${LIGHT}
-in vec3 vRel, vNormal, vColor; in vec2 vExtra; in float vAlpha; flat in float vBlade; out vec4 color;
+in vec3 vRel, vNormal, vColor; in vec2 vExtra; in float vAlpha; flat in float vBlade; in float vLeaf; out vec4 color;
 uniform vec3 uHero;
 uniform float uSeeThrough;
-/** True where scenery stands between the camera and the hero. */
+uniform float uWarp;
+/** True where scenery stands between the camera and the hero, or plants right before the camera. */
 bool inTheWay() {
   float along = dot(vRel, uHero) / dot(uHero, uHero);
-  return uSeeThrough > .5 && along < .94 && length(vRel - uHero * along) < 1.5;
+  return uSeeThrough > .5 && ((along < .94 && length(vRel - uHero * along) < 1.5) || (uWarp > 0. && length(vRel) < 3.6));
 }
 void main() {
+  if (uSeeThrough > .5 && uWarp > 0. && length(vRel) < 1.8) discard;
   if (inTheWay() && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2., 4.) > .5) discard;
   if (vAlpha < .99 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y) * 2., 4.) / 4. >= vAlpha) discard;
   vec3 albedo = vColor;
@@ -2088,11 +2255,13 @@ void main() {
     float fall = noise(vec2((w.z + w.x) * 2.2, w.y * .5 + uTime * 5.)) + .5 * noise(vec2((w.z + w.x) * 5., w.y + uTime * 9.));
     albedo = mix(vec3(.42, .66, .74), vec3(.95, .98, 1.), step(.72, fall));
   }
-  color = vec4(encode(fogged(lit(albedo, grass ? vec3(0, 1, 0) : normalize(vNormal), vRel, vExtra.y), vRel)), grass ? .5 : 1.);
+  vec3 c = lit(albedo, grass ? vec3(0, 1, 0) : normalize(vNormal), vRel, vExtra.y);
+  c += pow(albedo, vec3(2.2)) * uSunColor * vec3(.30, .32, .16) * vLeaf; // light that falls through leaves
+  color = vec4(encode(fogged(c, vRel)), grass ? .5 : 1.);
 }`],
 
-  shadow: [`${HEAD}${PROP_VERTEX}
-void main() { gl_Position = uSunProj * vec4(worldPosition() - uEye, 1); }`, `${HEAD}
+  shadow: [`${HEAD}${NOISE}${PROP_VERTEX}
+void main() { float twist; gl_Position = uSunProj * vec4(worldPosition(twist) - uEye, 1); }`, `${HEAD}
 void main() {}`],
 
   terrain: [`${HEAD}
@@ -2276,10 +2445,13 @@ class Renderer {
     this.resize();
   }
 
-  /** @returns {Batch} a batch that is drawn every frame; `scenery` turns see-through in front of the hero */
-  batch(shape, { scenery = false, ...options } = {}) {
+  /**
+   * @returns {Batch} a batch that is drawn every frame. `scenery` turns see-through in front of the
+   *   hero. `warp` is above 0 for plants, which then all grow a little differently.
+   */
+  batch(shape, { scenery = false, warp = 0, ...options } = {}) {
     const batch = new Batch(this.gl, shape, options);
-    batch.scenery = scenery;
+    Object.assign(batch, { scenery, warp });
     this.batches.push(batch);
     return batch;
   }
@@ -2351,7 +2523,11 @@ class Renderer {
     this.shadow.begin();
     gl.clear(gl.DEPTH_BUFFER_BIT);
     programs.shadow.use(frame);
-    for (const batch of this.batches) if (batch.castsShadow) batch.draw();
+    for (const batch of this.batches) {
+      if (!batch.castsShadow || !batch.count) continue;
+      programs.shadow.use({ uWarp: batch.warp });
+      batch.draw();
+    }
 
     target.begin();
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -2359,7 +2535,8 @@ class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.shadow.depth);
     programs.prop.use(frame, { uHero: toFocus });
     for (const batch of this.batches) {
-      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0 });
+      if (!batch.count) continue;
+      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0, uWarp: batch.warp });
       batch.draw();
     }
     scene.terrain.draw(programs.terrain.use(frame), camera.eye, frustumPlanes(viewProj));
@@ -2495,7 +2672,7 @@ const GOODS = {
 /** What each friend has packed for the road. */
 const PROVISIONS = { tansy: { bread: 1, cheese: 1 }, brindle: { bread: 1, cheese: 1 }, fig: { cake: 2 } };
 /** How many things fit. A pack is for food only, and each friend has one. */
-const ROOM = { pockets: 6, pack: 4, saddle: 24 };
+const CAPACITY = { pockets: 6, pack: 4, saddle: 24 };
 /** New things go into the first store with room. Used things come out of the last one that has any. */
 const STORES = ['pockets', 'packs', 'saddle'];
 
@@ -2525,7 +2702,7 @@ class Bag {
 
   /** How many things a store holds. None while it is out of reach. */
   size(store) {
-    return { pockets: ROOM.pockets, packs: this.friends * ROOM.pack, saddle: this.ponies ? ROOM.saddle : 0 }[store];
+    return { pockets: CAPACITY.pockets, packs: this.friends * CAPACITY.pack, saddle: this.ponies ? CAPACITY.saddle : 0 }[store];
   }
 
   used(store) {
@@ -5597,52 +5774,731 @@ function roadside(rng, from, to, least, most, off) {
   return best ?? { ...to, yaw: 0 };
 }
 
+// ---- world/trees.js
+/**
+ * How trees grow. A trunk forks into limbs, limbs into twigs, and leaves sit where they
+ * end. Each kind has a few variants, grown from fixed seeds. Every variant comes twice:
+ * in full for near by, and with the same crown but few corners for further off. Beyond
+ * that, all trees of a kind share one very simple shape. The shader bends each single
+ * tree a little differently.
+ */
+
+
+/**
+ * @typedef {object} Habit
+ * @property {number} tall length of the trunk
+ * @property {number} girth radius of the trunk above the roots
+ * @property {number} levels how often limbs fork
+ * @property {[number, number]} forks least and most limbs at a fork
+ * @property {number[]} sides limbs that leave on the way, for each level
+ * @property {number} first length of the first limbs
+ * @property {number} shrink how much shorter each next level is
+ * @property {number} spread angle between a limb and what it grew from
+ * @property {number} wander how crooked everything is
+ * @property {number[]} rise how far each level turns up (or down, below 0) on its way
+ * @property {number} leaf size of a clump of leaves, or 0
+ * @property {number} flat how high a clump is for its width
+ * @property {number} [strung] clumps along each twig, if more than one
+ */
+
+/** @type {Record<string, Habit>} */
+const HABITS = {
+  oak: { tall: 2.8, girth: 0.38, levels: 2, forks: [3, 4], sides: [1, 1], first: 2.1, shrink: 0.72, spread: 0.95, wander: 0.2, rise: [0.3, 0.12, 0.1], leaf: 0.95, flat: 0.72, roots: 5, bark: [0.40, 0.31, 0.25] },
+  birch: { tall: 5.4, girth: 0.17, levels: 1, forks: [2, 2], sides: [9], first: 1.6, shrink: 0.6, spread: 0.72, wander: 0.07, rise: [0.5, -0.05], leaf: 0.5, flat: 0.75, strung: 2, roots: 4, bark: [0.90, 0.87, 0.82] },
+  apple: { tall: 1.25, girth: 0.24, levels: 2, forks: [3, 3], sides: [0, 1], first: 1.15, shrink: 0.72, spread: 0.95, wander: 0.3, rise: [0.3, 0.1, 0], leaf: 0.58, flat: 0.75, roots: 4, bark: [0.44, 0.36, 0.31] },
+  old: { tall: 9.5, girth: 1.05, levels: 2, forks: [3, 4], sides: [2, 1], first: 4.2, shrink: 0.62, spread: 1, wander: 0.13, rise: [0.4, 0.16, 0.1], leaf: 1.75, flat: 0.55, roots: 7, bark: [0.44, 0.37, 0.31] },
+  willow: { tall: 2.3, girth: 0.42, levels: 2, forks: [3, 4], sides: [0, 0], first: 1.9, shrink: 0.7, spread: 0.7, wander: 0.24, rise: [0.2, 0.2, -0.1], leaf: 0.95, flat: 0.6, roots: 5, bark: [0.42, 0.37, 0.29] },
+  dead: { tall: 2.6, girth: 0.27, levels: 3, forks: [2, 3], sides: [1, 1, 0], first: 1.7, shrink: 0.68, spread: 0.72, wander: 0.3, rise: [0.25, 0.12, 0.08, 0.05], leaf: 0, roots: 5, bark: [0.55, 0.50, 0.46] },
+  creep: { tall: 3.3, girth: 0.5, levels: 3, forks: [2, 3], sides: [1, 1, 0], first: 1.9, shrink: 0.66, spread: 0.95, wander: 0.34, rise: [0.1, 0.1, -0.25, -0.3], leaf: 0, roots: 7, bark: [0.25, 0.22, 0.24] },
+};
+
+const VARIANTS = { oak: 4, birch: 3, apple: 3, fir: 5, old: 3, willow: 3, dead: 3, creep: 3 };
+/** Firs from this variant on grew up in the shade of others: their lower boughs are gone. */
+const SHADED_FIRS = 2;
+/** Every kind of tree. */
+const SPECIES = Object.keys(VARIANTS);
+
+/** Picks a variant that suits the place. @param {number} roll from 0 to 1 */
+function variantFor(species, woods, roll) {
+  if (species !== 'fir') return Math.floor(roll * VARIANTS[species]);
+  return woods > 0.5 ? SHADED_FIRS + Math.floor(roll * (VARIANTS.fir - SHADED_FIRS)) : Math.floor(roll * SHADED_FIRS);
+}
+
+// ---- growing: lines and leaves, without any surface yet
+
+/** `along` tilted by `angle`, to the side that `around` points at. */
+function tilted(along, around, angle) {
+  const side = unit3(cross3(Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], along));
+  const other = cross3(along, side);
+  const [s, c, sa, ca] = [Math.sin(angle), Math.cos(angle), Math.sin(around), Math.cos(around)];
+  return along.map((v, i) => v * c + (side[i] * ca + other[i] * sa) * s);
+}
+
+/** Wind moves the outside of a crown most, and the trunk not at all. */
+const swayAt = ([x, y, z]) => clamp((Math.hypot(x, z) - 0.5) * 0.28 + (y - 2.5) * 0.06, 0, 1.1);
+
+/** @returns {{points:number[][], level:number, bough:number}[]} `bough` tells which first limb it belongs to */
+function growLimbs(rng, habit) {
+  const limbs = [];
+  const grow = (from, heading, length, girth, level, bough) => {
+    const joints = [habit.tall > 4 ? 6 : 4, 3, 2, 2][level];
+    const ends = level === habit.levels;
+    const slim = ends ? 0.25 : 0.62;
+    const points = [[...from, girth]];
+    let [at, along] = [from, heading];
+    for (let i = 1; i <= joints; i++) {
+      const stray = [0, 0, 0].map(() => rng.range(-1, 1) * habit.wander);
+      along = unit3([along[0] + stray[0], along[1] + stray[1] * 0.5 + habit.rise[level], along[2] + stray[2]]);
+      at = at.map((v, k) => v + (along[k] * length) / joints);
+      points.push([...at, girth * lerp(1, slim, i / joints)]);
+    }
+    limbs.push({ points, level, bough });
+    if (ends) return;
+    const longer = (level ? length : habit.first / habit.shrink) * habit.shrink;
+    const branch = (start, way, around, spread, thick, size) => grow(start.slice(0, 3), tilted(way, around, spread), longer * size * rng.range(0.8, 1.25), thick, level + 1, level ? bough : limbs.length);
+    const turn = rng.range(0, TAU);
+    const forks = Math.round(rng.range(habit.forks[0] - 0.4, habit.forks[1] + 0.4));
+    for (let i = 0; i < forks; i++) branch(at, along, turn + ((i + rng.range(-0.25, 0.25)) / forks) * TAU, habit.spread * rng.range(0.55, 1.15), girth * slim * 0.8, 1);
+    for (let i = 0; i < habit.sides[level]; i++) {
+      // Lower limbs are longer. Each leaves on another side than the last.
+      const t = lerp(0.42, 0.92, (i + rng.range(0.2, 0.8)) / habit.sides[level]);
+      const k = Math.min(joints - 1, Math.floor(t * joints));
+      const start = points[k].map((v, c) => lerp(v, points[k + 1][c], t * joints - k));
+      branch(start, along, turn + 1 + i * 2.4, habit.spread * rng.range(0.9, 1.2), start[3] * 0.6, lerp(1.15, 0.7, t));
+    }
+  };
+  grow([0, 0, 0], unit3([rng.range(-0.12, 0.12), 1, rng.range(-0.12, 0.12)]), habit.tall * rng.range(0.88, 1.15), habit.girth, 0, 0);
+  return limbs;
+}
+
+/** Clumps of leaves: at the end of every twig, or strung along it. */
+function growLeaves(rng, habit, limbs) {
+  const { strung = 1 } = habit;
+  return limbs.filter((limb) => limb.level === habit.levels).flatMap(({ points, bough }) => Array.from({ length: strung }, (_, i) => {
+    const size = habit.leaf * rng.range(0.78, 1.22) * (1 - i * 0.15);
+    const end = points[points.length - 1 - i];
+    return { bough, at: [end[0], end[1] + size * 0.15, end[2]], size: [size * rng.range(0.9, 1.15), size * habit.flat, size * rng.range(0.9, 1.15)], seed: Math.floor(rng.next() * 1e6) };
+  }));
+}
+
+/** One clump for all leaves of a bough. */
+function gathered(leaves, grow) {
+  return [...new Set(leaves.map((leaf) => leaf.bough))].map((bough) => {
+    const mine = leaves.filter((leaf) => leaf.bough === bough);
+    const low = [0, 1, 2].map((k) => Math.min(...mine.map(({ at, size }) => at[k] - size[k])));
+    const high = [0, 1, 2].map((k) => Math.max(...mine.map(({ at, size }) => at[k] + size[k])));
+    return { at: low.map((v, k) => (v + high[k]) / 2), size: low.map((v, k) => ((high[k] - v) / 2) * grow), seed: mine[0].seed };
+  });
+}
+
+// ---- surfaces
+
+/** Leaves are nearly white and get their colour from the tint: warm on top, cool and dark below and inside. */
+function crownPaint(leaves) {
+  const low = Math.min(...leaves.map(({ at, size }) => at[1] - size[1]));
+  const high = Math.max(...leaves.map(({ at, size }) => at[1] + size[1]));
+  const wide = Math.max(...leaves.map(({ at, size }) => Math.hypot(at[0], at[2]) + size[0]));
+  return ([x, y, z], up) => {
+    const light = clamp(0.56 + 0.3 * clamp((y - low) / (high - low), 0, 1) + 0.1 * (Math.hypot(x, z) / wide) + 0.14 * up, 0.35, 1);
+    return [light * lerp(0.9, 1, light), light, light * lerp(1.12, 0.86, light)];
+  };
+}
+
+/** Bark, darker near the ground. `moss` is how high moss climbs on faces that see the sky. */
+const barkPaint = (bark, moss = 0) => ([, y], up) => {
+  const green = moss ? clamp(0.25 + up * 0.9 - y / moss, 0, 1) : 0;
+  const light = lerp(0.72, 1, smoothstep(0, 1.6, y));
+  return [lerp(bark[0], 0.27, green) * light, lerp(bark[1], 0.34, green) * light, lerp(bark[2], 0.16, green) * light];
+};
+
+/** A trunk that widens toward the ground, and roots that reach out of it. */
+function footed(shape, rng, trunk, girth, { roots, paint, sides = 7, high = 0.4, far = 2.7 }) {
+  const [first, second] = trunk;
+  const at = (t) => [0, 1, 2].map((k) => lerp(first[k], second[k], t));
+  const wide = high > 0.6 ? 1.5 : 1.3;
+  shape.limb([[0, -0.7, 0, girth * wide * 1.15], [...at(0.02), girth * wide], [...at(0.3), girth * 1.08], ...trunk.slice(1)], sides, paint, OWN);
+  for (let i = 0; i < roots; i++) {
+    const a = ((i + rng.range(-0.3, 0.3)) / roots) * TAU;
+    const reach = girth * far * rng.range(0.75, 1.25);
+    const bend = a + rng.range(-0.5, 0.5);
+    shape.limb([
+      [Math.sin(a) * girth * 0.5, high * rng.range(0.9, 1.3), Math.cos(a) * girth * 0.5, girth * 0.42],
+      [Math.sin(a) * girth * 1.35, high * 0.35, Math.cos(a) * girth * 1.35, girth * 0.34],
+      [Math.sin(bend) * reach, -0.25, Math.cos(bend) * reach, girth * 0.1],
+    ], 4, paint, OWN);
+  }
+}
+
+/** All limbs as tubes. With `plain` only the thick ones, and without bends. */
+function wooden(shape, rng, limbs, habit, { paint, plain, ...foot }) {
+  for (const { points, level } of limbs) {
+    const swaying = points.map((p) => [...p, swayAt(p)]);
+    if (!level && !plain) footed(shape, rng, swaying, habit.girth, { roots: habit.roots, paint, ...foot });
+    else if (!plain) shape.limb(swaying, 5 - Math.min(2, level), paint, OWN);
+    else if (!level) shape.limb([[0, -0.4, 0, habit.girth * 1.5], swaying[1], swaying[swaying.length - 1]], 4, paint, OWN);
+    else if (level < 2 || !habit.leaf) shape.limb([swaying[0], swaying[swaying.length - 1]], 3, paint, OWN);
+  }
+}
+
+/** Strips that hang down and move with the wind. */
+function hanging(shape, [x, y, z], yaw, wide, long, color, glow = 0) {
+  const [dx, dz] = [Math.cos(yaw) * wide, -Math.sin(yaw) * wide];
+  const sway = swayAt([x, y, z]);
+  const low = y - long;
+  const middle = y - long * 0.45;
+  const a = [x - dx * 0.6, y, z - dz * 0.6, sway];
+  const b = [x + dx * 0.6, y, z + dz * 0.6, sway];
+  const c = [x - dx, middle, z - dz, Math.min(1.3, sway + 0.3)];
+  const d = [x + dx, middle, z + dz, Math.min(1.3, sway + 0.3)];
+  shape.leaf(a, c, b, color, glow).leaf(b, c, d, color, glow).leaf(c, [x, low, z, 1.4], d, color, glow);
+}
+
+/** Trees with round leafy crowns, and bare ones. Returns the full and the plain shape. */
+function branching(species, variant) {
+  const habit = HABITS[species];
+  const shapes = [new Shape(), new Shape()];
+  shapes.forEach((shape, plain) => {
+    // Both start from the same seed, so both have the same limbs.
+    const rng = createRng(SPECIES.indexOf(species) * 1000 + variant * 37 + 5);
+    const limbs = growLimbs(rng, habit);
+    const leaves = habit.leaf ? growLeaves(rng, habit, limbs) : [];
+    const moss = { old: 5, creep: 1.2, willow: 1.5 }[species] ?? 0;
+    const foot = { old: { high: 1.5, far: 2.6, sides: 9 }, creep: { high: 0.7, far: 3.2 } }[species];
+    wooden(shape, rng, limbs, habit, { paint: barkPaint(habit.bark, moss), plain, ...foot });
+    if (leaves.length) {
+      const paint = crownPaint(leaves);
+      const clumps = plain ? gathered(leaves, 0.92) : leaves;
+      for (const { at, size, seed } of clumps) shape.puff(at, size, seed, paint, { frill: plain ? 5 : 18, sway: swayAt(at) });
+    }
+    FINISH[species]?.(shape, { rng, limbs, leaves, plain });
+  });
+  return shapes;
+}
+
+/** What makes a kind of tree special, added last. */
+const FINISH = {
+  birch(shape, { rng, limbs, plain }) {
+    if (plain) return;
+    const { points } = limbs[0];
+    for (let i = 0; i < 26; i++) {
+      // Short dark dashes, just off the bark.
+      const t = rng.range(0.03, 0.95) * (points.length - 1);
+      const k = Math.floor(t);
+      const [x, y, z, girth] = points[k].map((v, c) => lerp(v, points[k + 1][c], t - k));
+      const [a, wide, high] = [rng.range(0, TAU), rng.range(0.3, 0.75), rng.range(0.025, 0.06)];
+      const at = (turn, up) => [x + Math.sin(a + turn) * girth * 1.12, y + up, z + Math.cos(a + turn) * girth * 1.12, swayAt([x, y, z])];
+      const dark = [0.24, 0.21, 0.21];
+      shape.triangle(at(-wide, -high), at(wide, -high), at(wide, high), dark, OWN).triangle(at(-wide, -high), at(wide, high), at(-wide, high), dark, OWN);
+    }
+  },
+  apple(shape, { rng, leaves, plain }) {
+    for (let i = 0; i < (plain ? 6 : 15); i++) {
+      const { at, size } = rng.pick(leaves);
+      const a = Math.atan2(at[0], at[2]) + rng.range(-1, 1);
+      const spot = [at[0] + Math.sin(a) * size[0] * 0.9, at[1] - size[1] * rng.range(0.1, 0.7), at[2] + Math.cos(a) * size[2] * 0.9];
+      shape.bead(spot, plain ? 0.16 : 0.13, rng.chance(0.7) ? [0.84, 0.24, 0.17] : [0.88, 0.62, 0.22], swayAt(spot));
+    }
+  },
+  old(shape, { rng, limbs, plain }) {
+    if (plain) return;
+    for (const { points, level } of limbs) {
+      if (!level) continue;
+      for (let i = 0; i < 3; i++) {
+        const [a, b] = [points[i % (points.length - 1)], points[(i % (points.length - 1)) + 1]];
+        const t = rng.next();
+        hanging(shape, [0, 1, 2].map((k) => lerp(a[k], b[k], t)), rng.range(0, TAU), rng.range(0.1, 0.22), rng.range(0.8, 2.4), [0.36, 0.43, 0.27], OWN);
+      }
+    }
+    // Stumps of limbs that broke off long ago, low enough to walk past
+    const trunk = limbs[0].points;
+    for (let i = 0; i < 4; i++) {
+      const [x, y, z, girth] = trunk[1 + (i % 3)];
+      const a = i * 2.2 + rng.range(-0.5, 0.5);
+      const end = [x + Math.sin(a) * rng.range(1.5, 2.4), y + rng.range(0.1, 0.9), z + Math.cos(a) * rng.range(1.5, 2.4)];
+      shape.limb([[x, y - 0.2, z, girth * 0.3], [lerp(x, end[0], 0.6), end[1] - 0.3, lerp(z, end[2], 0.6), girth * 0.2], [...end, 0]], 4, [0.42, 0.35, 0.30], OWN);
+      for (let k = 0; k < 2; k++) hanging(shape, [lerp(x, end[0], 0.6 + k * 0.25), end[1] - 0.25, lerp(z, end[2], 0.6 + k * 0.25)], rng.range(0, TAU), 0.13, rng.range(0.6, 1.3), [0.38, 0.45, 0.28], OWN);
+    }
+  },
+  willow(shape, { rng, leaves, plain }) {
+    const paint = crownPaint(leaves);
+    const low = Math.min(...leaves.map(({ at }) => at[1]));
+    for (const { at, size } of leaves) {
+      for (let i = 0; i < (plain ? 2 : 6); i++) {
+        const a = Math.atan2(at[0], at[2]) + (i / (plain ? 2 : 6) - 0.5) * 3.6 + rng.range(-0.3, 0.3);
+        const spot = [at[0] + Math.sin(a) * size[0] * 0.8, at[1] - size[1] * 0.1, at[2] + Math.cos(a) * size[2] * 0.8];
+        const long = spot[1] - low + rng.range(1, 2.1);
+        // Below the crown the strips would look black, so they are painted as if they were up in it.
+        hanging(shape, spot, a + rng.range(-0.4, 0.4), plain ? 0.34 : rng.range(0.13, 0.22), long, ([x, y, z]) => paint([x, y + 1.6, z], 0.3));
+      }
+    }
+  },
+  creep(shape, { rng, limbs, plain }) {
+    const { points } = limbs[0];
+    const [x, , z, girth] = points[1];
+    // A knot-hole that glows at night. It faces +z, like a face.
+    const y = points[1][1] + 0.1;
+    shape.puff([x, y, z + girth * 0.72], [0.24, 0.34, 0.2], 3, [0.13, 0.10, 0.11], { rough: 0.25, glow: OWN });
+    shape.puff([x, y, z + girth * 0.72 + 0.13], [0.13, 0.21, 0.09], 4, [0.88, 0.72, 0.29], { rough: 0.2, glow: 0.5 });
+    const ends = limbs.filter((limb) => limb.level === 3);
+    for (const limb of ends) {
+      if (rng.chance(plain ? 0.75 : 0.45)) continue;
+      const [ex, ey, ez] = limb.points[limb.points.length - 1];
+      shape.puff([ex, ey, ez], [rng.range(0.5, 0.9), 0.2, rng.range(0.5, 0.9)], Math.floor(ex * 90), ([, , ], up) => [0.24 + up * 0.05, 0.31 + up * 0.06, 0.27 + up * 0.04], { rough: 0.5, frill: plain ? 0 : 8, sway: 0.7, glow: OWN });
+      if (!plain) hanging(shape, [ex, ey, ez], rng.range(0, TAU), 0.1, rng.range(0.5, 1.4), [0.25, 0.30, 0.26], OWN);
+    }
+  },
+};
+
+const FIR_BARK = [0.52, 0.40, 0.34];
+
+/** One drooping branch of a fir: a ridge with ragged wings. */
+function firBough(shape, [x, y, z], yaw, long, droop, paint) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  const wide = long * 0.38;
+  const at = (side, out, down) => {
+    const p = [x + c * side + s * out, y - down, z - s * side + c * out];
+    return [...p, swayAt(p)];
+  };
+  const [root, ridge, tip] = [at(0, 0, 0), at(0, long * 0.5, droop * 0.35), at(0, long, droop * 0.92)];
+  for (const k of [1, -1]) {
+    const face = (a, b, d) => (k > 0 ? shape.triangle(a, b, d, paint) : shape.triangle(b, a, d, paint));
+    const [near, notch, far] = [at(wide * k, long * 0.42, droop * 0.7 + long * 0.14), at(wide * 0.42 * k, long * 0.55, droop * 0.6), at(wide * 0.75 * k, long * 0.8, droop + long * 0.14)];
+    face(root, ridge, near);
+    face(near, ridge, notch);
+    face(notch, ridge, far);
+    face(far, ridge, tip);
+    face(near, tip, root);
+  }
+}
+
+/** Firs have one straight trunk and layers of boughs that hang lower the older they are. */
+function fir(variant) {
+  const rng = createRng(4000 + variant * 53);
+  const [tall, wide, layers] = [[6.8, 2, 11], [5.6, 2.1, 9], [9.4, 2, 10], [10.8, 1.8, 12], [8.6, 1.7, 9]][variant];
+  const [full, plain] = [new Shape(), new Shape()];
+  const lean = [rng.range(-0.3, 0.3), rng.range(-0.3, 0.3)];
+  const trunkAt = (y) => [lean[0] * (y / tall) ** 2, y, lean[1] * (y / tall) ** 2];
+  const bark = barkPaint(FIR_BARK);
+  const girth = 0.2 + tall * 0.008;
+  const trunk = [0, 0.3, 0.65].map((t) => [...trunkAt(t * tall), girth * lerp(1, 0.2, t), t * 0.4]);
+  footed(full, rng, trunk, girth, { roots: 4, paint: bark, sides: 6, high: 0.3 });
+  plain.limb([[0, -0.4, 0, girth * 1.3], [...trunkAt(tall * 0.5), girth * 0.5]], 4, bark, OWN);
+  const needles = ([x, y, z], up) => {
+    const out = Math.hypot(x, z) / (wide * (1.15 - (y / tall) * 0.85));
+    const light = clamp(0.42 + 0.4 * out + 0.14 * up + 0.14 * (y / tall), 0.3, 1);
+    return [light * lerp(0.86, 1, light), light, light * lerp(1.1, 0.9, light)];
+  };
+  const shaded = variant >= SHADED_FIRS;
+  const bottom = shaded ? rng.range(2.9, 3.6) : rng.range(0.9, 1.3);
+  for (let i = 0; shaded && i < 7; i++) {
+    // Dry twigs, all that is left of the lower boughs
+    const [x, y, z] = trunkAt(1 + i * 0.33);
+    const [a, far] = [i * 2.4 + rng.next(), rng.range(0.4, 1)];
+    full.limb([[x, y, z, 0.04], [x + Math.sin(a) * far, y - far * rng.range(0, 0.35), z + Math.cos(a) * far, 0]], 3, [0.44, 0.36, 0.31], OWN);
+  }
+  for (let i = 0; i < layers; i++) {
+    const t = i / (layers - 1);
+    const at = trunkAt(lerp(bottom, tall * 0.94, t ** 0.92));
+    const reach = (wide * (1 - t) ** 0.8 + 0.28) * (i ? 1 : 0.75);
+    const boughs = Math.round(lerp(7, 4, t));
+    const turn = rng.range(0, TAU);
+    for (let k = 0; k < boughs; k++) {
+      if (t < 0.8 && rng.chance(0.07)) continue;
+      const long = reach * rng.range(0.78, 1.2);
+      firBough(full, [at[0], at[1] + rng.range(-0.12, 0.12), at[2]], turn + ((k + rng.range(-0.22, 0.22)) / boughs) * TAU, long, long * lerp(0.62, 0.42, t) * rng.range(0.8, 1.2), needles);
+    }
+    if (i % 2) continue;
+    // The plain tree has one ragged skirt for every two layers.
+    const rim = Array.from({ length: 8 }, (_, k) => {
+      const r = reach * (k % 2 ? 0.62 : 1.02) * rng.range(0.9, 1.1);
+      const a = turn + (k / 8) * TAU;
+      return [at[0] + Math.sin(a) * r, at[1] - reach * lerp(0.62, 0.3, t) * (k % 2 ? 0.8 : 1), at[2] + Math.cos(a) * r, 0.2];
+    });
+    const top = [at[0], at[1] + (tall / layers) * 1.5, at[2], 0.2];
+    rim.forEach((p, k) => plain.triangle(top, p, rim[(k + 1) % 8], needles));
+    if (!i) for (let k = 1; k < 7; k++) plain.triangle(rim[0], rim[k + 1], rim[k], [0.4, 0.42, 0.46]);
+  }
+  // A core of needles hides the trunk between the upper boughs.
+  full.limb([0.45, 0.7, 0.9, 1.07].map((t, i) => [...trunkAt(tall * t), [0.1, 0.24, 0.15, 0][i], t * 0.4]), 5, needles);
+  plain.limb([[...trunkAt(tall * 0.86), 0.3, 0.3], [...trunkAt(tall * 1.07), 0, 0.4]], 3, needles);
+  return [full, plain];
+}
+
+// ---- far away: a handful of triangles each
+
+const farWood = (shape, y, girth, bark) => shape.limb([[0, -0.3, 0, girth * 1.3], [0, y, 0, girth * 0.7]], 3, bark, OWN);
+
+function farCrown(bark, girth, trunk, clumps) {
+  const shape = farWood(new Shape(), trunk, girth, bark);
+  const leaves = clumps.map(([x, y, z, r, tall]) => ({ at: [x, y, z], size: [r, tall, r] }));
+  const paint = crownPaint(leaves);
+  leaves.forEach(({ at, size }, i) => shape.puff(at, size, i + 5, paint));
+  return shape;
+}
+
+function farFir() {
+  const shape = farWood(new Shape(), 2, 0.22, FIR_BARK);
+  [[1.1, 2, 3.6], [3.3, 1.5, 3], [5.4, 0.95, 2.7]].forEach(([y, r, tall], i) =>
+    shape.limb([[0, y, 0, r], [0, y + tall, 0, 0]], 5, (_, up) => [0.62, 0.66, 0.68].map((v) => v + i * 0.1 + up * 0.1)));
+  return shape;
+}
+
+function farBare(bark, girth, tall) {
+  const shape = farWood(new Shape(), tall, girth, bark);
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7;
+    shape.limb([[0, tall * (0.6 + i * 0.1), 0, girth * 0.5], [Math.sin(a) * tall * 0.45, tall * (1.2 + (i % 2) * 0.25), Math.cos(a) * tall * 0.45, 0]], 3, bark, OWN);
+  }
+  return shape;
+}
+
+const FAR_TREES = {
+  oak: farCrown(HABITS.oak.bark, 0.36, 2.8, [[0, 4.2, 0, 2.4, 1.8]]),
+  birch: farCrown(HABITS.birch.bark, 0.17, 4.5, [[0, 5.2, 0, 1.25, 2]]),
+  apple: farCrown(HABITS.apple.bark, 0.24, 1.6, [[0, 2.5, 0, 1.6, 0.95]]),
+  fir: farFir(),
+  old: farCrown(HABITS.old.bark, 0.9, 10, [[0, 12.4, 0, 5, 2.6]]),
+  willow: farCrown(HABITS.willow.bark, 0.4, 2.6, [[0, 3.5, 0, 2.5, 1.9]]),
+  dead: farBare(HABITS.dead.bark, 0.26, 3),
+  creep: farBare(HABITS.creep.bark, 0.5, 3.4),
+};
+
+/** Names of the three shapes of a tree: near, further off, and far away. */
+const treeNames = (species, variant) => [`${species}${variant}`, `${species}${variant}Plain`, `${species}Far`];
+
+/** All shapes of all trees by name. */
+const TREE_SHAPES = {};
+for (const species of SPECIES) {
+  for (let i = 0; i < VARIANTS[species]; i++) {
+    const [near, plain] = treeNames(species, i);
+    [TREE_SHAPES[near], TREE_SHAPES[plain]] = species === 'fir' ? fir(i) : branching(species, i);
+  }
+  TREE_SHAPES[treeNames(species, 0)[2]] = FAR_TREES[species];
+}
+
+// ---- world/undergrowth.js
+/** Everything green that is smaller than a tree: bushes, ferns, reeds, heather, flowers, and what lies on a forest floor. */
+
+
+const TWIG = [0.38, 0.29, 0.23];
+/** `sway` above 1.5 marks grass: flat light, no outline, and it bends away from your feet. */
+const BLADE = 2;
+
+/** Leaves of something `tall`: lighter on top. Nearly white, for the tint. */
+const leafPaint = (tall, dark = 0.5) => ([, y], up) => {
+  const light = clamp(dark + 0.36 * (y / tall) + 0.15 * up, 0.28, 1);
+  return [light * lerp(0.9, 1, light), light, light * lerp(1.12, 0.88, light)];
+};
+
+/** A point at an angle around the middle. */
+const orbit = (a, far, y, sway = 0) => [Math.sin(a) * far, y, Math.cos(a) * far, sway];
+
+/** Stems that spread out from one root, with leaves along them and at their ends. */
+function stemmed(seed, { stems, tall, wide, leaf, low = 0.3, berries = null }) {
+  const rng = createRng(seed);
+  const s = new Shape();
+  const paint = leafPaint(tall);
+  const clumps = [];
+  for (let i = 0; i < stems; i++) {
+    const a = ((i + rng.range(-0.3, 0.3)) / stems) * TAU;
+    const far = wide * (i % 3 === 2 ? 0.35 : 1) * rng.range(0.7, 1.1);
+    const high = tall * (i % 3 === 2 ? 1 : rng.range(0.55, 0.85));
+    const [middle, end] = [orbit(a + 0.15, far * 0.45, high * 0.55, 0.2), orbit(a, far, high, 0.6)];
+    s.limb([[...orbit(a, 0.06, -0.15), 0.05], [...middle.slice(0, 3), 0.035, 0.2], [...end.slice(0, 3), 0.015, 0.6]], 3, TWIG, OWN);
+    clumps.push([end, 1], [orbit(a - 0.3, far * 0.8, high * low + leaf * 0.4, 0.3), 1.1]);
+    // A bare twig that sticks out of the leaves
+    const b = a + rng.range(-0.7, 0.7);
+    s.limb([[...middle.slice(0, 3), 0.03, 0.2], [...orbit(b, far + leaf * 0.9, high * rng.range(0.9, 1.25)), 0, 0.8]], 3, TWIG, OWN);
+  }
+  for (const [[x, y, z, sway], size] of clumps) {
+    const r = leaf * size * rng.range(0.8, 1.2);
+    s.puff([x, y, z], [r, r * 0.78, r], Math.floor(rng.next() * 1e6), paint, { frill: 24, leaf: 0.45, rough: 0.3, sway });
+    for (let k = 0; berries && k < 3; k++) {
+      const a = rng.range(0, TAU);
+      s.bead([x + Math.sin(a) * r * 0.95, y + rng.range(-0.2, 0.5) * r, z + Math.cos(a) * r * 0.95], 0.06, berries, sway);
+    }
+  }
+  return s;
+}
+
+/** Brambles: canes that arch over and root again, with leaves all along. */
+function brambleBush(seed) {
+  const rng = createRng(seed);
+  const s = new Shape();
+  const paint = leafPaint(1.5);
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.6 + rng.range(-0.4, 0.4);
+    s.puff(orbit(a, 0.55, 0.45, 0.2), [0.75, 0.6, 0.75], seed + i, paint, { frill: 18, leaf: 0.42, sway: 0.2 });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU + rng.range(-0.3, 0.3);
+    const [high, far, turn] = [rng.range(1.15, 1.75), rng.range(1.1, 1.6), rng.range(-0.7, 0.7)];
+    const at = (t) => {
+      const [x, , z] = orbit(a + turn * t, 0.15 + far * t, 0);
+      return [x, high * Math.sin(Math.min(1, t * 0.95 + 0.05) * Math.PI * 0.92) ** 0.8, z];
+    };
+    s.limb([0, 0.25, 0.5, 0.75, 1].map((t) => [...at(t), lerp(0.035, 0.012, t), 0.4 * t]), 3, [0.45, 0.27, 0.27], OWN);
+    for (let k = 1; k < 8; k++) {
+      const [x, y, z] = at(k / 8);
+      const b = a + (k % 2 ? 1.5 : -1.5);
+      const size = rng.range(0.26, 0.4);
+      s.leaf([x, y + 0.03, z, 0.4], [x + Math.sin(b - 0.5) * size, y + 0.05, z + Math.cos(b - 0.5) * size, 0.5], [x + Math.sin(b + 0.25) * size * 1.5, y - size * 0.5, z + Math.cos(b + 0.25) * size * 1.5, 0.6], paint);
+      if (k % 3 === 0) s.bead([x, y - 0.07, z], 0.06, [0.28, 0.12, 0.26], 0.4);
+    }
+  }
+  return s;
+}
+
+/** Gorse: nothing but spikes, and yellow flowers. */
+function gorseBush(seed) {
+  const rng = createRng(seed);
+  const s = new Shape();
+  const paint = leafPaint(1.6, 0.42);
+  for (const [a, far, y, r] of [[0, 0, 0.75, 0.85], [1, 0.6, 0.45, 0.65], [3, 0.6, 0.5, 0.7], [5, 0.65, 0.4, 0.6]]) s.puff(orbit(a, far, y), [r, r * 0.85, r], seed + far * 7 + a, paint, { rough: 0.3 });
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.4;
+    const lift = ((i + 0.5) / 46) ** 0.7;
+    const [out, up] = [Math.sqrt(1 - (lift * 0.95) ** 2), lift];
+    const base = orbit(a, out * 0.85, 0.2 + up * 1.05);
+    const end = orbit(a + rng.range(-0.2, 0.2), out * 1.25 + 0.1, 0.3 + up * 1.5, 0.3);
+    s.limb([[...base.slice(0, 3), 0.11], [...end.slice(0, 3), 0, 0.3]], 3, paint);
+    if (i % 2) s.bead([0, 1, 2].map((k) => lerp(base[k], end[k], 0.65)), 0.095, [0.95, 0.76, 0.22], 0.2);
+  }
+  return s;
+}
+
+/** Fronds in a ring, each a bent spine with `pairs` of leaflets that get shorter to the end. */
+function fern(seed, { fronds, pairs, long, high }) {
+  const rng = createRng(seed);
+  const s = new Shape();
+  for (let i = 0; i < fronds; i++) {
+    const a = ((i + rng.range(-0.3, 0.3)) / fronds) * TAU;
+    const [reach, top] = [long * rng.range(0.75, 1.15), high * rng.range(0.75, 1.15)];
+    const spine = (t) => orbit(a, 0.04 + reach * t, top * Math.sin(t * 2.25) ** 0.9 + 0.02, 1.55 + 0.4 * t);
+    const [dx, dz] = [Math.cos(a), -Math.sin(a)];
+    for (let k = 0; k < pairs; k++) {
+      const [from, to] = [spine(0.16 + (k / pairs) * 0.84), spine(0.16 + ((k + 1) / pairs) * 0.84)];
+      const wide = reach * lerp(0.5, 0.24, Math.min(1, (pairs - 3) / 5)) * (1 - k / (pairs + 0.6));
+      const light = 0.5 + (k / pairs) * 0.62;
+      for (const side of [-1, 1]) {
+        const end = [lerp(from[0], to[0], 1.1) + dx * wide * side, from[1] - wide * 0.3, lerp(from[2], to[2], 1.1) + dz * wide * side, from[3]];
+        s.leaf(from, to, end, side > 0 ? [light, light, light * 0.9] : [light * 0.84, light * 0.86, light * 0.86]);
+      }
+    }
+  }
+  return s;
+}
+
+/** Blades that stand up from a patch of ground and lean out. */
+function blades(s, rng, { many, far, tall, wide, lean = 0.2, color = [0.8, 0.82, 0.74], tip = [1, 1, 0.9] }) {
+  for (let i = 0; i < many; i++) {
+    const a = i * 2.4;
+    const [x, , z] = orbit(a, far * Math.sqrt((i + 0.5) / many), 0);
+    const high = tall * rng.range(0.65, 1.15);
+    const b = a + rng.range(-0.8, 0.8);
+    const [dx, dz] = [Math.cos(b) * wide, -Math.sin(b) * wide];
+    const bend = high * lean * rng.range(0.4, 1.5);
+    const [mx, mz] = [x + Math.sin(b) * bend * 0.35, z + Math.cos(b) * bend * 0.35];
+    const [c, d] = [[mx - dx * 0.8, high * 0.55, mz - dz * 0.8, BLADE * 0.8], [mx + dx * 0.8, high * 0.55, mz + dz * 0.8, BLADE * 0.8]];
+    // The last corner of a triangle decides whether it is grass, so it is always a high one.
+    s.leaf([x - dx, -0.5, z - dz, 0], [x + dx, -0.5, z + dz, 0], c, color);
+    s.triangle([x + dx, -0.5, z + dz, 0], d, c, color).triangle(d, [x + dx, -0.5, z + dz, 0], c, color);
+    s.leaf(c, d, [x + Math.sin(b) * bend, high, z + Math.cos(b) * bend, BLADE], tip);
+  }
+  return s;
+}
+
+/** A stand of reeds that hides someone small. */
+function reedStand(seed) {
+  const rng = createRng(seed);
+  const s = blades(new Shape(), rng, { many: 36, far: 1.35, tall: 2, wide: 0.085, lean: 0.16, color: [0.62, 0.68, 0.58], tip: [0.98, 0.98, 0.84] });
+  for (let i = 0; i < 9; i++) {
+    const [x, , z] = orbit(i * 2.1 + 0.4, 0.25 + (i % 4) * 0.3, 0);
+    const high = rng.range(1.75, 2.35);
+    const [dx, dz] = [rng.range(-0.15, 0.15), rng.range(-0.15, 0.15)];
+    s.limb([[x, -0.5, z, 0.018, 0], [x + dx * 0.5, high * 0.8, z + dz * 0.5, 0.014, 0.9]], 3, [0.62, 0.58, 0.36], OWN);
+    s.limb([[x + dx * 0.5, high * 0.78, z + dz * 0.5, 0.02, 0.9], [x + dx * 0.8, high * 0.9, z + dz * 0.8, 0.075, 1], [x + dx * 2, high * 1.08, z + dz * 2, 0, 1.3]], 3, [0.60, 0.46, 0.36], OWN);
+  }
+  return s;
+}
+
+/** Cattails: a few broad blades and brown heads on stalks. */
+function cattail() {
+  const rng = createRng(61);
+  const s = blades(new Shape(), rng, { many: 9, far: 0.3, tall: 1.1, wide: 0.035, lean: 0.25 });
+  for (let i = 0; i < 4; i++) {
+    const [x, , z] = orbit(i * 1.9, 0.08 + i * 0.07, 0);
+    const high = rng.range(0.95, 1.4);
+    s.limb([[x, -0.5, z, 0.016, 0], [x, high, z, 0.014, 0.9]], 3, [0.55, 0.60, 0.32], OWN);
+    s.limb([[x, high - 0.26, z, 0.03, 0.8], [x, high - 0.23, z, 0.055, 0.8], [x, high - 0.02, z, 0.055, 0.9], [x, high, z, 0.02, 0.9], [x, high + 0.14, z, 0, 1]], 5, [0.42, 0.26, 0.17], OWN);
+  }
+  return s;
+}
+
+/** A tussock: a mound in a bog with long grass hanging over it. */
+function tussock() {
+  const s = new Shape().puff([0, 0.08, 0], [0.3, 0.26, 0.3], 4, [0.52, 0.5, 0.42], { rough: 0.2 });
+  const rng = createRng(62);
+  for (let i = 0; i < 22; i++) {
+    const a = i * 2.4;
+    const [high, far] = [rng.range(0.35, 0.62), rng.range(0.3, 0.62)];
+    const [p, q] = [orbit(a - 0.22, 0.16, 0.18), orbit(a + 0.22, 0.16, 0.18)];
+    const knee = orbit(a, far * 0.6, high, BLADE);
+    s.leaf(p, q, knee, [0.72, 0.74, 0.62]).leaf(orbit(a - 0.12, far * 0.5, high * 0.9, BLADE), orbit(a + 0.12, far * 0.5, high * 0.9, BLADE), orbit(a, far, high * 0.5, BLADE), [0.95, 0.94, 0.8]);
+  }
+  return s;
+}
+
+/** Heather: a low cushion, full of small upright spikes. The tint colours the flowers. */
+function heather() {
+  const rng = createRng(63);
+  const s = new Shape();
+  for (let i = 0; i < 3; i++) s.puff(orbit(i * 2.1, 0.2, 0.06), [0.3, 0.17, 0.3], i + 9, [0.40, 0.45, 0.28], { rough: 0.3, glow: OWN });
+  for (let i = 0; i < 24; i++) {
+    const a = i * 2.4;
+    const far = 0.46 * Math.sqrt((i + 0.5) / 24);
+    const high = 0.3 * rng.range(0.8, 1.3) * (1.25 - far);
+    const light = rng.range(0.75, 1);
+    const end = orbit(a, far * 1.25, high + 0.1, 0.5);
+    s.limb([[...orbit(a, far, 0.1).slice(0, 3), 0.045, 0.1], [...end.slice(0, 3), 0, 0.5]], 3, [light, light, light]);
+  }
+  return s;
+}
+
+/** A family of mushrooms. `glow` makes the caps shine at night. */
+function mushrooms(seed, { many, tall, cap, glow = 0, spots = false }) {
+  const rng = createRng(seed);
+  const s = new Shape();
+  for (let i = 0; i < many; i++) {
+    const size = i ? rng.range(0.4, 0.8) : 1;
+    const [x, , z] = orbit(i * 2.2, i ? 0.16 + i * 0.06 : 0, 0);
+    const high = tall * size;
+    const r = cap * size;
+    const lean = rng.range(-0.05, 0.05);
+    s.limb([[x, -0.1, z, r * 0.3], [x + lean, high, z, r * 0.22]], 4, [0.88, 0.82, 0.70], OWN);
+    // Gills below, then the dome
+    s.limb([[x + lean, high - r * 0.05, z, r * 0.15], [x + lean, high - r * 0.12, z, r]], 6, [0.55, 0.50, 0.46]);
+    s.limb([[x + lean, high - r * 0.12, z, r], [x + lean, high + r * 0.34, z, r * 0.74], [x + lean, high + r * 0.62, z, 0]], 6, (_, up) => [0.78, 0.78, 0.78].map((v) => v + up * 0.22), glow);
+    for (let k = 0; spots && k < 4; k++) s.bead([x + lean + Math.sin(k * 1.7) * r * 0.7, high + r * 0.36, z + Math.cos(k * 1.7) * r * 0.7], r * 0.15, [0.96, 0.92, 0.84]);
+  }
+  return s;
+}
+
+const mossy = ([, y], up) => (up > 0.25 ? [0.30 + up * 0.08, 0.40 + up * 0.08, 0.20] : [0.36, 0.28, 0.23].map((v) => v * (0.7 + y * 0.5)));
+const CUT = [0.66, 0.53, 0.38];
+
+/** A fallen trunk along x, with moss on its back. */
+function fallenLog() {
+  const s = new Shape().limb([[-1.7, 0.2, 0.1, 0.3], [-0.6, 0.27, 0, 0.33], [0.6, 0.24, -0.05, 0.28], [1.7, 0.22, 0.12, 0.24]], 7, mossy, OWN);
+  s.limb([[1.68, 0.22, 0.12, 0.24], [1.66, 0.22, 0.12, 0.1], [1.5, 0.22, 0.12, 0]], 7, [0.20, 0.15, 0.13], OWN);
+  s.limb([[-1.68, 0.2, 0.1, 0.3], [-1.72, 0.2, 0.1, 0]], 7, CUT, OWN);
+  s.limb([[0.3, 0.35, 0, 0.1], [0.55, 0.8, 0.25, 0.06], [0.5, 1.05, 0.5, 0]], 4, mossy, OWN);
+  s.limb([[-0.7, 0.35, 0, 0.09], [-0.85, 0.62, -0.35, 0]], 4, mossy, OWN);
+  for (let i = 0; i < 5; i++) {
+    const x = -1.1 + i * 0.22;
+    s.limb([[x, 0.2 + (i % 3) * 0.1, 0.28, 0.02], [x, 0.22 + (i % 3) * 0.1, 0.33, 0.13], [x, 0.27 + (i % 3) * 0.1, 0.33, 0]], 5, [0.86, 0.66, 0.38], OWN);
+  }
+  for (let i = 0; i < 3; i++) s.puff([-0.9 + i * 0.9, 0.5, (i - 1) * 0.06], [0.28, 0.09, 0.2], i, ([, ,], up) => [0.34 + up * 0.06, 0.46 + up * 0.08, 0.20], { rough: 0.4, glow: OWN });
+  return s;
+}
+
+function stump() {
+  const s = new Shape().limb([[0, -0.4, 0, 0.62], [0, 0.1, 0, 0.42], [0.03, 0.62, 0, 0.36]], 8, ([x, y, z], up) => mossy([x, y, z], up + (x > 0 ? 0.3 : 0)), OWN)
+    .limb([[0.03, 0.62, 0, 0.36], [0.03, 0.63, 0, 0.2]], 8, CUT, OWN).limb([[0.03, 0.63, 0, 0.2], [0.03, 0.61, 0, 0]], 8, [0.56, 0.42, 0.29], OWN);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.3;
+    s.limb([[...orbit(a, 0.3, 0.25).slice(0, 3), 0.15], [...orbit(a + 0.2, 0.9, -0.12).slice(0, 3), 0.04]], 4, mossy, OWN);
+  }
+  return s;
+}
+
+// ---- flowers, white for the tint
+
+const stalk = (s, x, z, high, bend = 0) => s.limb([[x, 0, z, 0.016, 0.2], [x + bend, high, z, 0.012, 1]], 3, [0.42, 0.54, 0.26], OWN);
+
+/** Open flowers with petals around a yellow middle. */
+function daisies() {
+  const s = new Shape();
+  [[0, 0, 0.36], [0.17, 0.1, 0.27], [-0.1, 0.17, 0.3]].forEach(([x, z, high], i) => {
+    stalk(s, x, z, high);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + i;
+      const p = (turn, far, y) => [x + Math.sin(a + turn) * far, high + y, z + Math.cos(a + turn) * far, 1];
+      s.leaf([x, high, z, 1], p(-0.42, 0.095, 0.02), p(0.42, 0.095, 0.02), k % 2 ? [1, 1, 1] : [0.88, 0.88, 0.9]);
+    }
+    s.bead([x, high + 0.015, z], 0.035, [0.92, 0.70, 0.22], 1);
+  });
+  return s;
+}
+
+/** Nodding bells along a bent stalk. */
+function bells() {
+  const s = new Shape();
+  for (const [x, z, high, bend] of [[0, 0, 0.42, 0.1], [0.12, 0.14, 0.34, -0.1]]) {
+    stalk(s, x, z, high, bend);
+    for (let i = 0; i < 4; i++) {
+      const y = high * (0.98 - i * 0.16);
+      const at = [x + bend * (y / high) + (i % 2 ? 0.05 : -0.05), y - 0.03, z];
+      s.limb([[...at, 0.012, 1], [at[0], y - 0.07, z, 0.035, 1], [at[0], y - 0.12, z, 0.05, 1]], 5, [1, 1, 1].map((v) => v - i * 0.07));
+    }
+  }
+  return s;
+}
+
+/** A tall spire of flowers. */
+function spires() {
+  const s = new Shape();
+  for (const [x, z, high] of [[0, 0, 0.85], [0.2, 0.08, 0.6]]) {
+    stalk(s, x, z, high);
+    for (let i = 0; i < 9; i++) {
+      const [x2, , z2] = orbit(i * 2.4, 0.06 * (1.15 - i / 12), 0);
+      const r = 0.055 * (1.2 - i / 11);
+      s.limb([[x + x2, high * (0.38 + i * 0.065), z + z2, r, 0.9], [x + x2 * 1.3, high * (0.5 + i * 0.065), z + z2 * 1.3, 0, 0.9]], 4, [1, 1, 1].map((v) => v * (0.8 + i * 0.022)));
+    }
+  }
+  for (let i = 0; i < 5; i++) s.leaf([0, 0.02, 0, 0], orbit(i * 1.26 - 0.3, 0.16, 0.12, 0.3), orbit(i * 1.26 + 0.1, 0.3, 0.05, 0.3), [0.45, 0.56, 0.28], OWN);
+  return s;
+}
+
+/** A handful of short grass. */
+function grassTuft() {
+  const s = new Shape();
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4;
+    const far = 0.05 + (i % 3) * 0.05;
+    const high = 0.26 + ((i * 5) % 7) * 0.035;
+    s.leaf(orbit(a - 0.35, far, 0), orbit(a + 0.35, far, 0), orbit(a, far * 2.8, high, BLADE), i % 2 ? [1, 1, 1] : [0.86, 0.88, 0.84]);
+  }
+  return s;
+}
+
+/** Clumps of a thicket, a little taller than small folk. */
+const UNDERGROWTH = {
+  thicket0: stemmed(71, { stems: 7, tall: 1.7, wide: 0.95, leaf: 0.58 }),
+  thicket1: stemmed(72, { stems: 6, tall: 1.85, wide: 0.85, leaf: 0.66 }),
+  thicket2: stemmed(75, { stems: 9, tall: 1.55, wide: 1.1, leaf: 0.5, berries: [0.80, 0.22, 0.18] }),
+  bramble: brambleBush(73), gorse: gorseBush(74), brake: fern(76, { fronds: 13, pairs: 8, long: 1.45, high: 2.1 }), reeds: reedStand(77),
+  thicketPlain: new Shape().puff([0, 0.62, 0], [1.25, 0.8, 1.2], 21, leafPaint(1.7), { frill: 12 }).puff([0.3, 1.15, -0.2], [0.8, 0.6, 0.8], 22, leafPaint(1.7), { frill: 12 }),
+  reedsPlain: blades(new Shape(), createRng(78), { many: 9, far: 1.2, tall: 2, wide: 0.2, lean: 0.1, color: [0.68, 0.68, 0.58], tip: [0.95, 0.88, 0.76] }),
+  reedsFar: new Shape().limb([[0, -0.3, 0, 1.3], [0, 1.5, 0, 1.1]], 5, [0.78, 0.76, 0.64]).limb([[0, 1.5, 0, 1.1], [0, 1.7, 0, 0]], 5, [0.95, 0.9, 0.76]),
+  thicketFar: new Shape().puff([0, 0.7, 0], [1.35, 1, 1.3], 23, leafPaint(1.7)),
+
+  bush0: stemmed(81, { stems: 5, tall: 0.95, wide: 0.5, leaf: 0.36 }),
+  bush1: stemmed(82, { stems: 6, tall: 0.75, wide: 0.65, leaf: 0.33, berries: [0.32, 0.30, 0.62] }),
+  bush2: stemmed(83, { stems: 4, tall: 1.25, wide: 0.45, leaf: 0.38, low: 0.55 }),
+  bushPlain: new Shape().puff([0, 0.5, 0], [0.75, 0.52, 0.72], 24, leafPaint(1), { frill: 9 }),
+
+  fern: fern(84, { fronds: 7, pairs: 3, long: 0.75, high: 0.5 }), tussock: tussock(), cattail: cattail(), heather: heather(),
+  toadstool: mushrooms(85, { many: 4, tall: 0.26, cap: 0.16, spots: true }), glowcap: mushrooms(86, { many: 7, tall: 0.2, cap: 0.08, glow: 0.35 }),
+  log: fallenLog(), stump: stump(),
+  tuft: grassTuft(), daisies: daisies(), bells: bells(), spires: spires(),
+};
+
 // ---- world/models.js
 /** Scenery, built from simple solids. Everything stands on y = 0. */
 
 
 const BARK = '#5b4436';
-
-function roundTree(apples) {
-  const s = new Shape()
-    .tube(0, -0.3, 0, 0.26, 0.15, 2.3, 6, BARK, { bendX: 0.15 })
-    .ball(0.1, 3, 0, 1.5, 1.15, 1.4, '#ffffff', { lump: 0.3, sway: 1 })
-    .ball(-0.7, 2.45, 0.5, 0.95, 0.75, 0.9, '#e8e8e8', { lump: 0.3, sway: 1 })
-    .ball(0.8, 2.5, -0.5, 0.9, 0.7, 0.95, '#d8d8d8', { lump: 0.3, sway: 1 });
-  for (let i = 0; apples && i < 9; i++) {
-    const a = i * 2.4;
-    s.ball(Math.sin(a) * 1.35, 2.3 + (i % 4) * 0.3, Math.cos(a) * 1.3, 0.13, 0.13, 0.13, '#d8402f', { rows: 3, sides: 5, sway: 1 });
-  }
-  return s;
-}
-
-function pine() {
-  const s = new Shape().tube(0, -0.3, 0, 0.24, 0.16, 1.5, 6, BARK);
-  [[0.9, 1.5, 2], [2.1, 1.15, 1.8], [3.3, 0.8, 1.7]].forEach(([y, r, h], i) =>
-    s.tube(0, y, 0, r, 0, h, 7, ['#dcdcdc', '#eeeeee', '#ffffff'][i], { sway: 0.5 + i * 0.4, yaw: i }));
-  return s;
-}
-
-function deadTree() {
-  const s = new Shape().tube(0, -0.3, 0, 0.22, 0.1, 2.6, 6, '#7d7068', { bendX: 0.3 });
-  [[1.1, 0.9, 0.6], [1.6, -1, 2.4], [2, 0.8, 4.2], [1.4, 0.7, 5.3]].forEach(([y, roll, yaw]) =>
-    s.tube(0.1, y, 0, 0.09, 0.02, 1.2, 4, '#877a70', { roll, yaw }));
-  return s;
-}
-
-/** A Creepwood tree: bent, bare, with a knot-hole that glows at night. */
-function creepTree() {
-  const s = new Shape()
-    .tube(0, -0.4, 0, 0.62, 0.3, 2.4, 7, '#3a3338', { bendX: 0.5 })
-    .tube(0.5, 1.9, 0, 0.32, 0.14, 2.2, 6, '#3f383c', { bendX: -0.7, bendZ: 0.3 })
-    .ball(0.24, 1.2, 0.46, 0.13, 0.2, 0.08, '#e0b84a', { glow: 0.5, rows: 3, sides: 6 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    s.tube(0, 0.15, 0, 0.2, 0.04, 1.2, 4, '#332d31', { roll: 1.75, yaw: a });
-    s.tube(0, 3.3 + (i % 3) * 0.3, 0.1, 0.11, 0.02, 1.7, 4, '#3a3338', { roll: 0.9 + (i % 2) * 0.4, yaw: a + 0.4 });
-  }
-  return s.ball(0, 4.5, 0.2, 1.3, 0.5, 1.2, '#4b5a4c', { lump: 0.6, sway: 1 }).ball(0.9, 4, -0.4, 0.9, 0.35, 0.8, '#42504a', { lump: 0.6, sway: 1 });
-}
 
 /** A crooked hut: round wall, tall bent thatch. */
 function hut(wall, thatch, door) {
@@ -5786,45 +6642,26 @@ function waterfall(drop) {
   return s.ball(3, 0.1, 0, 3, 0.5, 5.2, '#e8f4f6', { rows: 4, sides: 9, lump: 0.3 });
 }
 
-/** One clump of a thicket, a little taller than small folk. */
-function thicketClump() {
-  const s = new Shape()
-    .ball(0, 0.6, 0, 1.25, 0.85, 1.15, '#dcdcdc', { lump: 0.5, sway: 0.5 })
-    .ball(0.45, 1.05, -0.3, 0.8, 0.6, 0.75, '#ffffff', { lump: 0.5, sway: 0.8 });
-  for (let i = 0; i < 5; i++) s.tube(Math.sin(i * 1.26) * 0.7, 0.7, Math.cos(i * 1.26) * 0.7, 0.2, 0, 1.05, 4, i % 2 ? '#f4f4f4' : '#c4c4c4', { roll: -Math.sin(i * 1.26) * 0.45, pitch: Math.cos(i * 1.26) * 0.45, sway: 1 });
-  return s;
-}
-
-const tuft = () => {
-  const s = new Shape();
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.7;
-    const [x, z] = [Math.sin(a) * 0.1, Math.cos(a) * 0.1];
-    const [dx, dz] = [Math.cos(a) * 0.05, -Math.sin(a) * 0.05];
-    const tip = [x * 2.6, 0.34 + (i % 2) * 0.12, z * 2.6, 2];
-    for (const flip of [1, -1]) s.triangle([x - dx * flip, 0, z - dz * flip], [x + dx * flip, 0, z + dz * flip], tip, [1, 1, 1]);
-  }
-  return s;
-};
-
-const flower = () => new Shape().tube(0, 0, 0, 0.02, 0.02, 0.3, 3, '#6b8a3c', { sway: 1.6 }).ball(0, 0.34, 0, 0.1, 0.07, 0.1, '#ffffff', { rows: 3, sides: 5, sway: 1.8 });
-
 /** Every kind of scenery: how to build it and whether it casts shadows. */
 const SCENERY = {
-  round: roundTree(false), apple: roundTree(true), pine: pine(), dead: deadTree(), creep: creepTree(),
-  roundFar: new Shape().tube(0, 0, 0, 0.2, 0.2, 1.8, 3, BARK).ball(0, 2.8, 0, 1.6, 1.3, 1.6, '#efefef', { rows: 3, sides: 5 }),
-  pineFar: new Shape().tube(0, 0.6, 0, 1.45, 0, 4.3, 5, '#e6e6e6'),
-  bush: new Shape().ball(0, 0.35, 0, 0.75, 0.55, 0.7, '#ffffff', { lump: 0.4, sway: 0.6 }),
-  thicket: thicketClump(), thicketFar: new Shape().ball(0, 0.7, 0, 1.3, 1, 1.25, '#eeeeee', { rows: 3, sides: 5, lump: 0.3 }),
-  rock: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }),
+  ...TREE_SHAPES, ...UNDERGROWTH,
+  rock0: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }).puff([0.1, 0.88, 0], [0.55, 0.14, 0.5], 3, [0.42, 0.52, 0.26], { rough: 0.4 }),
+  rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), tuft: tuft(), flower: flower(),
+  falls: waterfall(25),
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
-const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'thicketFar', 'falls', 'homeRoof']);
+const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
+const castsNone = (name) => small.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
+const NO_SHADOW = new Set(Object.keys(SCENERY).filter(castsNone));
+/** How far the shader may bend each plant out of shape. Small plants need a larger value. */
+const WARP = Object.fromEntries([
+  ...Object.keys(TREE_SHAPES).map((name) => [name, 1]),
+  ...Object.keys(UNDERGROWTH).filter((name) => !['tuft', 'log', 'stump'].includes(name)).map((name) => [name, small.includes(name) ? 5 : 2.5]),
+]);
 
 // ---- world/motes.js
 /** Small moving dots: smoke, sparks, fireflies, drifting seeds, spray. */
@@ -5874,22 +6711,78 @@ function drawMotes(dots, { x, z }, time, night, { chimneys, fires }) {
 }
 
 // ---- world/scatter.js
-/** Trees, rocks and grass. Each square of land always grows the same things. */
+/** Trees, bushes, rocks and grass. Each square of land always grows the same things. */
 
 
 const CELL = 64;
-const PATCH = 16;
-const PATCH_REACH = 3;
-const CAMP_CLEARING = 5;
+/** Trees, rocks and lone bushes stand on a loose grid, with this many sites along a cell. */
+const SITES = 16;
+const SITE = CELL / SITES;
+/** Least metres between two trunks, and around one of the rare giants. */
+const ROOM = 3;
+const GIANT_ROOM = 5;
+/** Sites that rank above this may hold a giant. */
+const GIANT = 0.94;
 /** Metres between the clumps of a thicket. */
 const CLUMP = CELL / 22;
+/** For finding what is close, a cell is split into plots: this many along each side. */
+const PLOTS = 8;
+const PLOT = CELL / PLOTS;
 
-const LEAVES = [[0.46, 0.60, 0.30], [0.62, 0.66, 0.30], [0.80, 0.55, 0.26], [0.74, 0.38, 0.28], [0.36, 0.52, 0.44]];
-const BRAMBLE = [[0.34, 0.50, 0.26], [0.40, 0.55, 0.28], [0.30, 0.46, 0.30]];
-const GORSE = [[0.52, 0.50, 0.28], [0.58, 0.48, 0.30], [0.46, 0.46, 0.30]];
-const NEEDLES = [[0.24, 0.42, 0.36], [0.30, 0.47, 0.34], [0.22, 0.37, 0.40]];
+const PATCH = 16;
+const PATCH_REACH = 3;
+const PATCH_SITES = 150;
+const CAMP_CLEARING = 5;
+
+/** Up to these distances things are drawn in full, and then plainly. After that they are specks. */
+const DETAIL_TALL = [40, 105];
+const DETAIL_LOW = [27, 80];
+/** Detail is chosen again after this many metres. */
+const REPLANT = 8;
+/** Cells further off than this are specks all over, and come ready packed. */
+const PACKED = 2.3;
+
+const TINTS = {
+  oak: [[0.46, 0.60, 0.30], [0.41, 0.55, 0.29], [0.55, 0.62, 0.31], [0.48, 0.57, 0.27], [0.76, 0.52, 0.26], [0.70, 0.36, 0.26]],
+  birch: [[0.60, 0.68, 0.34], [0.66, 0.68, 0.32], [0.56, 0.66, 0.36], [0.80, 0.68, 0.30], [0.84, 0.62, 0.28]],
+  apple: [[0.50, 0.64, 0.33], [0.45, 0.60, 0.31], [0.55, 0.65, 0.35]],
+  fir: [[0.25, 0.43, 0.35], [0.30, 0.47, 0.33], [0.23, 0.38, 0.38], [0.34, 0.46, 0.31]],
+  old: [[0.33, 0.46, 0.27], [0.38, 0.48, 0.25], [0.29, 0.43, 0.30]],
+  willow: [[0.57, 0.66, 0.38], [0.52, 0.62, 0.40], [0.62, 0.66, 0.36]],
+  dead: [[0.48, 0.48, 0.48], [0.56, 0.54, 0.50], [0.40, 0.39, 0.41]],
+  creep: [[0.48, 0.48, 0.48], [0.43, 0.44, 0.46]],
+};
+const GREENS = {
+  thicket: [[0.36, 0.52, 0.27], [0.42, 0.57, 0.29], [0.32, 0.48, 0.30], [0.47, 0.56, 0.27]],
+  bramble: [[0.34, 0.47, 0.27], [0.40, 0.46, 0.27], [0.45, 0.40, 0.27]],
+  gorse: [[0.38, 0.47, 0.27], [0.43, 0.50, 0.28], [0.36, 0.44, 0.30]],
+  brake: [[0.40, 0.57, 0.27], [0.46, 0.60, 0.28], [0.58, 0.52, 0.27]],
+  reeds: [[0.58, 0.62, 0.35], [0.64, 0.62, 0.37], [0.52, 0.60, 0.34]],
+};
+const HEATHER = [[0.68, 0.42, 0.62], [0.76, 0.50, 0.66], [0.58, 0.40, 0.62]];
+/** Flowers and their colours. Each meadow has mostly one kind. */
+const BLOOMS = [
+  ['daisies', [[0.97, 0.95, 0.88], [0.95, 0.80, 0.85]]], ['bells', [[0.50, 0.54, 0.90], [0.68, 0.56, 0.88]]],
+  ['spires', [[0.84, 0.46, 0.62], [0.90, 0.72, 0.84]]], ['daisies', [[0.96, 0.78, 0.32], [0.90, 0.48, 0.30]]],
+];
+
+/** How far a bush pushes you aside, and how solid a trunk is, for size 1. */
+const SOFT = { thicket: 0.95, bramble: 1, gorse: 1.05, brake: 0.55, reeds: 0.5, bush: 0.6 };
+const SOLID = { oak: 0.42, birch: 0.24, apple: 0.3, fir: 0.32, old: 0.95, willow: 0.5, dead: 0.34, creep: 0.6 };
+/** What you can take from a tree. Nobody touches the trees of the Creepwood. */
+const KINDS = { apple: 'apple', dead: 'dead', creep: null };
 
 const clearings = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+
+/**
+ * @typedef {object} Item something that grows, or lies there
+ * @property {[string, string|null, string|null]} names batches for near by, further off and far away
+ * @property {number[]} matrix
+ * @property {number[]|null} [farMatrix] how it is placed far away, if it shows at all
+ * @property {'apple'|'wood'|'dead'} [kind] what you can take from it
+ * @property {number} [solid] radius that nobody can enter
+ * @property {number} [soft] radius within which a bush slides you aside
+ */
 
 class Scatter {
   /** @param {Record<string, import('../gfx/gl.js').Batch>} batches by scenery name */
@@ -5897,9 +6790,11 @@ class Scatter {
     this.batches = batches;
     this.cells = new Map();
     this.patches = new Map();
-    this.thickets = new Map();
     this.reach = 5;
     this.grass = 1;
+    /** Names of the batches that hold something now. */
+    this.filled = new Set();
+    this.covered = new Set();
   }
 
   /** Keeps thickets off one spot, such as your camp. */
@@ -5910,7 +6805,7 @@ class Scatter {
 
   /** Forgets what grows where, for when the land itself changes. */
   clear() {
-    for (const store of [this.cells, this.patches, this.thickets]) store.clear();
+    for (const store of [this.cells, this.patches]) store.clear();
     Object.assign(this, { at: null, patchAt: null });
   }
 
@@ -5919,36 +6814,40 @@ class Scatter {
   }
 
   update(x, z) {
-    const at = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
-    if (at !== this.at) this.#plantTrees(Math.floor(x / CELL), Math.floor(z / CELL));
-    this.at = at;
-    this.#growAhead(Math.floor(x / CELL), Math.floor(z / CELL));
-    const patchAt = `${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`;
-    if (patchAt !== this.patchAt) this.#plantGrass(Math.floor(x / PATCH), Math.floor(z / PATCH));
-    this.patchAt = patchAt;
+    if (!this.at || Math.hypot(x - this.at.x, z - this.at.z) > REPLANT) {
+      this.at = { x, z };
+      this.#plant(x, z);
+    }
+    const [px, pz] = [Math.floor(x / PATCH), Math.floor(z / PATCH)];
+    if (`${px},${pz}` !== this.patchAt) this.#plantGrass(px, pz);
+    this.patchAt = `${px},${pz}`;
+    this.#growAhead(Math.floor(x / CELL), Math.floor(z / CELL), px, pz);
   }
 
   /** Grows one square just out of view each frame, so that walking never has to wait. */
-  #growAhead(cx, cz) {
-    const edge = this.reach + 1;
-    for (let dz = -edge; dz <= edge; dz++) {
-      for (let dx = -edge; dx <= edge; dx++) {
-        if (this.thickets.has(`${cx + dx},${cz + dz}`)) continue;
-        this.#cell(cx + dx, cz + dz);
-        this.#thicket(cx + dx, cz + dz);
-        return;
-      }
+  #growAhead(cx, cz, px, pz) {
+    for (const [dx, dz] of ringOf(PATCH_REACH + 1)) {
+      if (this.patches.has(`${px + dx},${pz + dz}`)) continue;
+      this.#patch(px + dx, pz + dz);
+      return;
+    }
+    for (const [dx, dz] of ringOf(this.reach + 1)) {
+      if (this.cells.has(`${cx + dx},${cz + dz}`)) continue;
+      this.#cell(cx + dx, cz + dz);
+      return;
     }
   }
 
-  /** Things near a point, for collisions and picking apples. */
+  /** Things near a point, for collisions and for gathering. */
   *near(x, z, reach = 4) {
-    const seen = new Set();
-    for (const [dx, dz] of [[-reach, -reach], [reach, -reach], [-reach, reach], [reach, reach]]) {
-      const key = [Math.floor((x + dx) / CELL), Math.floor((z + dz) / CELL)];
-      if (seen.has(`${key}`)) continue;
-      seen.add(`${key}`);
-      yield* this.#cell(...key);
+    const { cleared } = this;
+    for (let pz = Math.floor((z - reach) / PLOT); pz <= Math.floor((z + reach) / PLOT); pz++) {
+      for (let px = Math.floor((x - reach) / PLOT); px <= Math.floor((x + reach) / PLOT); px++) {
+        const [cx, cz] = [Math.floor(px / PLOTS), Math.floor(pz / PLOTS)];
+        for (const item of this.#cell(cx, cz).plots[(pz - cz * PLOTS) * PLOTS + px - cx * PLOTS]) {
+          if (!item.soft || !isCleared(item, cleared)) yield item;
+        }
+      }
     }
   }
 
@@ -5961,52 +6860,79 @@ class Scatter {
     return this.cells.get(key);
   }
 
-  #thicket(cx, cz) {
-    const key = `${cx},${cz}`;
-    if (!this.thickets.has(key)) {
-      if (this.thickets.size > 900) this.thickets.clear();
-      this.thickets.set(key, growThicket(cx, cz));
+  #patch(px, pz) {
+    const key = `${px},${pz}`;
+    if (!this.patches.has(key)) {
+      if (this.patches.size > 400) this.patches.clear();
+      this.patches.set(key, growPatch(px, pz));
     }
-    return this.thickets.get(key);
+    return this.patches.get(key);
   }
 
-  #plantTrees(cx, cz) {
-    const names = ['round', 'apple', 'pine', 'dead', 'creep', 'roundFar', 'pineFar', 'bush', 'rock', 'thicket', 'thicketFar'];
-    for (const name of names) this.batches[name].clear();
-    for (let dz = -this.reach; dz <= this.reach; dz++) {
-      for (let dx = -this.reach; dx <= this.reach; dx++) {
+  #plant(x, z) {
+    const { batches, filled, reach, cleared } = this;
+    for (const name of filled) batches[name].clear();
+    filled.clear();
+    const [cx, cz] = [Math.floor(x / CELL), Math.floor(z / CELL)];
+    const share = reach / 5;
+    for (let dz = -reach; dz <= reach; dz++) {
+      for (let dx = -reach; dx <= reach; dx++) {
         const far = Math.hypot(dx, dz);
-        if (far > this.reach + 0.5) continue;
-        for (const item of this.#cell(cx + dx, cz + dz)) {
-          const simple = far > 2.3 ? { round: 'roundFar', apple: 'roundFar', pine: 'pineFar' }[item.name] : null;
-          if (far > 2.3 && item.name === 'bush') continue;
-          this.batches[simple ?? item.name].add(item.matrix, ...item.tint);
+        if (far > reach + 0.5) continue;
+        const cell = this.#cell(cx + dx, cz + dz);
+        if (far > PACKED) {
+          for (const [name, packed] of cell.packed) {
+            batches[name].addAll(packed);
+            filled.add(name);
+          }
+          continue;
         }
-        const clumps = this.#thicket(cx + dx, cz + dz);
-        const { cleared } = this;
-        for (const clump of clumps) {
-          if (far > 2.3) clump.far && this.batches.thicketFar.add(clump.far, ...clump.tint);
-          else if (!cleared || Math.hypot(clump.matrix[3] - cleared.x, clump.matrix[11] - cleared.z) > CAMP_CLEARING) this.batches.thicket.add(clump.matrix, ...clump.tint);
+        for (const item of cell.items) {
+          const gap = Math.hypot(item.x - x, item.z - z) / share;
+          const [full, plain] = item.soft || !item.solid ? DETAIL_LOW : DETAIL_TALL;
+          const level = gap < full ? 0 : gap < plain ? 1 : 2;
+          const name = item.names[level];
+          const matrix = level < 2 ? item.matrix : item.farMatrix;
+          if (!name || !matrix || (item.soft && isCleared(item, cleared))) continue;
+          batches[name].add(matrix, item.tint[0], item.tint[1], item.tint[2]);
+          filled.add(name);
         }
       }
     }
   }
 
   #plantGrass(px, pz) {
-    this.batches.tuft.clear();
-    this.batches.flower.clear();
+    const { batches, covered } = this;
+    for (const name of covered) batches[name].clear();
+    covered.clear();
     for (let dz = -PATCH_REACH; dz <= PATCH_REACH; dz++) {
       for (let dx = -PATCH_REACH; dx <= PATCH_REACH; dx++) {
-        const key = `${px + dx},${pz + dz}`;
-        if (!this.patches.has(key)) {
-          if (this.patches.size > 400) this.patches.clear();
-          this.patches.set(key, growPatch(px + dx, pz + dz));
+        const close = Math.max(Math.abs(dx), Math.abs(dz)) < PATCH_REACH;
+        const patch = this.#patch(px + dx, pz + dz);
+        const shown = patch.length * this.grass;
+        for (let i = 0; i < shown; i++) {
+          const { name, matrix, tint } = patch[i];
+          // What has many leaves ends sooner. Nobody will miss it at that distance.
+          if (!close && name !== 'tuft') continue;
+          batches[name].add(matrix, tint[0], tint[1], tint[2]);
+          covered.add(name);
         }
-        const patch = this.patches.get(key);
-        for (const { name, matrix, tint } of patch.slice(0, patch.length * this.grass)) this.batches[name].add(matrix, ...tint);
       }
     }
   }
+}
+
+const isCleared = ({ x, z }, spot) => Boolean(spot) && Math.hypot(x - spot.x, z - spot.z) < CAMP_CLEARING;
+
+/** All squares up to `edge` steps away, closest first. */
+const rings = new Map();
+function ringOf(edge) {
+  if (!rings.has(edge)) {
+    const squares = [];
+    for (let z = -edge; z <= edge; z++) for (let x = -edge; x <= edge; x++) squares.push([x, z]);
+    rings.set(edge, squares.sort((a, b) => Math.hypot(...a) - Math.hypot(...b)));
+  }
+  return rings.get(edge);
 }
 
 function standing(x, y, z, yaw, size, tall) {
@@ -6015,92 +6941,262 @@ function standing(x, y, z, yaw, size, tall) {
   return [c, 0, s, x, 0, tall, 0, y, -s, 0, c, z];
 }
 
-function growThicket(cx, cz) {
-  const out = [];
+/** Changes by chance between 1 - by and 1 + by, for three channels alike. */
+const shaded = (color, light) => color.map((v) => v * light);
+const pickFrom = (list, roll) => list[Math.min(list.length - 1, Math.floor(roll * list.length))];
+
+// ---- one cell: trees, rocks, bushes and thickets
+
+function growCell(cx, cz) {
+  const items = [];
+  growSites(cx, cz, items);
+  growThicket(cx, cz, items);
+  const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
+  const loose = new Map();
+  for (const item of items) {
+    const [px, pz] = [item.x / PLOT - cx * PLOTS, item.z / PLOT - cz * PLOTS].map((v) => clamp(Math.floor(v), 0, PLOTS - 1));
+    if (item.solid || item.soft) plots[pz * PLOTS + px].push(item);
+    for (const part of item.parts ?? []) plots[pz * PLOTS + px].push(part);
+    const far = item.names[2];
+    if (!far || !item.farMatrix) continue;
+    if (!loose.has(far)) loose.set(far, []);
+    loose.get(far).push(...item.farMatrix, ...item.tint, 1);
+  }
+  const packed = [...loose].map(([name, numbers]) => [name, new Float32Array(numbers)]);
+  return { items, plots, packed };
+}
+
+/** What could stand on a site: a spot, and a rank. Where two are too close, the higher rank wins. */
+function siteAt(gx, gz) {
+  const { salt } = LAND;
+  return {
+    x: (gx + 0.06 + 0.88 * hash2(gx, gz, salt + 201)) * SITE, z: (gz + 0.06 + 0.88 * hash2(gx, gz, salt + 202)) * SITE,
+    rank: hash2(gx, gz, salt + 203),
+  };
+}
+
+function growSites(cx, cz, out) {
+  const row = SITES + 2;
+  const sites = Array.from({ length: row * row }, (_, i) => siteAt(cx * SITES + (i % row) - 1, cz * SITES + Math.floor(i / row) - 1));
+  for (let i = 0; i < SITES * SITES; i++) {
+    const at = (Math.floor(i / SITES) + 1) * row + (i % SITES) + 1;
+    const { x, z, rank } = sites[at];
+    const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
+    if (fromTown < TOWN.radius + 4) continue;
+    const crowded = [-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1].some((step) => {
+      const other = sites[at + step];
+      return other.rank > rank && Math.hypot(other.x - x, other.z - z) < (other.rank > GIANT ? GIANT_ROOM : ROOM);
+    });
+    const rng = createRng(Math.floor(hash2(cx * SITES + i % SITES, cz * SITES + Math.floor(i / SITES), LAND.salt + 204) * 4294967295));
+    const spot = { x, z, rank, fromTown, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z) };
+    const roll = rng.next();
+    const tree = !crowded && roll < treeChance(spot);
+    if (!tree && roll > 0.3) continue;
+    if (roadEdge(x, z) < 2.4 || riverDistance(x, z) < 19 * riverWidth(z)) continue;
+    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
+    spot.y = height(x, z);
+    if (spot.y < (spot.wet > 0.1 ? 0.05 : 2) || spot.y > 420) continue;
+    spot.steep = Math.hypot(height(x + 1.5, z) - spot.y, height(x, z + 1.5) - spot.y) / 1.5;
+    const item = tree && spot.steep < 0.9 && spot.y < 320 ? growTree(spot, rng) : growSmall(spot, rng, crowded);
+    if (item) out.push({ ...item, x, z, y: spot.y, id: `${cx},${cz},${i}` });
+  }
+}
+
+const isHaunted = (x, z) => Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 0.86;
+
+/** 1 inside an orchard. They lie in the open country around home. */
+const orchard = ({ x, z, fromTown, woods }) =>
+  (1 - smoothstep(380, 560, fromTown)) * (1 - smoothstep(0.1, 0.35, woods)) * smoothstep(0.55, 0.68, valueNoise(x / 62, z / 62, LAND.salt + 211));
+
+function treeChance(spot) {
+  const { x, z, woods, wild, wet } = spot;
+  if (isHaunted(x, z)) return 0.62;
+  // Woods have a few small gaps, where the light comes in.
+  const gap = smoothstep(0.2, 0.3, valueNoise(x / 19, z / 19, LAND.salt + 212));
+  return Math.max(woods ** 1.15 * lerp(0.7, 1, wild) * lerp(0.35, 1, gap), 0.035, orchard(spot) * 0.5, wet * 0.16);
+}
+
+/**
+ * Which tree grows here. Every kind has a place it likes best, so that one sort of forest
+ * turns into the next step by step. `stand` makes each kind grow in groups.
+ */
+function chooseSpecies(spot, roll) {
+  const { x, z, y, woods, wild, wet, rank } = spot;
+  if (isHaunted(x, z)) return roll < 0.86 ? 'creep' : 'dead';
+  const stand = (n) => 0.25 + 1.5 * smoothstep(0.25, 0.75, valueNoise(x / 74, z / 74, LAND.salt + 220 + n));
+  const edge = 1 - Math.min(1, Math.abs(woods - 0.35) / 0.4);
+  const high = smoothstep(70, 170, y);
+  const dry = 1 - smoothstep(0.1, 0.45, wet);
+  const shore = 1 - smoothstep(24, 60, riverDistance(x, z) / riverWidth(z));
+  const likes = {
+    apple: orchard(spot) * 7,
+    oak: stand(0) * (1 - 0.72 * wild) * (1 - 0.35 * smoothstep(0.6, 1, woods)) * (1 - high) * dry,
+    birch: stand(1) * (0.16 + 0.75 * edge) * (1 - 0.3 * wild) * (1 - 0.8 * high) * lerp(0.4, 1, dry),
+    fir: (stand(2) * smoothstep(0.25, 0.8, woods) * (0.25 + 1.1 * wild) + 0.12 * wild + high * 4) * dry,
+    old: rank > GIANT && y < 230 ? smoothstep(0.7, 0.95, woods) * (3 + 30 * wild) * dry : 0,
+    willow: (wet * 1.6 + shore * 0.9) * (1 - high),
+    dead: 0.02 + wet * 0.9 + wild * 0.14 * (1 - 0.6 * woods),
+  };
+  let left = roll * Object.values(likes).reduce((a, b) => a + b, 0);
+  for (const species in likes) {
+    left -= likes[species];
+    if (left < 0) return species;
+  }
+  return 'oak';
+}
+
+function growTree(spot, rng) {
+  const { x, z, y, woods, wild, fromTown } = spot;
+  const species = chooseSpecies(spot, rng.next());
+  const variant = variantFor(species, woods, rng.next());
+  // In a forest trees are tall and slim. High up they stay small.
+  const size = lerp(0.8, 1.3, rng.next()) * lerp(1, 0.5, smoothstep(170, 310, y)) * (species === 'old' ? 0.95 : 1);
+  const tall = size * lerp(0.92, 1.1, rng.next()) * (['oak', 'birch', 'fir'].includes(species) ? lerp(1, 1.3, woods * (0.5 + 0.5 * wild)) : 1);
+  // Trees that stand together have similar colours, and red ones are rare.
+  const hue = valueNoise(x / 90, z / 90, LAND.salt + 230) * 0.75 + rng.next() * 0.35;
+  const light = rng.range(0.9, 1.1) * lerp(1, 0.84, smoothstep(0.5, 1, woods)) * (fromTown < 300 ? 1.03 : 1);
+  const matrix = standing(x, y - 0.1, z, rng.range(0, TAU), size, tall);
+  return {
+    names: treeNames(species, variant), matrix, farMatrix: matrix, tint: shaded(pickFrom(TINTS[species], hue), light),
+    solid: SOLID[species] * size, kind: species in KINDS ? KINDS[species] : 'wood',
+  };
+}
+
+/** What stands where no tree does: rocks, lone bushes, and old wood on the floor of a forest. */
+function growSmall({ x, z, y, woods, wild, wet, steep }, rng, crowded) {
+  const [roll, size, yaw] = [rng.next(), rng.next(), rng.next() * TAU];
+  const rocky = 0.05 + 0.12 * wild + 0.3 * smoothstep(0.5, 1, steep) + 0.35 * smoothstep(110, 220, y);
+  if (roll < rocky) {
+    const scale = 0.35 + size * size * lerp(1.1, 2.2, wild);
+    const matrix = standing(x, y - 0.1, z, yaw, scale, scale * rng.range(0.8, 1.15));
+    const name = rng.chance(0.6) ? 'rock0' : 'rock1';
+    return { names: [name, name, name], matrix, farMatrix: scale > 1 ? matrix : null, tint: shaded([1, 1, 1], rng.range(0.85, 1.05)), solid: scale * 0.8 };
+  }
+  if (steep > 0.8 || y > 220) return null;
+  const deep = smoothstep(0.55, 0.9, woods);
+  const dark = lerp(1, 0.82, deep);
+  if (!crowded && rng.chance(0.16 * deep)) {
+    const lying = rng.chance(0.6);
+    const scale = rng.range(0.8, 1.3);
+    const matrix = standing(x, y - 0.05, z, yaw, scale, scale);
+    const along = (t) => ({ x: x + Math.cos(yaw) * t * scale, z: z - Math.sin(yaw) * t * scale, solid: 0.36 * scale });
+    return { names: [lying ? 'log' : 'stump', lying ? 'log' : 'stump', null], matrix, tint: shaded([0.5, 0.5, 0.5], dark), solid: 0.4 * scale, kind: 'dead', parts: lying ? [along(-1.1), along(1.1)] : null };
+  }
+  // Bushes are thickest along the edge of a wood.
+  const edge = 1 - Math.min(1, Math.abs(woods - 0.35) / 0.35);
+  if (isHaunted(x, z) || wet > 0.3 || !rng.chance(0.14 + 0.5 * edge + 0.2 * deep)) return null;
+  const scale = rng.range(0.75, 1.35);
+  return {
+    names: [`bush${Math.floor(rng.next() * 3)}`, 'bushPlain', null], matrix: standing(x, y - 0.08, z, yaw, scale, scale * rng.range(0.85, 1.15)),
+    tint: shaded(pickFrom(GREENS[wild > 0.6 ? 'bramble' : 'thicket'], rng.next()), dark * rng.range(0.92, 1.12)), soft: SOFT.bush * scale,
+  };
+}
+
+/** What a thicket is made of: reeds in a bog, tall ferns under trees, gorse in the wilds, and leafy bushes at home. */
+function chooseClump({ woods, wild, wet }, roll) {
+  if (wet > 0.22) return 'reeds';
+  const shade = smoothstep(0.5, 0.85, woods);
+  const ferns = shade * lerp(0.25, 0.5, wild);
+  const spikes = (1 - shade) * smoothstep(0.3, 0.8, wild) * 0.6;
+  const canes = lerp(0.14, 0.3, wild);
+  return roll < ferns ? 'brake' : roll < ferns + spikes ? 'gorse' : roll < ferns + spikes + canes ? 'bramble' : 'thicket';
+}
+
+function growThicket(cx, cz, out) {
+  const { salt } = LAND;
+  // The slope is measured once for each plot, which is close enough here.
+  const grid = new Map();
+  const levelAt = (px, pz) => {
+    const key = px * 64 + pz;
+    if (!grid.has(key)) grid.set(key, height((cx * PLOTS + px) * PLOT, (cz * PLOTS + pz) * PLOT));
+    return grid.get(key);
+  };
   for (let i = 0; i < CELL / CLUMP; i++) {
     for (let j = 0; j < CELL / CLUMP; j++) {
       const [gx, gz] = [cx * 22 + i, cz * 22 + j];
-      const [a, b, c] = [hash2(gx, gz, 51), hash2(gx, gz, 52), hash2(gx, gz, 53)];
+      const [a, b, c, d] = [51, 52, 53, 54].map((n) => hash2(gx, gz, salt + n));
       const x = (gx + 0.15 + a * 0.7) * CLUMP;
       const z = (gz + 0.15 + b * 0.7) * CLUMP;
-      if (thicket(x, z) < 0.35 + c * 0.25) continue;
+      const green = thicket(x, z);
+      if (green < 0.35 + c * 0.25) continue;
+      const wet = bog(x, z);
       const y = height(x, z);
-      if (y < 2 || y > 320) continue;
-      const palette = wilds(x, z) + (c - 0.5) * 0.4 > 0.6 ? GORSE : BRAMBLE;
-      const size = 0.85 + a * 0.35;
+      if (y < (wet > 0.22 ? -0.4 : wet > 0.05 ? 0.3 : 2) || y > 320) continue;
+      const [px, pz] = [Math.floor((i * CLUMP) / PLOT), Math.floor((j * CLUMP) / PLOT)];
+      const steep = Math.hypot(levelAt(px + 1, pz) - levelAt(px, pz), levelAt(px, pz + 1) - levelAt(px, pz)) / PLOT;
+      if (steep > 0.5 + d * 0.6) continue;
+      const [woods, wild] = [woodland(x, z), wilds(x, z)];
+      const type = chooseClump({ woods, wild, wet }, valueNoise(x / 15, z / 15, salt + 55) * 0.7 + d * 0.3);
+      const size = 0.88 + a * 0.32;
+      const matrix = standing(x, y - 0.1, z, c * TAU, size, size * (0.88 + b * 0.35));
+      const light = (0.92 + d * 0.16) * lerp(1, 0.84, smoothstep(0.5, 1, woods));
       out.push({
-        tint: palette[Math.floor(b * palette.length)],
-        matrix: standing(x, y - 0.1, z, c * TAU, size, size * (0.85 + b * 0.4)),
+        names: [type === 'thicket' ? `thicket${Math.floor(d * 3)}` : type, type === 'reeds' ? 'reedsPlain' : 'thicketPlain', type === 'reeds' ? 'reedsFar' : 'thicketFar'],
+        x, z, matrix, tint: shaded(pickFrom(GREENS[type], b), light), soft: SOFT[type] * size,
         // Far away, one big clump stands for three.
-        far: (gx + gz) % 3 === 0 && standing(x, y - 0.1, z, c * TAU, size * 1.6, size * 1.05),
+        farMatrix: (gx + gz) % 3 === 0 ? standing(x, y - 0.1, z, c * TAU, size * 1.6, size * 1.05) : null,
       });
     }
   }
-  return out;
 }
 
-function growCell(cx, cz) {
-  const rng = createRng(Math.floor(hash2(cx, cz, 77) * 4294967295));
-  const out = [];
-  for (let i = 0; i < 120; i++) {
-    const x = (cx + rng.next()) * CELL;
-    const z = (cz + rng.next()) * CELL;
-    const [roll, size, kind, yaw] = [rng.next(), rng.next(), rng.next(), rng.next() * TAU];
-    const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
-    if (fromTown < TOWN.radius + 4) continue;
-    const wild = wilds(x, z);
-    const woods = woodland(x, z);
-    const chance = Math.max(woods * 0.85, 0.05);
-    if (roll > chance) continue;
-    if (roadEdge(x, z) < 2.4 || riverDistance(x, z) < 19 * riverWidth(z)) continue;
-    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
-    const y = height(x, z);
-    if (y < 2 || y > 420) continue;
-    const haunted = Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 0.86;
-    const name = chooseKind({ kind, woods, wild, y, fromTown, haunted });
-    if (!name) continue;
-    const scale = { rock: 0.4 + size * size * 2.2, bush: 0.6 + size * 0.7 }[name] ?? 0.8 + size * 0.75;
-    const palette = name === 'pine' ? NEEDLES : LEAVES;
-    const leafy = ['round', 'apple', 'pine', 'bush'].includes(name);
-    const tint = leafy ? palette[Math.floor(hash2(i, cx, cz) * palette.length)] : [1, 1, 1];
-    out.push({
-      name, x, z, y, tint, id: `${cx},${cz},${i}`,
-      solid: { bush: 0, rock: scale * 0.8, creep: 0.6 * scale }[name] ?? 0.32 * scale,
-      matrix: standing(x, y - 0.1, z, yaw, scale, scale * (0.9 + hash2(cx, i, cz) * 0.35)),
-    });
-  }
-  return out;
-}
-
-function chooseKind({ kind, woods, wild, y, fromTown, haunted }) {
-  if (haunted) return kind < 0.72 ? 'creep' : kind < 0.9 ? 'dead' : 'rock';
-  if (y > 150) return kind < 0.5 ? 'rock' : y < 300 ? 'pine' : null;
-  if (woods > 0.4) return kind < 0.04 * wild ? 'dead' : kind < 0.5 ? 'pine' : kind < 0.88 ? 'round' : 'bush';
-  if (fromTown < 420 && kind > 0.72) return 'apple';
-  return kind < 0.5 ? 'round' : kind < 0.62 ? 'pine' : kind < 0.9 ? 'bush' : 'rock';
-}
+// ---- one patch of ground: grass, ferns, flowers and other small things
 
 function growPatch(px, pz) {
-  const rng = createRng(Math.floor(hash2(px, pz, 91) * 4294967295));
+  const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
   const out = [];
-  for (let i = 0; i < 95; i++) {
+  for (let i = 0; i < PATCH_SITES; i++) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
-    const [size, yaw, pick] = [rng.next(), rng.next() * TAU, rng.next()];
-    const wild = wilds(x, z);
-    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0 || pick < woodland(x, z) * 0.35) continue;
+    const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
+    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
-    if (y < 2.2 || y > 230) continue;
-    const flowering = pick > 0.95;
-    const dry = smoothstep(0.2, 0.8, wild) * 0.4;
-    const shade = (0.85 + size * 0.3) * (1 - 0.6 * creep(x, z));
-    const tint = flowering
-      ? [[0.95, 0.9, 0.7], [0.85, 0.5, 0.6], [0.6, 0.62, 0.9]][Math.floor(size * 3)]
-      : [(0.5 + dry * 0.18) * shade, (0.64 - dry * 0.08) * shade, (0.29 + dry * 0.1) * shade];
+    if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;
+    const found = chooseCover({ ...spot, y });
+    if (!found) continue;
     const scale = 0.7 + size * 0.7;
-    out.push({ name: flowering ? 'flower' : 'tuft', tint, matrix: standing(x, y - 0.03, z, yaw, scale, scale) });
+    out.push({ name: found[0], tint: shaded(found[1], (0.88 + size * 0.24) * (1 - 0.6 * spot.gloom)), matrix: standing(x, y - 0.03, z, yaw, scale, scale) });
   }
   return out;
+}
+
+/** The noise of the land shader, so that heather grows where the ground is pink. See `NOISE` in shaders.js. */
+function groundNoise(x, y) {
+  const fract = (v) => v - Math.floor(v);
+  const hash = (i, j) => {
+    const [a, b] = [fract(i * 0.1031), fract(j * 0.1031)];
+    const d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33);
+    return fract((a + d + b + d) * (a + d));
+  };
+  const [i, j] = [Math.floor(x), Math.floor(y)];
+  const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
+  return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+}
+
+/** @returns {[string, number[]]|null} the name and the colour of what covers a spot */
+function chooseCover({ x, z, y, pick, hue, woods, wild, wet, gloom }) {
+  const { salt } = LAND;
+  const dry = smoothstep(0.2, 0.8, wild) * 0.4;
+  const grass = ['tuft', [0.5 + dry * 0.18, 0.64 - dry * 0.08, 0.29 + dry * 0.1]];
+  if (wet > 0.25) {
+    if (y < 0.12) return pick < 0.3 ? ['cattail', [0.55, 0.62, 0.34]] : null;
+    return pick < 0.22 ? ['tussock', pickFrom([[0.66, 0.64, 0.38], [0.58, 0.62, 0.34], [0.72, 0.62, 0.40]], hue)] : pick < 0.29 ? ['cattail', [0.55, 0.62, 0.34]] : pick < 0.6 ? grass : null;
+  }
+  if (gloom > 0.1) return pick < 0.05 ? ['glowcap', [0.62, 0.72, 0.9]] : pick < 0.45 ? grass : null;
+  const shade = smoothstep(0.4, 0.8, woods);
+  const drift = valueNoise(x / 9, z / 9, salt + 241);
+  if (pick < shade * smoothstep(0.35, 0.65, drift) * 0.5) return ['fern', shaded(pickFrom(GREENS.brake, hue), 0.95)];
+  if (pick > 1 - shade * 0.035) return wild > 0.35 && hue < 0.5 ? ['glowcap', [0.55, 0.86, 0.80]] : ['toadstool', hue < 0.7 ? [0.86, 0.30, 0.22] : [0.86, 0.62, 0.34]];
+  if (pick < shade * 0.72) return null;
+  const moor = smoothstep(0.3, 0.6, wild) * (1 - smoothstep(0.25, 0.5, woods)) * smoothstep(0.6, 0.72, groundNoise(x / 47 + 9, z / 47 + 9));
+  if (pick < moor * 0.55) return ['heather', pickFrom(HEATHER, valueNoise(x / 12, z / 12, salt + 243) * 0.7 + hue * 0.3)];
+  const flowers = lerp(0.05, 0.015, wild) + 0.16 * (1 - wild) * (1 - shade) * smoothstep(0.58, 0.72, valueNoise(x / 13, z / 13, salt + 244));
+  if (pick > 1 - flowers) {
+    const [name, colors] = BLOOMS[Math.floor(valueNoise(x / 55, z / 55, salt + 245) * 7.99) % BLOOMS.length];
+    return [name, pickFrom(colors, hue)];
+  }
+  return grass;
 }
 
 // ---- world/terrain.js
@@ -6328,8 +7424,6 @@ const SHEATHE = 4;
 const LOAD_MS = 60;
 /** Metres per pixel in the picture of all roads that the land shader reads. */
 const ROAD_PIXEL = 2;
-/** Trees that drop firewood. */
-const WOODY = new Set(['round', 'pine', 'dead']);
 
 const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
 
@@ -6788,8 +7882,8 @@ class Game {
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
     for (const tree of this.scatter.near(hero.x, hero.z, 3)) {
       if (this.picked.get(tree.id) === this.clock.day) continue;
-      if (tree.name === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
-      else if (WOODY.has(tree.name) && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
+      if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
+      else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
     if (!options.length && !riding && !this.bandits.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
@@ -6806,9 +7900,9 @@ class Game {
   }
 
   #gather(tree) {
-    if (!this.#pocket('wood', tree.name === 'dead' ? 2 : 1)) return;
+    if (!this.#pocket('wood', tree.kind === 'dead' ? 2 : 1)) return;
     this.picked.set(tree.id, this.clock.day);
-    this.hud.remark(null, tree.name === 'dead' ? 'Two dry sticks.' : 'One good stick.');
+    this.hud.remark(null, tree.kind === 'dead' ? 'Two dry sticks.' : 'One good stick.');
   }
 
   /** Packs something away. Returns false, and says so, if nothing fits. */
@@ -7236,8 +8330,8 @@ class Game {
   #makeBatches() {
     const { renderer } = this;
     this.batches = {};
-    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true });
-    const moving = { stalker: SCENERY.creep, loot: SCENERY.apples, campFire: SCENERY.campfire };
+    for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true, warp: WARP[name] });
+    const moving = { stalker: SCENERY.creep0, loot: SCENERY.apples, campFire: SCENERY.campfire };
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }

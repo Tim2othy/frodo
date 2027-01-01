@@ -25,10 +25,13 @@ export class Renderer {
     this.resize();
   }
 
-  /** @returns {Batch} a batch that is drawn every frame; `scenery` turns see-through in front of the hero */
-  batch(shape, { scenery = false, ...options } = {}) {
+  /**
+   * @returns {Batch} a batch that is drawn every frame. `scenery` turns see-through in front of the
+   *   hero. `warp` is above 0 for plants, which then all grow a little differently.
+   */
+  batch(shape, { scenery = false, warp = 0, ...options } = {}) {
     const batch = new Batch(this.gl, shape, options);
-    batch.scenery = scenery;
+    Object.assign(batch, { scenery, warp });
     this.batches.push(batch);
     return batch;
   }
@@ -100,7 +103,11 @@ export class Renderer {
     this.shadow.begin();
     gl.clear(gl.DEPTH_BUFFER_BIT);
     programs.shadow.use(frame);
-    for (const batch of this.batches) if (batch.castsShadow) batch.draw();
+    for (const batch of this.batches) {
+      if (!batch.castsShadow || !batch.count) continue;
+      programs.shadow.use({ uWarp: batch.warp });
+      batch.draw();
+    }
 
     target.begin();
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -108,7 +115,8 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.shadow.depth);
     programs.prop.use(frame, { uHero: toFocus });
     for (const batch of this.batches) {
-      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0 });
+      if (!batch.count) continue;
+      programs.prop.use({ uSeeThrough: batch.scenery && scene.seeThrough ? 1 : 0, uWarp: batch.warp });
       batch.draw();
     }
     scene.terrain.draw(programs.terrain.use(frame), camera.eye, frustumPlanes(viewProj));
