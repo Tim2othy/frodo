@@ -190,6 +190,9 @@ void main() {
   a = mix(a, mix(vec3(.43, .33, .23), vec3(.55, .43, .30), grain * .7 + patches * .3), smoothstep(.2, .34, water.a));
   a = mix(a, mix(vec3(.78, .63, .30), vec3(.88, .74, .38), grain * .6 + patches * .4), smoothstep(.72, .84, water.a));
   float inCity = 1. - smoothstep(uCity.z - 6., uCity.z - 1., length(w.xz - uCity.xy) + rough * 3.);
+  vec2 city = w.xz - uCity.xy;
+  float paved = max(1. - smoothstep(75., 80., length(city) + rough * 3.), 1. - smoothstep(11., 14., (city.y > 0. ? min(abs(city.x), abs(city.y)) : abs(city.y)) + rough * 3.));
+  inCity *= paved; // see isPaved in city.js
   if (inCity > 0.) { // cobbles between the houses
     vec2 stone = floor(p / .9 + vec2(floor(p.y / .9) * .5, 0));
     a = mix(a, mix(vec3(.50, .48, .46), vec3(.66, .63, .58), hash(stone) * .75 + grain * .25), inCity);

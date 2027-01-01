@@ -567,6 +567,118 @@ const RIVER_REMARKS = {
   ],
 };
 
+// ---- content/city.js
+/**
+ * What people in Lanthorn say. Scripts work as in talk.js. Where somebody walks is given as
+ * points `[degrees, metres]` from the middle of the city, counted from south by way of east.
+ */
+
+const CITY_NAMES = {
+  quire: 'Ottoline Quire', lamplighter: 'Pim Tallow', southGuard: 'Garnet, of the South Gate', eastGuard: 'Bolt, of the East Gate', westGuard: 'Osk, of the West Gate',
+  cheesemonger: 'Mab Turnwell', fruitseller: 'Jory Plum', tailor: 'Aldous Fray', innkeeper: 'Bess Hollin', nib: 'Nib', tuppence: 'Tuppence',
+};
+
+/** The mapmaker. Her first talk ends with the map. */
+const MAPMAKER = { id: 'quire', called: 'the mapmaker', look: 'quire', size: 1.02, talk: [
+  { when: (c) => !c.flags.goodMap, effect: 'giveMap', lines: [
+    ['quire', 'Shoes. Thank you. Now, come closer, I see as far as my own elbow. Where have you walked from, and how long did it take?'],
+    ['pell', 'Puddlewick. It was two miles, or a bit more.'],
+    ['quire', 'Two and a quarter. My knees gave up eleven years ago, so the country has to come to me. Everybody who sits there tells me one road. I have drawn all of it, and I have not been to any of it.'],
+    ['pell', 'We want to go east. To the mountains.'],
+    ['quire', 'Then you will meet the Mickle. It is wide, it is deep, and it runs from one edge of my paper to the other. You do not wade it. There are four ways over, and something sits at each of them.'],
+    ['quire', 'Straight east of Puddlewick is the Mickle Gate. An honest bridge with an honest gate. The straw riders know that too, and they watch it.'],
+    ['quire', 'North of that, a bridge with bandits. They call it a toll. Far to the south, a bridge with goblins. Goblins sleep by day, so go at noon, and go on your toes.'],
+    ['quire', 'And up in the old forest, in the north, a great oak fell across the water. Nobody made a path to it. Three people have told me about it, and all three were lost at the time.'],
+    ['tansy', 'And what would you do?'],
+    ['quire', 'Carry cheese. There are trolls about, and a troll with a cheese has no time for you. That is not a saying. I have it from a cheese merchant.'],
+    ['quire', 'Here. This is my good copy. Take it. A map in a drawer is only a tidy piece of paper.'],
+    ['quire', 'And the moth on your collar. May I? ... Silver dust. Well, well. Do come back and tell me what it does.'],
+  ] },
+  { when: (c) => !c.flags.together, lines: [
+    ['quire', 'Only part of you is here, I think. You keep looking round for somebody.'],
+    ['pell', 'Brindle and Fig. They are at Kettle Cottage, with the ponies.'],
+    ['quire', 'East of the Sill, by the main road. I have it here, with a small kettle. Fetch them before you try the Mickle. Four pairs of eyes, and I would be glad of any one of them.'],
+  ] },
+  { when: (c) => !c.flags.swords, lines: [
+    ['quire', 'If you mean to argue with bandits, see Wendle Clinker first. South-east of Sill Bridge, in open country. Listen for the hammer.'],
+    ['quire', 'Every traveller puts that forge somewhere else. I have drawn the middle of all their opinions.'],
+  ] },
+  { when: (c) => c.flags.river, lines: [
+    ['quire', 'You have had a rider after you, and it stopped at the water? Good. Every blue line on that map is a wall, to them. Plan from river to river.'],
+  ] },
+  { when: (c) => c.flags.pruned, lines: [
+    ['quire', 'You have been in the Creepwood? Tell me slowly. I have left it white, because no two people put the trees in the same place.'],
+    ['pell', 'The trees do not stay in the same place.'],
+    ['quire', 'Ah. Then my map is right.'],
+  ] },
+  { when: (c) => c.flags.hermit, lines: [
+    ['quire', 'Quill of Halfway! Forty years of letters, and never once the distance between two things. How is the old stump?'],
+  ] },
+  { when: (c) => c.night, lines: [
+    ['quire', 'Still awake? So am I. Look at the window. They come to my lamp every night, and tonight they look at you instead.'],
+  ] },
+  { lines: [['quire', 'Goblins by day, trolls by cheese, bandits by purse, riders by river. I wrote that on the back, in case of hurry.']] },
+  { lines: [['quire', 'The oak in the north has no road. Follow the Mickle up along its bank until the trees are very old. Mind the wolves. They were on the paper before I was.']] },
+  { lines: [['quire', 'If you lose your way, look for the Great Lantern after dark. I can see it from here, and I can hardly see you.']] },
+  { lines: [['quire', 'Moths do not love the light, you know. They steer by something far off, and a lamp gets in the way. I often think of that.']] },
+] };
+
+/**
+ * People in the streets. With one point they stand there. `night` people are also out after dark.
+ * `pace` is in metres per second, and `reach` says from how far you can talk to them, over a stall.
+ */
+const TOWNSFOLK = [
+  { id: 'lamplighter', called: 'the lamplighter', look: 'lamplighter', night: true, pace: 1.3, walk: [[12, 21], [0, 36], [0, 55], [0, 36], [-12, 21], [-51, 24.5], [-90, 22], [-90, 50], [-90, 22], [-51, 24.5]], talk: [
+    { when: (c) => c.night, daily: true, lines: [['lamplighter', 'All four hundred are lit. Then I walk round again, because one of them always thinks about it.']] },
+    { when: (c) => c.moths > 0.3, daily: true, lines: [['lamplighter', 'You have more moths than my best lamp. I am not jealous. I am a little jealous.']] },
+    { lines: [['lamplighter', 'The Great Lantern burns from dusk till dawn. If you are out there and lost, turn until you see it, and walk.']] },
+    { lines: [['lamplighter', 'Two hundred and six steps to the top. I count them every evening. I would notice a new one.']] },
+  ] },
+  { id: 'southGuard', called: 'the guard', look: 'cityGuard', night: true, pace: 0.9, walk: [[1.9, 114], [-1.9, 114]], talk: [
+    { lines: [['southGuard', 'Welcome to Lanthorn. Please form a queue. You are the queue. Well done.']] },
+    { lines: [['southGuard', 'New here? See the mapmaker. Across the square, behind the Lantern, the blue roof with a compass over the door. She likes to be told things.']] },
+    { when: (c) => c.night, daily: true, lines: [['southGuard', 'No straw rider has ever come up to this gate. They see the lamps and turn round. I like to think that it is also me.']] },
+  ] },
+  { id: 'eastGuard', called: 'the guard', look: 'cityGuard', night: true, walk: [[88, 114]], yaw: 1.3, talk: [
+    { lines: [['eastGuard', 'The south gate has the longest queue. Garnet is very proud of it. I say a good gate has no queue. Look at mine.']] },
+    { lines: [['eastGuard', 'This road? Farms first, and then woods, and then people who tell you about a bridge. Ask twice which bridge.']] },
+  ] },
+  { id: 'westGuard', called: 'the guard', look: 'cityGuard', night: true, walk: [[-88, 114]], yaw: -1.3, talk: [
+    { lines: [['westGuard', 'People queue at the other gates because other people queue there. I have thought about this a great deal. There is time, at the west gate.']] },
+    { lines: [['westGuard', 'That way is the sea. It has never asked to come in.']] },
+  ] },
+  { id: 'cheesemonger', called: 'the cheese seller', look: 'seller', reach: 3.4, walk: [[-38, 18.5]], yaw: 2.48, talk: [
+    { when: (c) => c.apples >= 3, daily: true, lines: [['cheesemonger', 'Are those Puddlewick apples? Three of them for a loaf and a cheese. I am being robbed, and I am doing it myself.']], choices: [
+      { label: 'Three apples for a loaf and a cheese', effect: 'swapApples', lines: [['cheesemonger', 'Done. The cheese is a hard one. It travels better than I do.']] },
+      { label: 'Keep the apples', lines: [['cheesemonger', 'Then eat one where I can hear it, at least.']] },
+    ] },
+    { lines: [['cheesemonger', 'I take apples for bread and cheese. Three a day, or my stall turns into an apple stall.']] },
+    { lines: [['cheesemonger', 'A man bought nine cheeses from me, for the road east. For the trolls, he said. He came back, and wanted nine more.']] },
+  ] },
+  { id: 'fruitseller', called: 'the fruit seller', look: 'villagerC', reach: 3.4, walk: [[38, 18.5]], yaw: -2.48, talk: [
+    { when: (c) => c.apples < 2, daily: true, gift: { apple: 2 }, lines: [['fruitseller', 'Empty pockets? Take these two. They have a bruise each, and so do you, by the look of it.']] },
+    { lines: [['fruitseller', 'Plums, pears, and a thing that came on a cart. Nobody knows what it is. It is two for one.']] },
+  ] },
+  { id: 'tailor', called: 'the tailor', look: 'tailor', night: true, pace: 0.8, walk: [[90, 28], [90, 52]], talk: [
+    { when: (c) => c.moths > 0.3, daily: true, lines: [['tailor', 'No! No, no. Stay there. Those are MOTHS. I have forty metres of good wool behind that door!']] },
+    { lines: [['tailor', 'I am a tailor, in the one city in the world with four hundred lamps. Do you know what comes to four hundred lamps? I will give you a hint. It eats coats.']] },
+    { lines: [['tailor', 'They say a moth on your sleeve is good luck here. There is no more sleeve. That is how lucky I am.']] },
+  ] },
+  { id: 'innkeeper', called: 'the innkeeper', look: 'villagerA', night: true, walk: 'inn', talk: [
+    { when: (c) => c.night, daily: true, lines: [['innkeeper', 'Come in, come in. Beds upstairs, soup downstairs. Do not mix them up, the sheets are new.']] },
+    { lines: [['innkeeper', 'The Singed Moth. My grandfather painted the sign. He meant it to be an eagle.']] },
+    { lines: [['innkeeper', 'Travellers from the east always sleep a whole day. They say it is the walk. I say it is what they walked past.']] },
+  ] },
+  { id: 'nib', called: 'Nib', look: 'child', size: 0.78, pace: 2.9, walk: [[0, 9], [60, 9], [120, 8.5], [180, 9.5], [240, 8.5], [300, 9]], talk: [
+    { lines: [['nib', 'We run round the Lantern until somebody falls over. The record is thirty-one. The record was sick.']] },
+    { lines: [['nib', 'Did you see a goblin? Did it sleep? Tuppence says they snore backwards.']] },
+  ] },
+  { id: 'tuppence', called: 'Tuppence', look: 'child', size: 0.7, pace: 2.9, walk: [[150, 9], [210, 9], [270, 9], [330, 9], [30, 9], [90, 9]], talk: [
+    { lines: [['tuppence', 'I am winning. I am in front of Nib. Nib says I am behind Nib. It is a circle.']] },
+    { lines: [['tuppence', 'The map lady gives you a biscuit if you can tell her a road she does not know. I told her the one under our stairs.']] },
+  ] },
+];
+
 // ---- content/talk.js
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
@@ -574,7 +686,9 @@ const RIVER_REMARKS = {
  * A villager's `gift` goes into your bag. What is `daily` can be said again the next day.
  */
 
+
 const NAMES = {
+  ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
 };
@@ -598,6 +712,7 @@ const VILLAGERS = [
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
     { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
     { lines: [['hodge', 'The south road ends at Dabble Ferry. There is no ferryman. There is a rope, and there is you. If the raft is on the wrong side, haul it over.']] },
+    { lines: [['hodge', 'The north-west road goes to Lanthorn, the city. Two miles and a bit. After dark you can steer by their Great Lantern. They will tell you so themselves.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -609,6 +724,7 @@ const VILLAGERS = [
   { id: 'orrin', look: 'villagerB', x: 26, z: -3, yaw: -1.5, talk: [
     { when: (c) => c.flags.pruned, lines: [['orrin', 'You met the Pruner? And kept all your fingers? Well. Sit down. No, I will sit down.']] },
     { lines: [['orrin', "North-east, past the river, that's the Creepwood. The trees shuffle. Keep looking at them and they keep still. Mostly."]] },
+    { when: (c) => !c.flags.goodMap, lines: [['orrin', 'If you want to know what is out there, ask Ottoline Quire. She draws maps, in Lanthorn, in a house by the square. She never goes out. She knows more roads than I have socks.']] },
     { lines: [['orrin', "There's a good bench by the sea, if you go west. Nobody ever goes west. That's what is good about it."]] },
   ] },
   { id: 'sedge', look: 'villagerA', x: -24, z: 27, yaw: 2.4, talk: [
@@ -1040,6 +1156,38 @@ class Shape {
   }
 }
 
+// ---- actors/cityfolk.js
+/** What people in Lanthorn look like: small folk as everywhere, with something of their own on top. */
+
+const METAL = '#9aa3a8';
+
+/** @param {Function} folk makes a figure from its colours: coat, trim, skin, hair, hat, hat colour */
+function cityFolk(folk) {
+  const quire = folk('#4d5f7a', '#8f3a34', '#a8765a', '#b4afac', 'none', null);
+  quire.body.ball(0, 1.14, -0.17, 0.15, 0.12, 0.13, '#8f8b8a', { rows: 4, sides: 7 })
+    .box(0.02, 1.17, -0.17, 0.54, 0.035, 0.035, '#e0b84a', { roll: 0.3 }).box(0, 1.17, -0.15, 0.5, 0.035, 0.035, '#c2452f', { roll: -0.45 })
+    .tube(0, 0.26, 0, 0.3, 0.27, 0.16, 8, '#3a4a63').box(0, 0.5, 0.2, 0.05, 0.3, 0.03, '#e0b84a', { pitch: -0.2 });
+  for (const side of [-1, 1]) quire.body.tube(side * 0.085, 0.945, 0.19, 0.07, 0.07, 0.02, 8, '#bfe0e6', { pitch: Math.PI / 2, glow: 0.15 }).box(side * 0.085, 1.01, 0.2, 0.13, 0.02, 0.02, '#4a3a32');
+
+  const lamplighter = folk('#3a4a4f', '#e0b84a', '#7d5240', '#3a2c2c', 'none', null);
+  lamplighter.body.tube(0, 1.06, -0.01, 0.3, 0.29, 0.03, 9, '#2f3a3f').tube(0, 1.08, -0.01, 0.19, 0.21, 0.3, 8, '#2f3a3f').tube(0, 1.1, -0.01, 0.2, 0.2, 0.05, 8, '#e0b84a');
+  lamplighter.arm.box(0, -0.3, 0.12, 0.03, 0.03, 0.4, '#4d4440').box(0, -0.3, 0.33, 0.1, 0.14, 0.1, '#ffd98a', { glow: 1 });
+
+  const guard = folk('#54698a', '#a5543c', '#c98f68', '#5b4436', 'none', null);
+  guard.body.ball(0, 1.03, -0.01, 0.25, 0.19, 0.24, METAL, { rows: 4, sides: 9 }).tube(0, 1, -0.01, 0.33, 0.28, 0.04, 9, METAL).tube(0, 1.18, -0.02, 0.05, 0.02, 0.14, 5, '#a5543c')
+    .box(0, 0.52, 0.2, 0.26, 0.34, 0.06, '#a5543c', { pitch: -0.2 });
+  for (const wing of [-1, 1]) guard.body.ball(wing * 0.055, 0.55, 0.24, 0.05, 0.075, 0.02, '#ffe08a', { rows: 3, sides: 5, roll: -wing * 0.5 });
+
+  const seller = folk('#7aa04c', '#f2ead8', '#e3b48e', '#8a4a2c', 'straw', '#e6d2a0');
+  seller.body.box(0, 0.44, 0.2, 0.34, 0.36, 0.07, '#f2ead8', { pitch: -0.25 }).box(0, 0.4, 0.27, 0.16, 0.1, 0.03, '#d9c7a8', { pitch: -0.25 });
+
+  return {
+    quire, lamplighter, cityGuard: guard, seller,
+    child: folk('#e0963c', '#4f7f86', '#b98058', '#2f2328', 'kerchief', '#c2553f'),
+    tailor: folk('#6a3f5a', '#d9d6d0', '#dca882', '#5b5452', 'none', null),
+  };
+}
+
 // ---- actors/figures.js
 /** People and creatures: a body plus swinging arms and legs, posed by code. */
 
@@ -1193,6 +1341,7 @@ const FIGURES = {
   villagerC: folk('#b8879a', '#f2ead8', '#e3b48e', '#a5543c', 'kerchief', '#e0b84a'),
   bandit: folk('#4a4448', '#7c3a30', '#c9966e', '#3a2c2c', 'kerchief', '#7c3a30'),
   smith: folk('#5b4a42', '#a5543c', '#b98058', '#3a2c2c', 'kerchief', '#7c3a30'),
+  ...cityFolk(folk),
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
@@ -1789,6 +1938,309 @@ function going(x, z, how) {
   return lerp(1, held, path);
 }
 
+// ---- world/city.js
+/** Lanthorn, the city: where its wall, gates, streets, houses and everything between them stand. */
+
+
+/** Streets run from the square to three gates, and one goes round in a ring. Headings from the middle. */
+const GATE_HEADINGS = { south: 0, east: TAU / 4, west: -TAU / 4 };
+const CITY_SQUARE = 24;
+const RING_STREET = 62;
+const OUTSIDE = CITY.radius + 34;
+
+const fromMiddle = (heading, far) => ({ x: CITY.x + Math.sin(heading) * far, z: CITY.z + Math.cos(heading) * far });
+
+/** Where the road outside a gate begins. */
+const cityGate = (way) => fromMiddle(GATE_HEADINGS[way], OUTSIDE);
+
+const CITY_STREETS = [
+  ...Object.values(GATE_HEADINGS).map((heading) => ({ size: 'big', points: [CITY_SQUARE - 4, 60, 95, OUTSIDE].map((far) => fromMiddle(heading, far)) })),
+  { size: 'small', points: Array.from({ length: 33 }, (_, i) => fromMiddle((i / 32) * TAU, RING_STREET)) },
+];
+
+/** The wall, in straight pieces. At each gate two of them are left out. `gate` is half the way through. */
+const CITY_WALL = { x: CITY.x, z: CITY.z, radius: 121, thick: 2.4, pieces: 96, gate: 3.1, gateTower: { side: 6.2, radius: 3.1 } };
+const GATE_YAWS = Object.values(GATE_HEADINGS);
+const TOWER_EVERY = TAU / 12;
+
+/** The mapmaker's house, on the north side of the square. You can go in. */
+const MAP_HOUSE = { ...fromMiddle(TAU / 2, 35), radius: 4.6, door: 0 };
+/** In that house, metres to the side of its middle and toward the door: where she stands, and what is in the way. */
+const MAP_ROOM = { maker: [1.75, -1.2], table: [[-1, -1.1], [-0.2, -1.1], [0.5, -1.1]], stove: [-2.6, -2.6], globe: [-3, 0.9], racks: [[0.9, -3.7], [2, -3.3], [3.3, -1.6]] };
+
+/** What stands on the ground, and the top of the chimney. Shapes are in src/world/citymodels.js. */
+const HOUSE_KINDS = {
+  cityNarrow: { wide: 5.4, deep: 6.6, chimney: [1.9, 11.9, -1.6] },
+  cityTwin: { wide: 10.4, deep: 6.4, chimney: [0, 10.4, -1.2] },
+  cityCorner: { wide: 7.2, deep: 6.6, chimney: [-2.3, 9.8, -1.4] },
+  cityShop: { wide: 7.4, deep: 6.4, chimney: [2.6, 10.3, -1.3] },
+  cityStone: { wide: 6.2, deep: 7, chimney: [-2, 11.6, -1.5] },
+  cityInn: { wide: 11.4, deep: 7, chimney: [3.9, 11.6, -1.6] },
+};
+/** Colours over a whole house, so that two of a kind still differ. */
+const WASHES = [[1, 1, 1], [1, 0.92, 0.84], [0.88, 0.93, 0.98], [0.93, 0.97, 0.86], [1, 0.88, 0.88], [0.86, 0.85, 0.92], [1, 0.97, 0.8]];
+
+const EIGHTH = TAU / 8;
+/** Half the room that a big street and a lane leave between the houses. */
+const STREET_ROOM = 4.7;
+const LANE_ROOM = 2.3;
+/**
+ * Rows of houses, one list for each eighth of the circle, beginning at the south gate and going
+ * east. `far` is the line that their fronts stand on, and `out` the way their doors look.
+ */
+const CITY_ROWS = [
+  { far: 29.6, out: -1, eighths: [['cityCorner', 'cityNarrow'], ['cityInn'], ['cityStone', 'cityShop'], ['cityNarrow', 'cityCorner'], ['cityShop', 'cityNarrow'], ['cityNarrow', 'cityStone'], ['cityCorner', 'cityShop'], ['cityNarrow', 'cityCorner']] },
+  { far: 56.6, out: 1, eighths: [['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityNarrow', 'cityStone', 'cityCorner'], ['cityTwin', 'cityCorner'], ['cityStone', 'cityTwin'], ['cityCorner', 'cityNarrow', 'cityStone'], ['cityTwin', 'cityCorner'], ['cityNarrow', 'cityTwin']] },
+  { far: 64.6, out: -1, eighths: [['cityStone', 'cityTwin', 'cityNarrow'], ['cityTwin', 'cityNarrow', 'cityCorner'], ['cityCorner', 'cityTwin', 'cityStone'], ['cityNarrow', 'cityTwin', 'cityShop'], ['cityTwin', 'cityStone', 'cityCorner'], ['cityStone', 'cityNarrow', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityTwin'], ['cityCorner', 'cityTwin', 'cityStone']] },
+];
+/** Houses along the streets to the gates, from the ring street outward, on both sides. */
+const GATE_ROWS = [['cityNarrow', 'cityShop', 'cityStone'], ['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityStone', 'cityNarrow', 'cityCorner'], ['cityShop', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityNarrow']];
+const GATE_ROW = { from: 77, to: 110 };
+
+const turnedFrom = ({ x, z, yaw }, side, out) => ({ x: x + Math.cos(yaw) * side + Math.sin(yaw) * out, z: z - Math.sin(yaw) * side + Math.cos(yaw) * out });
+
+/** How much room is free around a point of a house's own plan: below 0 inside. */
+function gapToHouse({ x, z, yaw, wide, deep }, spot) {
+  const [dx, dz] = [spot.x - x, spot.z - z];
+  const side = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) - wide / 2;
+  const out = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) - deep / 2;
+  return Math.max(side, out) < 0 ? Math.max(side, out) : Math.hypot(Math.max(side, 0), Math.max(out, 0));
+}
+
+/** Everything that stands in the city. It is the same in every country. */
+class CityPlan {
+  houses = [];
+  /** Low walls between two houses: `long` metres from end to end. */
+  yards = [];
+  lamps = [];
+  /** Trees, barrels, carts and so on: `{model, x, z, yaw, size, solid}`. */
+  things = [];
+  rng = createRng(77);
+
+  constructor() {
+    CITY_ROWS.forEach((row) => row.eighths.forEach((kinds, i) => this.#arc(row, kinds, i)));
+    GATE_ROWS.forEach((kinds, i) => this.#alongStreet(GATE_YAWS[Math.floor(i / 2)], i % 2 ? 1 : -1, kinds));
+    this.inn = this.houses.find(({ kind }) => kind === 'cityInn');
+    this.#square();
+    this.#streetLamps();
+    this.#yardThings();
+  }
+
+  #build(kind, x, z, yaw) {
+    const { rng } = this;
+    const last = this.houses.at(-1);
+    let wash = Math.floor(rng.next() * WASHES.length);
+    if (wash === last?.wash) wash = (wash + 1) % WASHES.length;
+    this.houses.push({ kind, x, z, yaw, ...HOUSE_KINDS[kind], wash, tint: WASHES[wash], tall: rng.range(0.94, 1.14), lean: [rng.range(-0.014, 0.022), rng.range(-0.026, 0.026)], smokes: rng.chance(0.14) });
+  }
+
+  /** Houses side by side round a part of the circle, with the same gap between all of them. */
+  #arc({ far, out }, kinds, eighth) {
+    const inner = Math.min(far, far - out * 6.6);
+    const room = (edge) => {
+      const at = edge % 8;
+      if (at === 4) return far < 40 ? MAP_HOUSE.radius + 1.3 : 0.5;
+      return [0, 2, 6].includes(at) ? STREET_ROOM : LANE_ROOM;
+    };
+    const from = eighth * EIGHTH + Math.asin(room(eighth) / inner);
+    const to = (eighth + 1) * EIGHTH - Math.asin(room(eighth + 1) / inner);
+    const shares = kinds.map((kind) => 2 * Math.atan(HOUSE_KINDS[kind].wide / 2 / inner));
+    const gap = (to - from - shares.reduce((a, b) => a + b, 0)) / Math.max(kinds.length - 1, 1);
+    let heading = kinds.length > 1 ? from : from + gap / 2;
+    kinds.forEach((kind, i) => {
+      const at = heading + shares[i] / 2;
+      const back = far - out * (HOUSE_KINDS[kind].deep / 2 + this.rng.next() * 0.5);
+      const { x, z } = fromMiddle(at, back);
+      this.#build(kind, x, z, out > 0 ? at : at + TAU / 2);
+      // A long wall goes round the bend in short pieces.
+      const line = far - out * 1.2;
+      const pieces = i && gap * line > 1.5 ? Math.ceil((gap * line) / 5) : 0;
+      for (let k = 0; k < pieces; k++) {
+        const bend = heading - (gap * (k + 0.5)) / pieces;
+        this.yards.push({ ...fromMiddle(bend, line), yaw: bend, long: (gap * line) / pieces });
+      }
+      heading += shares[i] + gap;
+    });
+  }
+
+  #alongStreet(heading, side, kinds) {
+    const total = kinds.reduce((sum, kind) => sum + HOUSE_KINDS[kind].wide, 0);
+    const gap = (GATE_ROW.to - GATE_ROW.from - total) / kinds.length;
+    let far = GATE_ROW.from;
+    kinds.forEach((kind, i) => {
+      const { wide, deep } = HOUSE_KINDS[kind];
+      const yaw = heading - side * (TAU / 4);
+      const spot = (along, aside) => turnedFrom({ ...CITY, yaw: heading }, side * aside, along);
+      const { x, z } = spot(far + wide / 2, STREET_ROOM + deep / 2 + this.rng.next() * 0.5);
+      this.#build(kind, x, z, yaw);
+      if (i && gap > 1.6) this.yards.push({ ...spot(far - gap / 2, STREET_ROOM + 1.2), yaw, long: gap - 0.3 });
+      far += wide + gap;
+    });
+  }
+
+  #thing(model, { x, z }, yaw, solid = 0, size = 1) {
+    this.things.push({ model, x, z, yaw, solid, size });
+  }
+
+  #square() {
+    const on = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
+    const facing = (degrees) => (degrees * TAU) / 360 + TAU / 2;
+    this.#thing('cityFountain', on(180, 15), 0, 2.2);
+    [[38, 17, 0], [64, 18.5, 1], [-38, 17, 2], [-64, 18.5, 0], [122, 18, 2], [-122, 18, 1]].forEach(([at, far, goods]) => {
+      const stall = { ...on(at, far), yaw: facing(at) };
+      this.#thing(['cityFruitStall', 'cityClothStall', 'cityCheeseStall'][goods], stall, stall.yaw);
+      for (const side of [-1, 0, 1]) this.things.push({ model: null, ...turnedFrom(stall, side, 0), solid: 0.7 });
+    });
+    this.#thing('cityBoard', on(15, 25), 0, 0.5);
+    for (const at of [104, -104, 153, -153]) this.#thing('cityTree', on(at, 23.5), at, 0.4, 0.85);
+    for (const at of [166, -166]) this.#thing('cityBench', on(at, 20), facing(at), 0.7);
+    for (const at of [22, 52, 78, 113, 142, -22, -52, -78, -113, -142]) this.lamps.push(on(at, 26));
+    this.#thing('cityCart', on(51, 21), 2.2, 1.1);
+  }
+
+  #streetLamps() {
+    GATE_YAWS.forEach((heading, street) => {
+      [34, 47, 71, 83, 95, 107].forEach((far, i) => this.#lamp(turnedFrom({ ...CITY, yaw: heading }, (i + street) % 2 ? 3.7 : -3.7, far)));
+    });
+    for (let i = 0; i < 16; i++) this.#lamp(fromMiddle(((i + 0.5) / 16) * TAU, i % 2 ? 57.3 : 63.8));
+    for (const eighth of [1, 3, 5, 7]) this.#lamp(fromMiddle(eighth * EIGHTH + 0.02, 78));
+  }
+
+  #lamp(spot) {
+    const inTheWay = this.houses.some((house) => {
+      const step = turnedFrom(house, 0, house.deep / 2 + 1);
+      return gapToHouse(house, spot) < 0.35 || Math.hypot(step.x - spot.x, step.z - spot.z) < 1.5;
+    });
+    if (!inTheWay) this.lamps.push(spot);
+  }
+
+  /** True if nothing stands within `room` metres, and no street or lane runs there. */
+  #isOpen(spot, room) {
+    const [dx, dz] = [spot.x - CITY.x, spot.z - CITY.z];
+    const far = Math.hypot(dx, dz);
+    if (far < 38 || (far > 54 && far < 68) || far > CITY_WALL.radius - 2 - room) return false;
+    for (let eighth = 0; eighth < 8; eighth++) {
+      const along = dx * Math.sin(eighth * EIGHTH) + dz * Math.cos(eighth * EIGHTH);
+      const aside = Math.abs(dx * Math.cos(eighth * EIGHTH) - dz * Math.sin(eighth * EIGHTH));
+      if (along > 0 && aside < room + (eighth % 2 || eighth === 4 ? 1.6 : 4.5)) return false;
+    }
+    return this.houses.every((house) => gapToHouse(house, spot) > room) && Math.hypot(spot.x - MAP_HOUSE.x, spot.z - MAP_HOUSE.z) > MAP_HOUSE.radius + room
+      && this.things.every((thing) => Math.hypot(thing.x - spot.x, thing.z - spot.z) > room + (thing.room ?? thing.solid));
+  }
+
+  /** Gardens behind the houses, and the green under the wall. */
+  #yardThings() {
+    const { rng } = this;
+    const sow = (model, many, room, solid, size, range = [38, 118]) => {
+      for (let tries = 0, left = many; tries < 400 && left; tries++) {
+        const heading = rng.next() * TAU;
+        const spot = fromMiddle(heading, Math.sqrt(rng.range(range[0] ** 2, range[1] ** 2)));
+        if (!this.#isOpen(spot, room)) continue;
+        this.things.push({ model, ...spot, yaw: heading + (rng.chance(0.5) ? 0 : TAU / 4), solid, size: size * rng.range(0.85, 1.15), room });
+        left--;
+      }
+    };
+    sow('cityWashing', 7, 3.2, 0, 1);
+    sow('cityPump', 3, 2.2, 0.6, 1, [78, 112]);
+    sow('cityTree', 9, 2.4, 0.4, 0.9, [38, 50]);
+    sow('cityTree', 30, 3.2, 0.45, 1.15, [76, 118]);
+    sow('cityGarden', 14, 2.9, 0, 1, [76, 118]);
+    sow('cityCart', 3, 2.2, 1.1, 1, [76, 114]);
+    // Barrels and crates stand against the houses.
+    for (const house of this.houses) {
+      if (!rng.chance(0.32)) continue;
+      const spot = turnedFrom(house, (rng.chance(0.5) ? 1 : -1) * (house.wide / 2 - 0.7), house.deep / 2 + 0.55);
+      if (this.lamps.every((lamp) => Math.hypot(lamp.x - spot.x, lamp.z - spot.z) > 1.3)) this.#thing('cityBarrels', spot, house.yaw + rng.range(-0.3, 0.3), 0.55, rng.range(0.85, 1.1));
+    }
+  }
+}
+
+const CITY_PLAN = new CityPlan();
+
+/** Towers on the wall, between the gates. */
+const WALL_TOWERS = Array.from({ length: 12 }, (_, i) => i * TOWER_EVERY).filter((_, i) => ![0, 3, 9].includes(i)).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
+/** Straight pieces of the wall. */
+const WALL_PIECES = Array.from({ length: CITY_WALL.pieces }, (_, i) => ((i + 0.5) / CITY_WALL.pieces) * TAU)
+  .filter((heading) => GATE_YAWS.every((gate) => Math.cos(heading - gate) < Math.cos(TAU / CITY_WALL.pieces))).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
+const CITY_GATES = GATE_YAWS.map((yaw) => ({ ...fromMiddle(yaw, CITY_WALL.radius), yaw }));
+
+/** In front of the door of the inn. */
+const INN_DOOR = { ...turnedFrom(CITY_PLAN.inn, 0, CITY_PLAN.inn.deep / 2 + 1.1), yaw: CITY_PLAN.inn.yaw };
+
+/** Cobbles lie round the houses and along the streets. Under the wall it is green. The land shader has the same numbers. */
+function isPaved(x, z) {
+  const [dx, dz] = [x - CITY.x, z - CITY.z];
+  return Math.hypot(dx, dz) < 77 || (Math.abs(dx) < 12 && dz > 0) || Math.abs(dz) < 12;
+}
+
+/** A point in the city, by compass: degrees from south by way of east, and metres from the middle. */
+const inCity = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
+/** A point in the mapmaker's house. */
+const inMapHouse = ([side, out]) => turnedFrom({ ...MAP_HOUSE, yaw: MAP_HOUSE.door }, side, out);
+
+// ---- world/walls.js
+/** Round walls that stop you, except where they have a gap: two houses you can enter, and the city. */
+
+
+/** Houses you can go into. The roof is a model of its own, and hidden while you are inside. */
+const ROOMS = [{ ...HOME, roof: 'homeRoof' }, { ...MAP_HOUSE, roof: 'mapRoof' }];
+const DOORWAY = 1.1;
+/** `gaps` are headings from the middle, with half their width in metres. */
+const RINGS = [
+  ...ROOMS.map(({ x, z, radius, door }) => ({ x, z, radius, thick: 0.24, gaps: [{ at: door, half: DOORWAY }] })),
+  { ...CITY_WALL, gaps: GATE_YAWS.map((at) => ({ at, half: CITY_WALL.gate })) },
+];
+
+/** The house that a point is in, if any. */
+const roomAt = (spot) => ROOMS.find((room) => distance(spot, room) < room.radius) ?? null;
+/** Metres to the closest such house; below 0 inside. */
+const roomGap = (spot) => Math.min(...ROOMS.map((room) => distance(spot, room) - room.radius));
+
+/** How deep somebody of radius `body` stands in a wall, and how far to the side of its closest gap. Null if they don't. */
+function stuckIn(ring, { x, z }, body) {
+  const far = distance(ring, { x, z });
+  const deep = ring.thick / 2 + body - Math.abs(far - ring.radius);
+  if (deep <= 0) return null;
+  const heading = Math.atan2(x - ring.x, z - ring.z);
+  const offs = ring.gaps.map(({ at, half }) => {
+    const off = Math.atan2(Math.sin(heading - at), Math.cos(heading - at)) * far;
+    return { at, side: Math.sign(off), free: half - body, past: Math.abs(off) - (half - body) };
+  });
+  const gap = offs.reduce((a, b) => (a.past < b.past ? a : b));
+  return gap.past > 0 ? { far, deep, heading, gap } : null;
+}
+
+const inWall = (x, z, body) => RINGS.some((ring) => stuckIn(ring, { x, z }, body));
+
+/** Moves `next` out of any wall: back to the side that `from` is on, or along the wall into its gap. */
+function offWalls(next, from, body) {
+  for (const ring of RINGS) {
+    const stuck = stuckIn(ring, next, body);
+    if (!stuck) continue;
+    let { far, heading } = stuck;
+    const { gap, deep } = stuck;
+    if (gap.past < deep) heading = gap.at + (gap.side * gap.free) / far;
+    else far = ring.radius + (ring.thick / 2 + body) * (distance(from, ring) < ring.radius ? -1 : 1);
+    next.x = ring.x + Math.sin(heading) * far;
+    next.z = ring.z + Math.cos(heading) * far;
+  }
+}
+
+/** Where to go first on the way to `to`: if a wall is in between, to its best gap and then through it. */
+function wayThrough(from, to) {
+  for (const ring of RINGS) {
+    const [here, there] = [from, to].map((spot) => distance(spot, ring) - ring.radius);
+    if (here * there >= 0) continue;
+    const at = (gap, out) => ({ x: ring.x + Math.sin(gap.at) * (ring.radius + out), z: ring.z + Math.cos(gap.at) * (ring.radius + out) });
+    const detour = (gap) => distance(from, at(gap, 0)) + distance(at(gap, 0), to);
+    const gap = ring.gaps.reduce((a, b) => (detour(a) < detour(b) ? a : b));
+    const aside = Math.abs((from.x - ring.x) * Math.cos(gap.at) - (from.z - ring.z) * Math.sin(gap.at));
+    const clear = ring.thick + 3;
+    return aside < gap.half - 1 ? at(gap, Math.sign(there) * clear) : at(gap, Math.sign(here) * clear);
+  }
+  return to;
+}
+
 // ---- actors/ponies.js
 /** Four ponies. Each belongs to someone, stays where it is left, and drifts about. */
 
@@ -1804,13 +2256,17 @@ const LED = 10;
 const EARSHOT = 70;
 const ARRIVED = 3.4;
 const GIRTH = 0.5;
+/** Turns to try on the way round something, in radians: first toward it, then away. */
+const ROUND = [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 2.8];
+/** After so many seconds it tries the straight way again. */
+const ROUND_SECONDS = 9;
 
 class Herd {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
     // `led` is where a pony is being led right now, such as onto the ferry.
-    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0, led: null }));
+    this.ponies = HERD.map((pony) => ({ ...pony, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, goal: null, graze: 0, led: null, round: null }));
   }
 
   of(owner) {
@@ -1882,16 +2338,17 @@ class Herd {
 
   #walk(pony, pace, dt) {
     const before = { x: pony.x, z: pony.z };
+    if (!pony.goal) pony.round = null;
     if (pony.goal) {
-      const gap = distance(pony, pony.goal);
-      const want = Math.atan2(pony.goal.x - pony.x, pony.goal.z - pony.z);
+      const next = wayThrough(pony, pony.goal);
+      const gap = distance(pony, next);
+      const want = Math.atan2(next.x - pony.x, next.z - pony.z);
       pony.yaw = dampAngle(pony.yaw, want, pace > 2 ? 6 : 1.6, dt);
       const step = Math.min(pace * dt, gap);
-      for (const turn of [0, 0.7, -0.7, 1.4, -1.4]) {
-        const [x, z] = [pony.x + Math.sin(want + turn) * step, pony.z + Math.cos(want + turn) * step];
-        if (!this.#isFree(x, z)) continue;
-        Object.assign(pony, { x, z });
-        break;
+      const way = this.#wayRound(pony, want, { gap, step, dt });
+      if (way !== null) {
+        pony.x += Math.sin(way) * step;
+        pony.z += Math.cos(way) * step;
       }
       if (gap < 0.3 || (pace < 2 && distance(before, pony) < step * 0.5)) pony.goal = null;
     }
@@ -1901,8 +2358,28 @@ class Herd {
     pony.swing = damp(pony.swing, clamp(moved / Math.max(dt, 0.001) / 3, 0, 1), 8, dt);
   }
 
+  /** Straight on, or along the edge of whatever is in the way until nothing blocks a shorter one. Null if it is shut in. */
+  #wayRound(pony, want, { gap, step, dt }) {
+    const ahead = (way) => [pony.x + Math.sin(way) * step, pony.z + Math.cos(way) * step];
+    // Whoever got down beside a wall may have left a pony halfway inside it.
+    if (!this.#isFree(pony.x, pony.z)) return deepWater(...ahead(want)) ? null : want;
+    const free = (way) => this.#isFree(...ahead(way));
+    const { round } = pony;
+    if (round) round.left -= dt;
+    if (round && (round.left < 0 || (gap < round.gap - 0.5 && free(want)))) pony.round = null;
+    if (!pony.round) {
+      if (free(want)) return want;
+      const side = [0.8, 1.6, 2.4].flatMap((turn) => [turn, -turn]).find((turn) => free(want + turn)) < 0 ? -1 : 1;
+      pony.round = { side, gap, left: ROUND_SECONDS, way: want + side * 1.2 };
+    }
+    const turn = ROUND.find((a) => free(pony.round.way + a * pony.round.side));
+    if (turn === undefined) return null;
+    pony.round.way += turn * pony.round.side;
+    return pony.round.way;
+  }
+
   #isFree(x, z) {
-    if (deepWater(x, z) || ground(x, z) < 0.2 || creep(x, z) > 0.1) return false;
+    if (deepWater(x, z) || ground(x, z) < 0.2 || creep(x, z) > 0.1 || inWall(x, z, GIRTH)) return false;
     for (const thing of this.solidsNear(x, z)) {
       if (thing.solid && Math.hypot(x - thing.x, z - thing.z) < thing.solid + GIRTH) return false;
     }
@@ -1926,7 +2403,6 @@ const CRUMB = 0.25;
 const RADIUS = 0.34;
 /** How much of each step a bush turns aside, and how much it takes away, on foot and on a pony. */
 const BRUSH = { foot: { aside: 0.85, drag: 0.3 }, pony: { aside: 0.4, drag: 0.12 } };
-const DOOR_HALF = 0.22;
 
 const FRIENDS = ['tansy', 'brindle', 'fig'];
 /** Where each friend walks: metres back along your trail, and metres to the side. */
@@ -2134,15 +2610,7 @@ class Party {
       next.x = x + ((next.x - x) / gap) * (solid + radius);
       next.z = z + ((next.z - z) / gap) * (solid + radius);
     }
-    const [hx, hz] = [next.x - HOME.x, next.z - HOME.z];
-    const fromHome = Math.hypot(hx, hz);
-    const offDoor = Math.atan2(Math.sin(Math.atan2(hx, hz) - HOME.door), Math.cos(Math.atan2(hx, hz) - HOME.door));
-    if (Math.abs(fromHome - HOME.radius) < 0.46 && Math.abs(offDoor) > DOOR_HALF) {
-      const wasInside = distance(this.hero, HOME) < HOME.radius;
-      const to = HOME.radius + (wasInside ? -0.46 : 0.46);
-      next.x = HOME.x + (hx / fromHome) * to;
-      next.z = HOME.z + (hz / fromHome) * to;
-    }
+    offWalls(next, this.hero, radius);
   }
 
   #fall(dt, jump) {
@@ -2185,7 +2653,7 @@ class Party {
     const aside = (by) => ({
       x: crumb.x - ((crumb.z - older.z) / length) * by, z: crumb.z + ((crumb.x - older.x) / length) * by, up: crumb.up,
     });
-    const room = smoothstep(HOME.radius + 1, HOME.radius + 4, distance(crumb, HOME));
+    const room = smoothstep(1, 4, roomGap(crumb));
     const wanted = this.#isFree(aside(side * spread)) ? side * spread * room : 0;
     friend.side = damp(friend.side, wanted, 3, dt);
     const spot = aside(friend.side);
@@ -2193,7 +2661,7 @@ class Party {
   }
 
   #isFree({ x, z }) {
-    if (deepWater(x, z) || onBridge(x, z)) return false;
+    if (deepWater(x, z) || onBridge(x, z) || inWall(x, z, RADIUS)) return false;
     for (const thing of this.solidsNear(x, z)) {
       if (thing.solid && Math.hypot(x - thing.x, z - thing.z) < thing.solid + RADIUS) return false;
     }
@@ -2221,7 +2689,7 @@ class Party {
 
   /** True where the ponies refuse to go. */
   poniesRefuse() {
-    return creep(this.hero.x, this.hero.z) > 0.2 || distance(this.hero, HOME) < HOME.radius + 1;
+    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1;
   }
 }
 
@@ -2621,6 +3089,9 @@ void main() {
   a = mix(a, mix(vec3(.43, .33, .23), vec3(.55, .43, .30), grain * .7 + patches * .3), smoothstep(.2, .34, water.a));
   a = mix(a, mix(vec3(.78, .63, .30), vec3(.88, .74, .38), grain * .6 + patches * .4), smoothstep(.72, .84, water.a));
   float inCity = 1. - smoothstep(uCity.z - 6., uCity.z - 1., length(w.xz - uCity.xy) + rough * 3.);
+  vec2 city = w.xz - uCity.xy;
+  float paved = max(1. - smoothstep(75., 80., length(city) + rough * 3.), 1. - smoothstep(11., 14., (city.y > 0. ? min(abs(city.x), abs(city.y)) : abs(city.y)) + rough * 3.));
+  inCity *= paved; // see isPaved in city.js
   if (inCity > 0.) { // cobbles between the houses
     vec2 stone = floor(p / .9 + vec2(floor(p.y / .9) * .5, 0));
     a = mix(a, mix(vec3(.50, .48, .46), vec3(.66, .63, .58), hash(stone) * .75 + grain * .25), inCity);
@@ -3149,7 +3620,7 @@ const MEALS = { apple: 'an apple' };
 /** Short reasons, by what the game calls each obstacle. */
 const OBSTACLES = {
   danger: 'Something is too close', noTime: 'Something is too close', notHungry: 'Nobody is hungry', noFood: 'Nothing to eat',
-  wet: 'Only on dry land', indoors: 'Not in your house',
+  wet: 'Only on dry land', indoors: 'Not in your house', inCity: 'Not in the city',
   airborne: 'Land first', apart: 'At Kettle Cottage', refuse: "They won't come in here", far: 'Out of earshot',
   riding: 'You are riding',
 };
@@ -3172,6 +3643,70 @@ function choicesNow({ item, noMeal, noCamp, noRide, worn, soft, riding, calling 
     choice('ponies', riding ? 'Get down' : calling ? 'Stop calling' : 'Get on the ponies', noRide),
     choice('menu', 'Menu'),
   ];
+}
+
+// ---- systems/citizens.js
+/** People in the streets of Lanthorn. They stroll between a few points, and stop when you come close. */
+
+
+/** They only move, and only matter, while you are this close to the middle of the city. */
+const NEAR_CITY = CITY.radius + 200;
+const AWAKE = 200;
+/** They stop and look at you from here. */
+const POLITE = 4.5;
+/** Seconds that they stand at the end of a stretch, and the chance that they do. */
+const REST = [1.5, 7];
+const RESTS = 0.55;
+/** How much somebody sways who stands still. */
+const IDLE = 0.07;
+
+const atInn = { ...beside(INN_DOOR, 2, 0.1), yaw: INN_DOOR.yaw };
+
+class Citizens {
+  #here = false;
+  #night = null;
+  #out = [];
+
+  constructor() {
+    this.people = TOWNSFOLK.map((one) => {
+      const walk = one.walk === 'inn' ? [atInn] : one.walk.map(([degrees, far]) => inCity(degrees, far));
+      return { ...one, size: one.size ?? 1.05, walk, to: 1 % walk.length, x: walk[0].x, z: walk[0].z, yaw: one.yaw ?? walk[0].yaw ?? 0, home: one.yaw ?? walk[0].yaw ?? 0, wait: Math.random() * 4, stride: Math.random() * 9, swing: IDLE };
+    });
+    this.maker = { ...MAPMAKER, ...inMapHouse(MAP_ROOM.maker), yaw: MAP_HOUSE.door - 0.5 };
+  }
+
+  /** Everybody who is about. Nobody, as long as you are far away. */
+  get out() {
+    return this.#here ? this.#out : [];
+  }
+
+  update(dt, hero, night) {
+    this.#here = distance(hero, CITY) < NEAR_CITY;
+    if (!this.#here) return;
+    if (night !== this.#night) this.#out = [this.maker, ...this.people.filter((one) => !night || one.night)];
+    this.#night = night;
+    for (const one of this.#out) if (one.walk && distance(one, hero) < AWAKE) this.#stroll(one, hero, dt);
+  }
+
+  #stroll(one, hero, dt) {
+    const goal = one.walk[one.to];
+    const gap = distance(one, goal);
+    const polite = distance(one, hero) < POLITE;
+    one.wait = Math.max(0, one.wait - dt);
+    let moved = 0;
+    if (!polite && !one.wait && gap > 0.15) {
+      moved = Math.min((one.pace ?? 1.2) * dt, gap);
+      one.x += ((goal.x - one.x) / gap) * moved;
+      one.z += ((goal.z - one.z) / gap) * moved;
+      one.yaw = dampAngle(one.yaw, Math.atan2(goal.x - one.x, goal.z - one.z), 7, dt);
+    } else if (one.walk.length === 1) one.yaw = dampAngle(one.yaw, one.home, 3, dt);
+    else if (gap <= 0.15) {
+      one.to = (one.to + 1) % one.walk.length;
+      if (one.pace < 2 && Math.random() < RESTS) one.wait = REST[0] + Math.random() * (REST[1] - REST[0]);
+    }
+    one.stride += moved ? moved / (STRIDE.folk * one.size) : dt * 1.3;
+    one.swing = damp(one.swing, moved ? clamp(moved / dt / 5, 0.25, 1) : IDLE, 8, dt);
+  }
 }
 
 // ---- systems/clock.js
@@ -3846,7 +4381,7 @@ const PLACE_OF = { wood: 'fallen', bandits: 'camp', gate: 'gate', goblins: 'gobl
 /** This close to the middle of the river you stand at the bank. */
 const BANK = 34;
 /** A crossing this close is in plain sight, so there is nothing to guess. */
-const IN_SIGHT = 120;
+const PLAIN_SIGHT = 120;
 /** From this far your friends notice where they are going. */
 const NOTICED = 210;
 
@@ -3908,7 +4443,7 @@ class Mickle {
     const river = LAND.rivers.near(hero.x, hero.z);
     if (!river || river.river.name !== MICKLE.name || river.gap > BANK) return null;
     const ways = Object.keys(PLACE_OF).map(wayOver).sort((a, b) => a.z - b.z);
-    if (ways.some((way) => distance(way, hero) < IN_SIGHT)) return null;
+    if (ways.some((way) => distance(way, hero) < PLAIN_SIGHT)) return null;
     const stretch = ways.filter((way) => way.z < hero.z).length;
     if (this.said.has(stretch)) return null;
     const known = (way) => Boolean(way) && found.has(PLACE_OF[way.kind]);
@@ -7860,6 +8395,490 @@ class Wheel {
   }
 }
 
+// ---- world/citymodels.js
+/** What Lanthorn is built of. Everything stands on y = 0, and fronts face +z. */
+
+
+const WALL_STONE = '#9b958e';
+const FOOT_STONE = '#7f7a78';
+const LIME_STONE = '#cfc6b4';
+const OAK_BEAM = '#5b4436';
+const OAK_PLANK = '#8d6a4a';
+const WINDOW_GLOW = '#ffce73';
+const LAMP_GLOW = '#ffd98a';
+const GREEN_COPPER = '#5f9a8c';
+const STOREY = 2.15;
+
+const paint = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+
+/** A roof with two slopes on a wall of `wide` by `deep`. `along` is the way its ridge runs: z looks at the street with the gable. */
+function gableRoof(s, { y, z = 0, x = 0, wide, deep, tall, along = 'z', roof, wall, over = 0.35 }) {
+  const ridge = (along === 'z' ? deep : wide) + over * 2;
+  const half = (along === 'z' ? wide : deep) / 2;
+  const reach = half + over;
+  const drop = (tall / half) * over;
+  const slope = Math.atan2(tall, half);
+  const long = Math.hypot(reach, tall + drop);
+  for (const side of [-1, 1]) {
+    const middle = y + (tall - drop) / 2 + 0.06;
+    if (along === 'z') s.box(x + (side * reach) / 2, middle, z, long, 0.2, ridge, roof, { roll: -side * slope });
+    else s.box(x, middle, z + (side * reach) / 2, ridge, 0.2, long, roof, { pitch: side * slope });
+  }
+  const color = paint(wall);
+  const [w, d] = [wide / 2, deep / 2];
+  if (along === 'z') s.triangle([x - w, y, z + d], [x + w, y, z + d], [x, y + tall, z + d], color).triangle([x + w, y, z - d], [x - w, y, z - d], [x, y + tall, z - d], color);
+  else s.triangle([x + w, y, z + d], [x + w, y, z - d], [x + w, y + tall, z], color).triangle([x - w, y, z - d], [x - w, y, z + d], [x - w, y + tall, z], color);
+  return s;
+}
+
+/** A window in a wall that looks along `yaw`. Dark ones are where somebody sleeps already. */
+function windowPane(s, x, y, z, { yaw = 0, wide = 0.62, tall = 0.85, lit = true, sill = false } = {}) {
+  const [c, n] = [Math.cos(yaw), Math.sin(yaw)];
+  const corner = (side, up) => [x + (c * side * wide) / 2 + n * 0.05, y + (up * tall) / 2, z - (n * side * wide) / 2 + c * 0.05];
+  const [a, b, d, e] = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+  const [color, glow] = [paint(lit ? WINDOW_GLOW : '#4f6470'), lit ? 1 : 0];
+  s.triangle(a, b, d, color, glow).triangle(a, d, e, color, glow);
+  if (sill) s.box(x, y - tall / 2 - 0.05, z + 0.08, wide + 0.3, 0.12, 0.26, '#6b4c36');
+}
+
+/** A door with its frame and a step. */
+function frontDoor(s, x, z, color) {
+  s.box(x, 0.85, z, 1.5, 1.95, 0.14, OAK_BEAM).box(x, 0.8, z + 0.07, 1.06, 1.66, 0.1, color).box(x, 0.03, z + 0.4, 1.6, 0.2, 0.7, FOOT_STONE)
+    .box(x + 0.34, 0.8, z + 0.15, 0.1, 0.1, 0.08, '#e0b84a');
+}
+
+/**
+ * A house with upper floors that reach out a little further than the ones below.
+ * `doors` and `bays` are metres to the side, and `dark` says which windows are not lit.
+ */
+function townhouse(kind, { floors, wall, lower = FOOT_STONE, trim = OAK_BEAM, roof, tall, along, doors, door, bays, jut = 0.24, dark = 0, gables = null }) {
+  const { wide, deep, chimney } = HOUSE_KINDS[kind];
+  const s = new Shape().box(0, STOREY / 2 - 0.35, 0, wide, STOREY + 0.7, deep, lower);
+  let window = 0;
+  const lit = () => (++window * 7) % 5 !== dark;
+  for (const x of doors) frontDoor(s, x, deep / 2, door);
+  for (const x of bays) if (doors.every((at) => Math.abs(at - x) > 1.25)) windowPane(s, x, 1.15, deep / 2, { wide: 0.9, lit: lit(), sill: true });
+  for (let floor = 1; floor < floors; floor++) {
+    const [w, d, y] = [wide + jut * floor, deep + jut * floor, STOREY * floor];
+    s.box(0, y + STOREY / 2, 0, w, STOREY, d, wall).box(0, y + 0.06, 0, w + 0.12, 0.24, d + 0.12, trim);
+    for (const side of [-1, 1]) {
+      s.box(side * (w / 2 - 0.08), y + STOREY / 2, d / 2, 0.2, STOREY, 0.12, trim);
+      windowPane(s, (side * w) / 2, y + 1.2, side * 0.9, { yaw: (side * TAU) / 4, lit: lit() });
+    }
+    for (const x of bays) windowPane(s, x, y + 1.2, d / 2, { lit: lit(), sill: floor === 1 });
+    windowPane(s, bays[0] * 0.5, y + 1.2, -d / 2, { yaw: TAU / 2, lit: lit() });
+    if (floor === 1 && bays.length > 1) s.box((bays[0] + bays[1]) / 2, y + STOREY / 2, d / 2 + 0.01, 0.16, STOREY * 1.03, 0.08, trim, { roll: 0.42 });
+  }
+  const top = { y: STOREY * floors, wide: wide + jut * (floors - 1), deep: deep + jut * (floors - 1), tall, along, roof, wall };
+  if (gables) for (const [x, w] of gables) gableRoof(s, { ...top, x, wide: w });
+  else gableRoof(s, top);
+  for (const x of along === 'z' ? (gables ?? [[0]]).map(([at]) => at) : []) windowPane(s, x, top.y + tall * 0.3, top.deep / 2, { wide: 0.5, tall: 0.6, lit: lit() });
+  const [cx, high, cz] = chimney;
+  return s.box(cx, high - 1.9, cz, 0.7, 3.8, 0.7, '#8f7a70');
+}
+
+/** A little window house on a slope of the roof. */
+function dormerWindow(s, x, y, z, roof, wall) {
+  s.box(x, y, z - 0.5, 1.2, 1.1, 1.4, wall);
+  windowPane(s, x, y + 0.02, z + 0.2, { wide: 0.6, tall: 0.6 });
+  return gableRoof(s, { x, y: y + 0.55, z: z - 0.6, wide: 1.2, deep: 1.6, tall: 0.75, roof, wall, over: 0.16 });
+}
+
+/** A sloping cloth over a stall or a shop window, in stripes. */
+function stripedAwning(s, x, y, z, wide, deep, colors) {
+  const strips = Math.round(wide / 0.55);
+  for (let i = 0; i < strips; i++) s.box(x + ((i + 0.5) / strips - 0.5) * wide, y, z, wide / strips, 0.07, deep, colors[i % colors.length], { pitch: 0.34, sway: 0.15 });
+  return s;
+}
+
+function cityShop() {
+  const s = townhouse('cityShop', { floors: 3, wall: '#e2d2b4', roof: '#54698a', tall: 3.6, along: 'z', doors: [2.1], door: '#3f6f78', bays: [-1.7, 1.7], dark: 3 });
+  s.box(-1.1, 1.05, 3.24, 3.2, 1.25, 0.16, WINDOW_GLOW, { glow: 1 }).box(-1.1, 1.05, 3.3, 0.1, 1.3, 0.12, OAK_BEAM).box(-1.1, 0.36, 3.45, 3.5, 0.16, 0.5, OAK_PLANK);
+  for (const [x, color] of [[-2.2, '#a5543c'], [-1.5, '#e0b84a'], [-0.6, '#7aa04c'], [0.1, '#f2ead8']]) s.box(x, 0.58, 3.5, 0.34, 0.3, 0.26, color);
+  return stripedAwning(s, -1.1, 2.0, 3.85, 3.6, 1.3, ['#c2553f', '#f2ead8']);
+}
+
+function cityCorner() {
+  const s = townhouse('cityCorner', { floors: 2, wall: '#e9dcc0', roof: '#b0593c', tall: 3.9, along: 'x', doors: [-1.8], door: '#5d7a44', bays: [-2.1, 0.2, 2.2], dark: 1 });
+  return dormerWindow(dormerWindow(s, -1.5, 5.3, 2.4, '#b0593c', '#e9dcc0'), 1.6, 5.3, 2.4, '#b0593c', '#e9dcc0');
+}
+
+function cityInn() {
+  const s = townhouse('cityInn', { floors: 3, wall: '#ecd9a8', lower: '#a08a6c', roof: '#7d4a52', tall: 3.7, along: 'x', doors: [0], door: '#a5543c', bays: [-4.4, -2.2, 0, 2.2, 4.4], jut: 0.3, dark: 9 });
+  for (const x of [-3, 3]) dormerWindow(s, x, 7.5, 2.7, '#7d4a52', '#ecd9a8');
+  // The sign: a moth that has come too close to a candle
+  return s.box(1.7, 2.9, 4.5, 0.12, 0.12, 1.9, OAK_BEAM).box(1.7, 2.2, 4.8, 0.12, 1.1, 1.1, '#3f5f78').ball(1.8, 2.35, 4.6, 0.06, 0.2, 0.16, '#f2ead8', { rows: 3, sides: 6 }).ball(1.8, 2.35, 5, 0.06, 0.2, 0.16, '#f2ead8', { rows: 3, sides: 6 })
+    .box(1.8, 2, 4.8, 0.1, 0.34, 0.1, '#ffe08a', { glow: 1 }).box(-1, 2.05, 3.75, 0.3, 0.4, 0.3, LAMP_GLOW, { glow: 1 }).box(1, 2.05, 3.75, 0.3, 0.4, 0.3, LAMP_GLOW, { glow: 1 })
+    .box(-3.4, 0.45, 4, 1.9, 0.12, 0.5, OAK_PLANK).box(-3.4, 0.15, 4, 1.6, 0.5, 0.3, OAK_BEAM);
+}
+
+/** One piece of the city wall, with a walk behind its teeth. */
+function wallPiece() {
+  const long = (CITY_WALL.radius + CITY_WALL.thick / 2) * 2 * Math.tan(TAU / CITY_WALL.pieces / 2) + 0.1;
+  const s = new Shape().box(0, 2.5, 0, long, 7, CITY_WALL.thick, WALL_STONE).box(0, 0.1, 0.1, long, 1.8, CITY_WALL.thick + 0.3, FOOT_STONE);
+  for (const side of [-0.33, 0, 0.33]) s.box(side * long, 6.5, CITY_WALL.thick / 2 - 0.15, long * 0.19, 1.1, 0.5, WALL_STONE);
+  return s;
+}
+
+function wallRoundTower(s, x, z, radius, tall, roof) {
+  return s.tube(x, -0.6, z, radius * 1.06, radius * 0.94, tall + 0.6, 10, WALL_STONE).tube(x, -0.6, z, radius * 1.13, radius * 1.1, 1.7, 10, FOOT_STONE)
+    .tube(x, tall, z, radius * 1.16, radius * 1.16, 0.9, 10, FOOT_STONE).tube(x, tall + 0.9, z, radius * 1.34, 0, radius * 1.75, 10, roof);
+}
+
+function wallTower() {
+  const s = wallRoundTower(new Shape(), 0, 0, 2.7, 8.6, '#54698a');
+  for (const a of [0, 2.5, -2.5]) windowPane(s, Math.sin(a) * 2.6, 7.2, Math.cos(a) * 2.6, { yaw: a, wide: 0.45, tall: 0.95 });
+  return s;
+}
+
+/** Two towers and a room over the road. The doors stand open. */
+function cityGatehouse() {
+  const { side, radius } = CITY_WALL.gateTower;
+  const inner = side - radius;
+  const s = new Shape().box(0, 7.6, 0, side * 2, 4.4, 4.2, '#a8a097').box(0, 5.35, 0, side * 2, 0.3, 4.5, FOOT_STONE).box(0, 9.9, 0, side * 2, 0.3, 4.6, FOOT_STONE);
+  for (const way of [-1, 1]) {
+    wallRoundTower(s, way * side, 0, radius, 11, '#54698a');
+    s.box(way * (inner - 0.35), 5, 0, 1.5, 0.8, 4.1, '#a8a097', { roll: -way * 0.7 });
+    s.box(way * (inner + 0.08), 1.9, -3.3, 0.18, 4, 3, OAK_PLANK).box(way * (inner - 0.02), 1, -3.3, 0.1, 0.24, 3, '#4d4440').box(way * (inner - 0.02), 3, -3.3, 0.1, 0.24, 3, '#4d4440');
+    windowPane(s, way * 1.5, 7.9, 2.1, { wide: 0.7, tall: 1.1 });
+    windowPane(s, way * 1.5, 7.9, -2.1, { yaw: TAU / 2, wide: 0.7, tall: 1.1 });
+    for (const [x, y, z] of [[inner + 0.1, 3.5, 3.05], [1.4, 4.5, -2.4]]) s.box(way * x, y, z, 0.4, 0.55, 0.4, LAMP_GLOW, { glow: 1 }).tube(way * x, y + 0.3, z, 0.4, 0, 0.35, 4, '#4d4440', { yaw: TAU / 8 });
+    // Banners with a moth on them
+    s.box(way * side, 7.1, radius + 0.06, 1.7, 3.6, 0.08, '#a5543c', { sway: 0.2 });
+    for (const wing of [-1, 1]) s.ball(way * side + wing * 0.36, 7.4, radius + 0.12, 0.34, 0.44, 0.05, '#ffe08a', { rows: 3, sides: 6, roll: -wing * 0.5, sway: 0.2 });
+  }
+  for (let i = -3; i <= 3; i++) s.box(i * 0.75, 4.95, 0.3, 0.13, 1, 0.13, '#4d4440');
+  return gableRoof(s, { y: 10, wide: side * 2, deep: 4, tall: 2.6, along: 'x', roof: '#54698a', wall: WALL_STONE });
+}
+
+/** The Great Lantern. The lamp is as big as a house, and people steer by it. */
+function greatLantern() {
+  const s = new Shape().tube(0, -0.5, 0, 4, 3.9, 0.9, 8, FOOT_STONE).tube(0, 0.4, 0, 3.4, 3.3, 0.45, 8, WALL_STONE)
+    .tube(0, 0.8, 0, 2.9, 2.5, 5, 8, LIME_STONE).tube(0, 5.8, 0, 2.8, 2.7, 0.5, 8, FOOT_STONE).tube(0, 6.3, 0, 2.2, 1.45, 24, 8, LIME_STONE);
+  for (const y of [13, 21]) s.tube(0, y, 0, 2.15 - (y - 6) * 0.03, 2.12 - (y - 6) * 0.03, 0.4, 8, FOOT_STONE);
+  for (let i = 0; i < 9; i++) {
+    const a = TAU / 16 + (i * TAU) / 8;
+    const y = 8 + i * 2.4;
+    const out = (2.2 - ((y - 6.3) / 24) * 0.75) * 0.94;
+    windowPane(s, Math.sin(a) * out, y, Math.cos(a) * out, { yaw: a, wide: 0.42, tall: 0.9 });
+  }
+  s.box(0, 1.9, 2.72, 1.5, 2.2, 0.2, OAK_BEAM).box(0, 1.8, 2.82, 1.1, 1.9, 0.14, GREEN_COPPER)
+    .tube(0, 29, 0, 1.5, 3.3, 1.4, 8, WALL_STONE).tube(0, 30.4, 0, 3.4, 3.4, 0.35, 8, FOOT_STONE)
+    .tube(0, 30.7, 0, 1.9, 2.5, 5.4, 8, LAMP_GLOW, { glow: 1 }).tube(0, 36.1, 0, 3.3, 1.9, 1.2, 8, GREEN_COPPER).tube(0, 37.3, 0, 2, 0.35, 3.4, 8, GREEN_COPPER).tube(0, 40.6, 0, 0.12, 0.06, 2, 5, '#4d4440');
+  for (let i = 0; i < 8; i++) {
+    const a = (i * TAU) / 8;
+    s.limb([[Math.sin(a) * 1.95, 30.7, Math.cos(a) * 1.95, 0.12], [Math.sin(a) * 2.58, 36.2, Math.cos(a) * 2.58, 0.12]], 4, [0.3, 0.27, 0.25])
+      .box(Math.sin(a) * 3.1, 31.2, Math.cos(a) * 3.1, 0.12, 1, 0.12, '#4d4440').box(Math.sin(a + TAU / 16) * 2.95, 31.7, Math.cos(a + TAU / 16) * 2.95, 2.4, 0.1, 0.1, '#4d4440', { yaw: a + TAU / 16 });
+  }
+  // A copper moth on the tip
+  for (const wing of [-1, 1]) s.ball(wing * 0.55, 42.6, 0, 0.6, 0.75, 0.1, '#c98a4a', { rows: 3, sides: 6, roll: -wing * 0.6 }).ball(wing * 0.4, 41.9, 0, 0.4, 0.45, 0.1, '#b9683e', { rows: 3, sides: 6, roll: wing * 0.4 });
+  return s.ball(0, 42.3, 0, 0.13, 0.7, 0.13, '#8a4a2c', { rows: 3, sides: 5 });
+}
+
+function cityLamp() {
+  return new Shape().box(0, 0.1, 0, 0.28, 0.8, 0.28, FOOT_STONE).tube(0, 0.4, 0, 0.07, 0.05, 2.5, 4, '#3f4a4c')
+    .tube(0, 2.85, 0, 0.1, 0.24, 0.12, 4, '#3f4a4c', { yaw: TAU / 8 }).tube(0, 2.97, 0, 0.2, 0.27, 0.5, 4, LAMP_GLOW, { glow: 1, yaw: TAU / 8 }).tube(0, 3.47, 0, 0.36, 0.05, 0.32, 4, '#3f4a4c', { yaw: TAU / 8 });
+}
+
+function mothFountain() {
+  const s = new Shape().tube(0, -0.3, 0, 2.1, 2.1, 0.85, 10, WALL_STONE).tube(0, 0.5, 0, 1.8, 1.8, 0.06, 10, '#5b93a0').tube(0, 0.5, 0, 0.4, 0.28, 1.3, 7, LIME_STONE)
+    .tube(0, 1.7, 0, 0.25, 0.95, 0.3, 9, LIME_STONE).tube(0, 1.98, 0, 0.85, 0.85, 0.05, 9, '#7fb4bd').ball(0, 2.3, 0, 0.14, 0.34, 0.14, GREEN_COPPER);
+  for (const side of [-1, 1]) s.ball(side * 0.28, 2.5, 0, 0.28, 0.34, 0.07, GREEN_COPPER, { rows: 3, sides: 6, roll: -side * 0.5 });
+  for (let i = 0; i < 5; i++) s.box(Math.sin(i * 1.257) * 0.95, 1.25, Math.cos(i * 1.257) * 0.95, 0.12, 1.45, 0.12, '#bfe0e6', { sway: -1 });
+  return s;
+}
+
+function marketStall(colors, goods) {
+  const s = new Shape().box(0, 0.34, 0, 2.9, 0.74, 0.95, OAK_PLANK).box(0, 0.73, 0.05, 3.1, 0.1, 1.15, '#a8744a');
+  for (const x of [-1.45, 1.45]) s.box(x, 1.15, 0.6, 0.1, 2.3, 0.1, OAK_BEAM).box(x, 1.35, -0.6, 0.1, 2.8, 0.1, OAK_BEAM);
+  stripedAwning(s, 0, 2.45, 0, 3.3, 1.7, colors);
+  goods(s);
+  return s;
+}
+
+const fruitGoods = (s) => {
+  [['#d8402f', -1.05], ['#e0963c', -0.35], ['#8fae4a', 0.35], ['#7d4a6a', 1.05]].forEach(([color, x]) => {
+    s.box(x, 0.84, 0.1, 0.6, 0.16, 0.8, OAK_BEAM);
+    for (const [dx, dz] of [[-0.14, -0.15], [0.14, -0.1], [-0.1, 0.2], [0.14, 0.22], [0, 0.03]]) s.ball(x + dx, 0.96 + (dx ? 0 : 0.1), 0.1 + dz, 0.13, 0.12, 0.13, color, { rows: 3, sides: 5 });
+  });
+};
+const clothGoods = (s) => {
+  ['#3f7f78', '#a5543c', '#e0b84a', '#6a5a8c', '#f2ead8', '#5c8a5a'].forEach((color, i) => s.tube(-1.2 + i * 0.47, 0.9, -0.35, 0.16, 0.16, 0.85, 6, color, { pitch: TAU / 4 }));
+  for (const [x, color] of [[-0.8, '#a5543c'], [0.5, '#54698a']]) s.box(x, 1.75, -0.62, 0.85, 1.1, 0.05, color, { sway: 0.4 });
+};
+const cheeseGoods = (s) => {
+  for (const [x, z, r] of [[-1, 0, 0.3], [-0.95, 0.05, 0.24], [-0.3, 0.1, 0.26]]) s.tube(x, r === 0.24 ? 0.98 : 0.78, z, r, r, 0.2, 9, '#e6c15a');
+  for (const [x, z] of [[0.35, -0.1], [0.75, 0.15], [1.15, -0.1], [0.75, -0.25]]) s.ball(x, 0.88, z, 0.24, 0.13, 0.15, '#b9823f', { rows: 3, sides: 6 });
+};
+
+function handCart() {
+  const s = new Shape().box(0, 0.75, 0, 1.3, 0.12, 2, OAK_PLANK).box(0, 1, -1, 1.3, 0.5, 0.08, OAK_BEAM);
+  for (const side of [-1, 1]) {
+    s.box(side * 0.65, 1, 0, 0.08, 0.45, 2, OAK_BEAM).tube(side * 0.68, 0.5, 0, 0.5, 0.5, 0.1, 9, '#6b4c36', { roll: side * -TAU / 4 }).box(side * 0.4, 0.62, 1.5, 0.08, 0.08, 1.4, OAK_BEAM, { pitch: 0.25 });
+  }
+  return s.ball(0, 1, -0.2, 0.55, 0.4, 0.75, '#c9a24c', { lump: 0.3, rows: 4, sides: 7 });
+}
+
+function barrelPile() {
+  const s = new Shape();
+  for (const [x, z, tall] of [[-0.25, 0, 0.85], [0.42, 0.12, 0.7]]) {
+    s.tube(x, -0.05, z, 0.27, 0.33, tall / 2, 6, OAK_PLANK).tube(x, tall / 2 - 0.05, z, 0.33, 0.27, tall / 2, 6, OAK_PLANK);
+  }
+  return s.box(0.05, 0.2, 0.55, 0.5, 0.42, 0.42, '#a8744a', { yaw: 0.4 });
+}
+
+function washingLine() {
+  const s = new Shape();
+  for (const x of [-2.6, 2.6]) s.tube(x, -0.2, 0, 0.06, 0.05, 2.5, 5, OAK_BEAM);
+  s.box(0, 2.16, 0, 5.2, 0.03, 0.03, '#d9c7a8');
+  [['#f2ead8', 0.8, 0.9], ['#a5543c', 0.5, 0.6], ['#f2ead8', 0.7, 1.1], ['#54698a', 0.6, 0.7], ['#e0b84a', 0.4, 0.5]].forEach(([color, wide, tall], i) => s.box(-1.9 + i * 0.95, 2.14 - tall / 2, 0, wide, tall, 0.04, color, { sway: 0.9 }));
+  return s;
+}
+
+function kitchenGarden() {
+  const s = new Shape().box(0, 0.05, 0, 4, 0.26, 2.8, '#5f4a38');
+  for (let i = 0; i < 9; i++) s.puff([-1.3 + (i % 3) * 1.3, 0.28, -0.9 + Math.floor(i / 3) * 0.9], [0.42, 0.22 + (i % 3) * 0.05, 0.26], i, i < 3 ? [0.42, 0.56, 0.3] : i < 6 ? [0.56, 0.62, 0.3] : [0.36, 0.5, 0.36]);
+  return s;
+}
+
+function streetTree() {
+  const s = new Shape().limb([[0, -0.3, 0, 0.24], [0.06, 1.2, 0, 0.17], [-0.05, 2.5, 0.05, 0.12], [0, 3.6, 0, 0.05]], 6, [0.4, 0.31, 0.25]);
+  [[0, 4.1, 0, 1.25], [-0.85, 3.2, 0.3, 0.95], [0.85, 3.3, -0.2, 1], [0.1, 3, 0.9, 0.85], [-0.1, 3.1, -0.9, 0.9]].forEach(([x, y, z, r], i) => s.puff([x, y, z], [r, r * 0.8, r], i + 3, i % 2 ? [0.43, 0.58, 0.3] : [0.5, 0.64, 0.32], { frill: 6, sway: 0.3 }));
+  return s;
+}
+
+/** The mapmaker's house as far up as you can see over, with everything that is in it. */
+function mapWalls() {
+  const { radius } = MAP_HOUSE;
+  const s = new Shape().tube(0, -0.5, 0, radius + 0.05, radius + 0.05, 0.56, 20, '#8f6a48');
+  for (let i = 0; i < 20; i++) {
+    const a = ((i + 0.5) / 20) * TAU;
+    if (Math.cos(a) > 0.97) continue;
+    s.box(Math.sin(a) * radius, 0.75, Math.cos(a) * radius, 1.52, 1.75, 0.24, '#dfe3dc', { yaw: a });
+    if (i % 4 === 2) s.box(Math.sin(a) * radius, 1, Math.cos(a) * radius, 0.75, 0.7, 0.3, WINDOW_GLOW, { yaw: a, glow: 1 });
+  }
+  for (const side of [-1, 1]) s.box(side * 1.35, 0.95, radius - 0.15, 0.24, 2.1, 0.4, OAK_BEAM);
+  // The table, and the country on it
+  s.box(-0.25, 0.66, -1.1, 2.5, 0.1, 1.3, '#a8744a').box(-0.3, 0.72, -1.1, 1.7, 0.03, 1, '#e4cf9f').box(-0.75, 0.75, -1.2, 0.5, 0.02, 0.05, '#4f7f86', { yaw: 0.9 }).box(-0.1, 0.75, -1, 0.9, 0.02, 0.05, '#7a4a30', { yaw: -0.3 }).box(0.25, 0.75, -1.35, 0.22, 0.03, 0.2, '#5d7a44')
+    .tube(0.75, 0.7, -1.4, 0.06, 0.09, 0.12, 6, '#2a2024').tube(-1.15, 0.72, -0.75, 0.05, 0.05, 0.6, 5, '#f2ead8', { pitch: 1.57, yaw: 0.7 }).box(0.75, 0.9, -0.75, 0.16, 0.3, 0.16, LAMP_GLOW, { glow: 1.3 }).tube(0.75, 1.05, -0.75, 0.16, 0, 0.16, 4, '#4d4440');
+  for (const x of [-1.3, 0.8]) for (const z of [-1.55, -0.65]) s.box(x, 0.3, z, 0.12, 0.66, 0.12, OAK_BEAM);
+  // Racks full of rolled maps
+  for (const [x, z] of MAP_ROOM.racks) {
+    const yaw = Math.atan2(-x, -z);
+    const at = (side, out) => [x + Math.cos(yaw) * side + Math.sin(yaw) * out, z - Math.sin(yaw) * side + Math.cos(yaw) * out];
+    for (const y of [0.15, 0.6, 1.05]) {
+      const [bx, bz] = at(0, 0);
+      s.box(bx, y, bz, 1.1, 0.07, 0.5, OAK_BEAM, { yaw });
+      for (let i = 0; i < 4; i++) {
+        const [rx, rz] = at(-0.38 + i * 0.25, -0.2);
+        s.tube(rx, y + 0.14, rz, 0.09, 0.09, 0.52, 6, ['#f2ead8', '#e4cf9f', '#d9c7a8'][(i + Math.round(y * 7)) % 3], { pitch: TAU / 4, yaw });
+      }
+    }
+    for (const side of [-0.55, 0.55]) {
+      const [px, pz] = at(side, 0);
+      s.box(px, 0.65, pz, 0.08, 1.3, 0.5, OAK_BEAM, { yaw });
+    }
+  }
+  const [gx, gz] = MAP_ROOM.globe;
+  const [ox, oz] = MAP_ROOM.stove;
+  return s.tube(gx, 0.05, gz, 0.28, 0.08, 0.5, 6, OAK_BEAM).ball(gx, 0.95, gz, 0.42, 0.42, 0.42, '#5f97a6', { rows: 6, sides: 9 }).ball(gx + 0.16, 1.05, gz + 0.16, 0.28, 0.24, 0.28, '#8fae5a', { rows: 4, sides: 6, lump: 0.4 })
+    .ball(gx - 0.15, 0.8, gz + 0.2, 0.24, 0.18, 0.22, '#c9a865', { rows: 4, sides: 6, lump: 0.4 })
+    .box(ox, 0.55, oz, 1, 1.1, 0.8, '#55504f', { yaw: 0.78 }).box(ox + 0.3, 0.45, oz + 0.3, 0.55, 0.45, 0.06, '#ff9440', { yaw: 0.78, glow: 1.4 }).tube(ox, 1.1, oz, 0.15, 0.13, 0.9, 6, '#6d6668')
+    .tube(0, 0.06, 1.6, 1.3, 1.3, 0.03, 14, '#3f5f78').tube(0, 0.07, 1.6, 0.9, 0.9, 0.04, 8, '#e4cf9f')
+    .box(1.75, 0.35, -2, 0.55, 0.1, 0.5, OAK_PLANK).box(1.75, 0.15, -2, 0.4, 0.4, 0.35, OAK_BEAM);
+}
+
+/** Its upper floor and a roof like a hat. Over the door hangs a compass rose. */
+function mapRoof() {
+  const { radius } = MAP_HOUSE;
+  const s = new Shape().tube(0, 1.6, 0, radius + 0.12, radius + 0.12, 0.9, 16, '#dfe3dc').tube(0, 2.3, 0, radius + 0.45, radius + 0.45, 0.24, 16, OAK_BEAM).tube(0, 2.5, 0, radius + 0.35, radius + 0.25, 2.1, 16, '#dfe3dc')
+    .tube(0, 4.55, 0, radius + 1, radius * 0.62, 2, 14, '#3f6f8a').tube(0, 6.5, 0, radius * 0.66, radius * 0.3, 2, 12, '#3f6f8a', { bendX: 0.35 }).tube(0.35, 8.45, 0, radius * 0.34, 0.05, 2.2, 9, '#3f6f8a', { bendX: 0.8 })
+    .box(-2.6, 6, -2.2, 0.8, 4.2, 0.8, '#8f7a70').tube(0, 3.1, radius + 0.42, 0.85, 0.85, 0.1, 12, '#f2ead8', { pitch: TAU / 4 });
+  for (const a of [0.55, -0.55, 1.4, -1.4, 2.4, -2.4]) windowPane(s, Math.sin(a) * (radius + 0.32), 3.6, Math.cos(a) * (radius + 0.32), { yaw: a, wide: 0.8, tall: 0.95 });
+  for (let i = 0; i < 4; i++) s.box(0, 3.1, radius + 0.55, 0.16, i % 2 ? 0.9 : 1.5, 0.05, i % 2 ? '#4a3220' : '#b8321f', { roll: (i * TAU) / 8 });
+  for (const side of [-1, 1]) s.box(side * 1.35, 1.9, radius + 0.25, 0.3, 0.42, 0.3, LAMP_GLOW, { glow: 1 });
+  return s;
+}
+
+const CITY_SHAPES = {
+  cityNarrow: townhouse('cityNarrow', { floors: 3, wall: '#dfc9a6', roof: '#6a5a72', tall: 4.2, along: 'z', doors: [-1.2], door: '#a5543c', bays: [-1.3, 1.3], dark: 2 }),
+  cityTwin: townhouse('cityTwin', { floors: 2, wall: '#e6d6c4', roof: '#a8583e', tall: 3.7, along: 'z', doors: [-3.6, 1.6], door: '#4f6f8f', bays: [-3.7, -1.6, 1.5, 3.7], dark: 4, gables: [[-2.66, 5.32], [2.66, 5.32]] }),
+  cityCorner: cityCorner(), cityShop: cityShop(), cityInn: cityInn(),
+  cityStone: townhouse('cityStone', { floors: 3, wall: '#b9b2a6', lower: '#8f8a86', trim: '#77726e', roof: '#4f6b62', tall: 3.4, along: 'x', doors: [1.3], door: '#7d4a52', bays: [-1.5, 1.5], jut: 0.06, dark: 0 }),
+  cityWallPiece: wallPiece(), cityWallTower: wallTower(), cityGatehouse: cityGatehouse(), greatLantern: greatLantern(), cityLamp: cityLamp(),
+  cityYard: new Shape().box(0, 0.45, 0, 1, 1.7, 0.4, FOOT_STONE).box(0, 1.35, 0, 1, 0.16, 0.56, WALL_STONE),
+  cityFountain: mothFountain(), cityFruitStall: marketStall(['#5c8a5a', '#f2ead8'], fruitGoods), cityClothStall: marketStall(['#6a5a8c', '#e0b84a'], clothGoods), cityCheeseStall: marketStall(['#4f7f86', '#f2ead8'], cheeseGoods),
+  cityCart: handCart(), cityBarrels: barrelPile(), cityWashing: washingLine(), cityGarden: kitchenGarden(), cityTree: streetTree(),
+  cityPump: new Shape().tube(0, -0.2, 0, 0.2, 0.17, 1.5, 7, '#4f6b62').ball(0, 1.35, 0, 0.22, 0.16, 0.22, '#4f6b62').box(0, 1, 0.3, 0.1, 0.1, 0.5, '#4d4440').box(-0.3, 1.25, 0, 0.6, 0.07, 0.07, '#4d4440', { roll: 0.5 }).box(0, 0.15, 0.65, 0.9, 0.5, 0.6, WALL_STONE).box(0, 0.38, 0.65, 0.7, 0.06, 0.42, '#5b93a0'),
+  cityBench: new Shape().box(0, 0.42, 0, 1.9, 0.14, 0.55, WALL_STONE).box(-0.7, 0.15, 0, 0.25, 0.5, 0.45, FOOT_STONE).box(0.7, 0.15, 0, 0.25, 0.5, 0.45, FOOT_STONE),
+  cityBoard: new Shape().box(-0.75, 0.9, 0, 0.12, 2.2, 0.12, OAK_BEAM).box(0.75, 0.9, 0, 0.12, 2.2, 0.12, OAK_BEAM).box(0, 1.35, 0, 1.6, 1, 0.08, OAK_PLANK).box(0, 1.98, 0, 1.9, 0.1, 0.5, '#54698a')
+    .box(-0.4, 1.5, 0.06, 0.4, 0.5, 0.03, '#f2ead8', { roll: 0.06 }).box(0.15, 1.3, 0.06, 0.34, 0.4, 0.03, '#e4cf9f', { roll: -0.08 }).box(0.52, 1.55, 0.06, 0.28, 0.34, 0.03, '#f2ead8', { roll: 0.1 }),
+  mapWalls: mapWalls(), mapRoof: mapRoof(),
+};
+
+// ---- world/cityfurnish.js
+/** Builds Lanthorn when you come near, and keeps it out of the way while you are elsewhere. */
+
+
+/** Houses and walls are there within so many metres of the middle, and small things only within the second. */
+const IN_SIGHT = [2400, 420];
+const SMALL = ['cityYard', 'cityLamp', 'cityFountain', 'cityFruitStall', 'cityClothStall', 'cityCheeseStall', 'cityCart', 'cityBarrels', 'cityWashing', 'cityGarden', 'cityPump', 'cityBench', 'cityBoard', 'mapWalls'];
+const LARGE = Object.keys(CITY_SHAPES).filter((name) => !SMALL.includes(name) && !['greatLantern', 'mapRoof'].includes(name));
+const STREET_LIGHT = [1.5, 0.95, 0.45];
+/** Solid things are looked up in squares of this size. */
+const BLOCK = 12;
+/** Nobody is thicker than this. */
+const GIRTH_MOST = 1;
+/** The burning part of the Great Lantern, in metres over the square. */
+const FLAME = 33.5;
+/** From here on you no longer see the lamp itself but a point of light. */
+const BEACON = [160, 420];
+
+/** A model that is stretched to `long` metres along a wall. */
+function alongWall(x, y, z, yaw, long) {
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  return [c * long, 0, s, x, 0, 1, 0, y, -s * long, 0, c, z];
+}
+
+/** For the camera: the closest it comes to you, and how high above you it clears the roofs. */
+const NEAR_VIEW = 3.8;
+const ROOFS = 8;
+
+class Cityscape {
+  /** What the fixtures of the country need to know: see `furnish`. */
+  lights = [];
+  chimneys = [];
+  #blocks = new Map();
+
+  constructor(batches) {
+    this.batches = batches;
+    this.level = height(CITY.x, CITY.z);
+    for (const name of Object.keys(CITY_SHAPES)) batches[name].clear();
+    batches.greatLantern.add(placed(CITY.x, this.level, CITY.z));
+    this.shown = 0;
+    this.#stand();
+    this.#shine();
+  }
+
+  /** Call this every frame. It only does something when you cross one of the distances. */
+  show(hero) {
+    const gap = distance(hero, CITY);
+    const shown = IN_SIGHT.filter((far) => gap < far).length;
+    if (shown === this.shown) return;
+    if ((shown > 0) !== (this.shown > 0)) this.#fill(LARGE, shown > 0);
+    if ((shown > 1) !== (this.shown > 1)) this.#fill(SMALL, shown > 1);
+    this.shown = shown;
+  }
+
+  /** Solid things around a point. */
+  near(x, z) {
+    return this.#blocks.get(`${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`) ?? [];
+  }
+
+  /** How far back a camera can go from a point in the city before a house is in its way, at most `far`. */
+  roomBehind({ x, z }, yaw, pitch, far) {
+    if (distance({ x, z }, CITY) > CITY.radius) return far;
+    for (let back = NEAR_VIEW; back < far; back += 0.4) {
+      const at = { x: x + Math.sin(yaw) * Math.cos(pitch) * back, z: z + Math.cos(yaw) * Math.cos(pitch) * back };
+      if (Math.sin(pitch) * back > ROOFS) return far;
+      if (CITY_PLAN.houses.some((house) => gapToHouse(house, at) < 0.6) || distance(MAP_HOUSE, at) < MAP_HOUSE.radius + 1) return Math.max(NEAR_VIEW, back - 0.4);
+    }
+    return far;
+  }
+
+  /** Moths around the street lamps, and the Great Lantern as a point of light from afar. */
+  glimmer(dots, hero, time, night) {
+    if (night < 0.25) return;
+    const gap = distance(hero, CITY);
+    const haze = Math.min(1, Math.max(0, (gap - BEACON[0]) / (BEACON[1] - BEACON[0]))) * night;
+    if (haze > 0) {
+      // Brighter the further off it is, or the mist would swallow it.
+      const color = [1, 0.84, 0.5].map((v) => v * Math.min(3, Math.exp(gap / 3400)));
+      for (const [size, strength] of [[0.009, 1], [0.018, 0.3]]) dots.add(CITY.x, this.level + FLAME, CITY.z, gap * size, ...color, haze * strength);
+    }
+    if (gap > CITY.radius + 120) return;
+    for (let i = 0; i < 26; i++) this.#moth(dots, i, { x: CITY.x, y: this.level + FLAME, z: CITY.z }, 4.5, 0.16, time, night);
+    CITY_PLAN.lamps.forEach((lamp, k) => {
+      if (distance(lamp, hero) > 42) return;
+      for (let i = 0; i < 5; i++) this.#moth(dots, k * 5 + i + 30, { ...lamp, y: this.level + 3.2 }, 0.75, 0.07, time, night);
+    });
+  }
+
+  #moth(dots, i, { x, y, z }, wide, size, time, night) {
+    const a = time * (1.1 + hash2(i, 61)) * (i % 2 ? 1 : -1) + i * 2.4;
+    const out = wide * (0.5 + 0.5 * Math.abs(Math.sin(time * 1.7 + i * 3)));
+    const flap = 0.5 + 0.5 * Math.sin(time * 19 + i * 5);
+    dots.add(x + Math.sin(a) * out, y + Math.sin(time * 2.3 + i * 1.9) * wide * 0.5, z + Math.cos(a) * out, size * (0.6 + 0.6 * flap), 0.96, 0.92, 0.8, night);
+  }
+
+  #fill(names, visible) {
+    for (const name of names) this.batches[name].clear();
+    if (!visible) return;
+    const put = (name, matrix, tint = [1, 1, 1]) => names.includes(name) && this.batches[name].add(matrix, ...tint);
+    const y = this.level;
+    for (const { kind, x, z, yaw, tall, lean, tint } of CITY_PLAN.houses) put(kind, jointed(placed(x, y, z, yaw, 1, tall), 0, 0, 0, ...lean), tint);
+    for (const { x, z, yaw } of WALL_PIECES) put('cityWallPiece', placed(x, y, z, yaw), Array(3).fill(0.93 + 0.1 * hash2(x, z, 3)));
+    for (const { x, z, yaw } of WALL_TOWERS) put('cityWallTower', placed(x, y, z, yaw));
+    for (const { x, z, yaw } of CITY_GATES) put('cityGatehouse', placed(x, y, z, yaw));
+    for (const { x, z, yaw, long } of CITY_PLAN.yards) put('cityYard', alongWall(x, y, z, yaw, long));
+    for (const { x, z } of CITY_PLAN.lamps) put('cityLamp', placed(x, y, z, x));
+    for (const { model, x, z, yaw, size } of CITY_PLAN.things) if (model) put(model, placed(x, y, z, yaw, size));
+    put('mapWalls', placed(MAP_HOUSE.x, y, MAP_HOUSE.z, MAP_HOUSE.door));
+  }
+
+  /** What nobody can walk through. The round walls are in src/world/walls.js. */
+  #stand() {
+    const add = (x, z, solid) => {
+      const reach = solid + GIRTH_MOST;
+      for (let bx = Math.floor((x - reach) / BLOCK); bx <= Math.floor((x + reach) / BLOCK); bx++) {
+        for (let bz = Math.floor((z - reach) / BLOCK); bz <= Math.floor((z + reach) / BLOCK); bz++) {
+          const key = `${bx},${bz}`;
+          if (!this.#blocks.has(key)) this.#blocks.set(key, []);
+          this.#blocks.get(key).push({ x, z, solid });
+        }
+      }
+    };
+    add(CITY.x, CITY.z, 3.9);
+    /** Lines a box with circles that reach its faces and nearly its corners. */
+    const box = ({ x, z, yaw }, wide, deep, r) => {
+      const [nx, nz] = [wide, deep].map((long) => Math.max(1, Math.ceil((long - 2 * r) / (r * 0.85)) + 1));
+      for (let i = 0; i < nx; i++) {
+        for (let k = 0; k < nz; k++) {
+          if (i > 0 && i < nx - 1 && k > 0 && k < nz - 1) continue;
+          const side = nx > 1 ? (i / (nx - 1) - 0.5) * (wide - 2 * r) : 0;
+          const out = nz > 1 ? (k / (nz - 1) - 0.5) * (deep - 2 * r) : 0;
+          add(x + Math.cos(yaw) * side + Math.sin(yaw) * out, z - Math.sin(yaw) * side + Math.cos(yaw) * out, r);
+        }
+      }
+    };
+    for (const house of CITY_PLAN.houses) box(house, house.wide, house.deep, 1);
+    for (const yard of CITY_PLAN.yards) box(yard, yard.long, 0.5, 0.45);
+    for (const { x, z } of WALL_TOWERS) add(x, z, 2.9);
+    for (const { x, z, yaw } of CITY_GATES) for (const side of [-1, 1]) add(x + Math.cos(yaw) * side * CITY_WALL.gateTower.side, z - Math.sin(yaw) * side * CITY_WALL.gateTower.side, CITY_WALL.gateTower.radius);
+    for (const { x, z } of CITY_PLAN.lamps) add(x, z, 0.2);
+    for (const { x, z, solid } of CITY_PLAN.things) if (solid) add(x, z, solid);
+    for (const [spots, solid] of [[MAP_ROOM.table, 0.7], [MAP_ROOM.racks, 0.55], [[MAP_ROOM.stove], 0.7], [[MAP_ROOM.globe], 0.45]]) {
+      for (const spot of spots) {
+        const { x, z } = inMapHouse(spot);
+        add(x, z, solid);
+      }
+    }
+  }
+
+  #shine() {
+    const light = ({ x, z }, up, reach, color, night = true) => this.lights.push({ x, z, y: this.level + up, reach, color, night });
+    for (const lamp of CITY_PLAN.lamps) light(lamp, 3.1, 12, STREET_LIGHT);
+    for (const { x, z, yaw } of CITY_GATES) for (const out of [-4, 4]) light({ x: x + Math.sin(yaw) * out, z: z + Math.cos(yaw) * out }, 3.4, 12, STREET_LIGHT);
+    light(CITY, 13, 42, [1.5, 1.02, 0.52]);
+    light(inMapHouse([0.4, -0.6]), 2, 8, [1.3, 0.9, 0.5], false);
+    for (const { kind, x, z, yaw, tall, smokes } of CITY_PLAN.houses) {
+      if (!smokes) continue;
+      const [side, up, out] = HOUSE_KINDS[kind].chimney;
+      this.chimneys.push({ x: x + Math.cos(yaw) * side + Math.sin(yaw) * out, y: this.level + up * tall, z: z - Math.sin(yaw) * side + Math.cos(yaw) * out });
+    }
+  }
+}
+
 // ---- world/furnish.js
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
@@ -7871,7 +8890,7 @@ const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
 /**
- * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[]}}
+ * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[], city: Cityscape}}
  *   lights with `night: true` only shine after dark
  */
 function furnish(batches) {
@@ -7984,28 +9003,9 @@ function furnish(batches) {
   solids.push({ x: mine.x + 7.6, z: mine.z, solid: 4.2 }, { x: mine.x + 5.3, z: mine.z - 3.8, solid: 2 }, { x: mine.x + 5.3, z: mine.z + 3.8, solid: 2 });
   light(mine.x + 2, mine.z, 2.2, 12, LAMP_LIGHT, false);
 
-  return { solids, lights, chimneys, fires };
+  const city = new Cityscape(batches);
+  return { solids, lights: [...lights, ...city.lights], chimneys: [...chimneys, ...city.chimneys], fires, city };
 }
-
-// ---- world/city.js
-/** Lanthorn, the city: where its gates and streets are. */
-
-
-/** Streets run from the square to three gates, and one goes round in a ring. Headings from the middle. */
-const GATE_HEADINGS = { south: 0, east: TAU / 4, west: -TAU / 4 };
-const CITY_SQUARE = 24;
-const RING_STREET = 62;
-const OUTSIDE = CITY.radius + 34;
-
-const fromMiddle = (heading, far) => ({ x: CITY.x + Math.sin(heading) * far, z: CITY.z + Math.cos(heading) * far });
-
-/** Where the road outside a gate begins. */
-const cityGate = (way) => fromMiddle(GATE_HEADINGS[way], OUTSIDE);
-
-const CITY_STREETS = [
-  ...Object.values(GATE_HEADINGS).map((heading) => ({ size: 'big', points: [CITY_SQUARE - 4, 60, 95, OUTSIDE].map((far) => fromMiddle(heading, far)) })),
-  { size: 'small', points: Array.from({ length: 33 }, (_, i) => fromMiddle((i / 32) * TAU, RING_STREET)) },
-];
 
 // ---- world/farms.js
 /** Farms: a house by the road, a barn, and a field or two. This file says where everything lies. */
@@ -9926,7 +10926,7 @@ const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
@@ -10417,6 +11417,12 @@ function growThicket(cx, cz, out) {
 
 // ---- one patch of ground: grass, ferns, flowers and other small things
 
+/** Where the city leaves no room for grass. */
+function isInCity(x, z) {
+  const far = Math.hypot(x - CITY.x, z - CITY.z);
+  return far < CITY_WALL.radius + 2.5 && (isPaved(x, z) || far > CITY_WALL.radius - 2);
+}
+
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
   const out = [];
@@ -10424,7 +11430,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;
@@ -10676,6 +11682,8 @@ const TALES = {
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
   ferry: ['Hand Over Hand', 'We pulled ourselves across the Sill on a raft. Nobody fell in.'],
   mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
+  city: ['Four Hundred Lamps', 'We queued at the gate of Lanthorn. There was nobody else in the queue.'],
+  map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
@@ -10815,6 +11823,7 @@ class Game {
     const { input, party } = this;
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
+    this.fixtures.city.show(party.hero);
     this.#menuKeys(dt);
     this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
@@ -10834,8 +11843,8 @@ class Game {
     const lamps = this.fixtures.lights.filter((l) => (!l.night || night > 0.3) && Math.hypot(l.x - hero.x, l.z - hero.z) < 90)
       .map((l) => ({ ...l, color: l.color.map((c) => c * (l.night ? night : 1) * (1 + Math.sin(this.time * 9 + l.x) * 0.04)) }));
 
-    const indoors = this.mode !== 'title' && distance(hero, HOME) < HOME.radius;
-    if (!indoors) batches.homeRoof.add(placed(HOME.x, ground(HOME.x, HOME.z), HOME.z, HOME.door));
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
+    for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
@@ -10854,6 +11863,7 @@ class Game {
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
     if (necklace.moths > 0.05) lamps.push({ x: hero.x, y: hero.y + 1.2, z: hero.z, reach: 4 + necklace.moths * 7, color: [0.5, 0.55, 0.9].map((c) => c * necklace.moths) });
+    this.fixtures.city.glimmer(renderer.dots, hero, this.time, night);
     drawMotes(renderer.dots, hero, this.time, night, { chimneys: this.fixtures.chimneys, fires: this.#fires() });
 
     this.hud.follow(this.#headOf(this.hud.speaker));
@@ -10886,6 +11896,7 @@ class Game {
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
+    this.citizens.update(dt, hero, clock.isNight);
     const way = held ? { x: 0, y: 0 } : input.direction();
     const run = input.isHeld('run') || input.dashing;
     this.tread.update(run && Boolean(way.x || way.y), party.riding);
@@ -11154,7 +12165,7 @@ class Game {
       const gap = distance(at, hero);
       if (gap < reach) options.push({ gap: gap / reach, label, run });
     };
-    for (const villager of this.#folk()) if (villager.talk) offer(villager, 2.4, `Talk to ${['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1)}`, () => this.#talkTo(villager));
+    for (const villager of this.#folk()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
     const way = this.ferry.offer(hero);
@@ -11165,6 +12176,7 @@ class Game {
     });
     if (this.mickle.atGate(hero)) offer(hero, 1, 'Push the gate open', () => this.mickle.push());
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
+    offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
       await this.#say(SCENES.mine);
@@ -11221,6 +12233,11 @@ class Game {
       item: hunger.choose(this.bag), noMeal: this.#noMeal(), noCamp: this.#noCamp(), noRide: this.#noRide(),
       worn: necklace.worn, soft: tread.soft, riding: party.riding, calling: party.calling > 0,
     });
+  }
+
+  /** The keys for one of the choices, in words. */
+  #howTo(choice) {
+    return wheelWords(this.input, this.#choices().findIndex(({ id }) => id === choice));
   }
 
   #choose(id) {
@@ -11285,8 +12302,10 @@ class Game {
     const script = special ?? plain[count % plain.length];
     if (special) this.toldSpecial.set(special, this.clock.day);
     else this.told.set(villager.id, count + 1);
-    await this.#say(script);
+    const choice = await this.#say(script);
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
+    if (choice === 'swapApples') this.#swapApples();
+    if (script.effect === 'giveMap') this.#takeMap();
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
@@ -11296,6 +12315,20 @@ class Game {
       this.story.flags.hermit = true;
       this.#tell('hermit');
     }
+  }
+
+  /** Three apples for a loaf and a cheese. */
+  #swapApples() {
+    if (!this.bag.take('apple', 3)) return;
+    for (const item of ['bread', 'cheese']) this.#pocket(item, 1);
+  }
+
+  /** The mapmaker's gift. */
+  #takeMap() {
+    this.story.flags.goodMap = true;
+    this.map.study();
+    this.#tell('map');
+    this.hud.remark(null, `Press ${this.#howTo('map')}, to open the map.`);
   }
 
   #chat() {
@@ -11355,15 +12388,16 @@ class Game {
   #noCamp() {
     const { hero } = this.party;
     if (this.calmFor < 4 || this.threshers.nearest(hero) < 160) return 'danger';
+    if (distance(hero, CITY) < CITY.radius) return 'inCity';
     if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
-    return distance(hero, HOME) < HOME.radius + 1 ? 'indoors' : null;
+    return roomGap(hero) < 1 ? 'indoors' : null;
   }
 
   #makeCamp() {
     const { hero } = this.party;
     const no = this.#noCamp();
     if (no) {
-      this.hud.remark('tansy', no === 'danger' ? 'Not here. Not with that about.' : 'Not here. Somewhere flat and dry.');
+      this.hud.remark('tansy', { danger: 'Not here. Not with that about.', inCity: 'On the cobbles? There is an inn by the square.' }[no] ?? 'Not here. Somewhere flat and dry.');
       return;
     }
     this.party.dismount();
@@ -11461,7 +12495,7 @@ class Game {
     this.hunger.asked = meal;
     this.mutterIn = Math.max(this.mutterIn, 25);
     this.#remark(this.hunger.famished ? 'famished' : meal);
-    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${wheelWords(this.input, this.#choices().findIndex(({ id }) => id === 'eat'))}, to eat.`);
+    if (!this.story.flags.ate && this.hunger.choose(this.bag)) this.hud.remark(null, `Press ${this.#howTo('eat')}, to eat.`);
   }
 
   // ---- small helpers
@@ -11515,6 +12549,7 @@ class Game {
       this.story.found.add(at.id);
       if (first || this.at !== undefined) this.hud.place(at.name, at.text);
       if (first && at.id !== 'town') this.sound.found();
+      if (at.id === 'city') this.#tell('city');
     }
     this.at = at?.id ?? null;
     const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
@@ -11531,7 +12566,7 @@ class Game {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }];
+    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
     return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
   }
 
@@ -11541,7 +12576,7 @@ class Game {
       const gap = distance(f, hero);
       if (gap > 200) continue;
       const yaw = gap < 5 ? Math.atan2(hero.x - f.x, hero.z - f.z) : f.yaw;
-      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: this.time * 1.3 + f.x, swing: 0.07, size: f.size ?? 1.05 });
+      poseFigure(this.batches, f.look, { x: f.x, y: ground(f.x, f.z), z: f.z, yaw, stride: f.stride ?? this.time * 1.3 + f.x, swing: f.swing ?? 0.07, size: f.size ?? 1.05 });
     }
   }
 
@@ -11561,6 +12596,7 @@ class Game {
   *#solidsNear(x, z) {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
+    yield* this.fixtures.city.near(x, z);
     yield* this.creepwood.solids;
     yield* this.mickle.solids;
     for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
@@ -11646,6 +12682,7 @@ class Game {
     this.grubkins = new Grubkins();
     this.ferry = new Ferry();
     this.mickle = new Mickle();
+    this.citizens = new Citizens();
     this.mire = new Mire();
     this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
@@ -11722,7 +12759,7 @@ class Game {
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
-    this.moving = [...Object.keys(moving), 'homeRoof', 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
+    this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
   }
 
   // ---- camera
@@ -11736,11 +12773,14 @@ class Game {
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       if (!this.dialogue.open) camera.yaw -= input.direction().x * 0.95 * dt;
     }
-    const indoors = distance(hero, HOME) < HOME.radius && this.mode !== 'title';
+    const indoors = this.mode === 'title' ? null : roomAt(hero);
     const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;
-    const far = this.mode === 'title' ? 30 : (indoors ? 6.6 : camera.far) + (this.party.riding ? 3.5 : 0);
-    camera.shown = damp(camera.shown, far, 4, dt);
-    camera.shownPitch = damp(camera.shownPitch ?? pitch, pitch, 5, dt);
+    const far = this.mode === 'title' ? 30 : (indoors ? indoors.radius + 3.1 : camera.far) + (this.party.riding ? 3.5 : 0);
+    const free = indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
+    camera.shown = damp(camera.shown, free, free < camera.shown ? 12 : 4, dt);
+    // Close behind you it looks down over your head.
+    const tilt = free < far ? Math.max(pitch, 0.62 - free * 0.06) : pitch;
+    camera.shownPitch = damp(camera.shownPitch ?? tilt, tilt, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);
     const flat = Math.cos(camera.shownPitch);
     this.look = [-Math.sin(camera.yaw) * flat, -Math.sin(camera.shownPitch), -Math.cos(camera.yaw) * flat];

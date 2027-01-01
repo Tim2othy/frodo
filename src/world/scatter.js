@@ -5,6 +5,7 @@ import { createRng, hash2, valueNoise } from '../core/rng.js';
 import {
   CITY, CREEPWOOD, LAND, TOWN, bog, creep, ground, height, riverGap, roadEdge, wilds, woodland,
 } from './land.js';
+import { CITY_WALL, isPaved } from './city.js';
 import { thicket } from './cover.js';
 import { HOME, PLACES } from './places.js';
 import { treeNames, variantFor } from './trees.js';
@@ -437,6 +438,12 @@ function growThicket(cx, cz, out) {
 
 // ---- one patch of ground: grass, ferns, flowers and other small things
 
+/** Where the city leaves no room for grass. */
+function isInCity(x, z) {
+  const far = Math.hypot(x - CITY.x, z - CITY.z);
+  return far < CITY_WALL.radius + 2.5 && (isPaved(x, z) || far > CITY_WALL.radius - 2);
+}
+
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
   const out = [];
@@ -444,7 +451,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || isInCity(x, z) || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;

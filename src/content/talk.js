@@ -4,7 +4,10 @@
  * A villager's `gift` goes into your bag. What is `daily` can be said again the next day.
  */
 
+import { CITY_NAMES } from './city.js';
+
 export const NAMES = {
+  ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway',
 };
@@ -28,6 +31,7 @@ export const VILLAGERS = [
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
     { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
     { lines: [['hodge', 'The south road ends at Dabble Ferry. There is no ferryman. There is a rope, and there is you. If the raft is on the wrong side, haul it over.']] },
+    { lines: [['hodge', 'The north-west road goes to Lanthorn, the city. Two miles and a bit. After dark you can steer by their Great Lantern. They will tell you so themselves.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -39,6 +43,7 @@ export const VILLAGERS = [
   { id: 'orrin', look: 'villagerB', x: 26, z: -3, yaw: -1.5, talk: [
     { when: (c) => c.flags.pruned, lines: [['orrin', 'You met the Pruner? And kept all your fingers? Well. Sit down. No, I will sit down.']] },
     { lines: [['orrin', "North-east, past the river, that's the Creepwood. The trees shuffle. Keep looking at them and they keep still. Mostly."]] },
+    { when: (c) => !c.flags.goodMap, lines: [['orrin', 'If you want to know what is out there, ask Ottoline Quire. She draws maps, in Lanthorn, in a house by the square. She never goes out. She knows more roads than I have socks.']] },
     { lines: [['orrin', "There's a good bench by the sea, if you go west. Nobody ever goes west. That's what is good about it."]] },
   ] },
   { id: 'sedge', look: 'villagerA', x: -24, z: 27, yaw: 2.4, talk: [

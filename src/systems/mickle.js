@@ -14,7 +14,7 @@ const PLACE_OF = { wood: 'fallen', bandits: 'camp', gate: 'gate', goblins: 'gobl
 /** This close to the middle of the river you stand at the bank. */
 const BANK = 34;
 /** A crossing this close is in plain sight, so there is nothing to guess. */
-const IN_SIGHT = 120;
+const PLAIN_SIGHT = 120;
 /** From this far your friends notice where they are going. */
 const NOTICED = 210;
 
@@ -76,7 +76,7 @@ export class Mickle {
     const river = LAND.rivers.near(hero.x, hero.z);
     if (!river || river.river.name !== MICKLE.name || river.gap > BANK) return null;
     const ways = Object.keys(PLACE_OF).map(wayOver).sort((a, b) => a.z - b.z);
-    if (ways.some((way) => distance(way, hero) < IN_SIGHT)) return null;
+    if (ways.some((way) => distance(way, hero) < PLAIN_SIGHT)) return null;
     const stretch = ways.filter((way) => way.z < hero.z).length;
     if (this.said.has(stretch)) return null;
     const known = (way) => Boolean(way) && found.has(PLACE_OF[way.kind]);
