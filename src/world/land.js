@@ -29,10 +29,24 @@ export const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
 /** The river is this many times as wide at the ferry. The shaders use the same formula. */
 export const riverWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
 
+/**
+ * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
+ * `low` from its tip to `foot`, and rises to `high` at `top`, where the bank begins.
+ */
+export const STAGE = { tip: 28, foot: 30, top: 38.5, end: 41.5, halfWidth: 1.7, low: 0.72, high: 1.6 };
+/** The raft's deck. `along` is how far east of the middle it is. src/systems/ferry.js moves it. */
+export const RAFT = { along: -24, y: 0.5, halfLength: 4, halfWidth: 2.1 };
+
 /** A point on a crossing: metres east along it, and metres to its right. */
 export function onCrossing({ x, z, yaw }, along, across = 0) {
   const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
   return { x: x + s * along - c * across, z: z + c * along + s * across };
+}
+
+/** The same the other way round: where a point lies as seen from the crossing. */
+export function alongCrossing({ x: cx, z: cz, yaw }, { x, z }) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { along: (x - cx) * s + (z - cz) * c, across: (z - cz) * s - (x - cx) * c };
 }
 
 /** Puts a crossing square over the river at `z`. */
@@ -200,9 +214,23 @@ function bridgeDeck(x, z) {
   return 1.3 + 2.4 * (1 - (along / BRIDGE.halfLength) ** 2);
 }
 
+/** The landing stages and the raft, wherever it is now. */
+function ferryDeck(x, z) {
+  if (Math.abs(z - FERRY.z) > STAGE.end || Math.abs(x - FERRY.x) > STAGE.end) return -Infinity;
+  const { along, across } = alongCrossing(FERRY, { x, z });
+  const out = Math.abs(along);
+  if (Math.abs(across) <= STAGE.halfWidth && out >= STAGE.tip && out <= STAGE.end) {
+    return lerp(STAGE.low, STAGE.high, clamp((out - STAGE.foot) / (STAGE.top - STAGE.foot), 0, 1));
+  }
+  return Math.abs(across) <= RAFT.halfWidth && Math.abs(along - RAFT.along) <= RAFT.halfLength + 0.01 ? RAFT.y : -Infinity;
+}
+
+const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
+
 /** Height that someone stands at. */
-export const ground = (x, z) => Math.max(height(x, z), bridgeDeck(x, z));
-export const onBridge = (x, z) => bridgeDeck(x, z) > -Infinity;
+export const ground = (x, z) => Math.max(height(x, z), deck(x, z));
+/** True on the bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
+export const onBridge = (x, z) => deck(x, z) > -Infinity;
 
 /** True where the water is too deep to wade. */
 export const deepWater = (x, z) => ground(x, z) < -0.7;

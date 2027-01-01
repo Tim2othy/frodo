@@ -40,6 +40,8 @@ The game saves by itself, in the browser.
 - **Threshers** are scarecrows on straw horses, and they are looking for you. You hear
   them from far off. Get into a thicket, off your pony, and keep still. Once one has
   seen you, only water will save you.
+- **Two dry ways over the river:** the bridge, and a raft on a rope further south. You
+  pull it across yourself, and no Thresher can follow.
 - **You tire.** Run too long and the edges of the picture turn blue.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
@@ -50,7 +52,8 @@ The game saves by itself, in the browser.
 - **Sleep every night.** You get slower and slower without it. Camp out of the wind,
   bring three pieces of firewood, and you wake rested.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.
-- **The map** starts with your village and some hearsay. You draw the rest by walking.
+- **The map** starts with the country around your village and some hearsay. You draw the
+  rest by walking.
 
 ## Change it
 

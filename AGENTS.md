@@ -33,11 +33,11 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/going.js` | How much greenery and bog slow you down |
 | `src/world/places.js` | Named places, your house, huts and lamps |
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
-| `src/world/models.js` | Shapes of trees, huts and landmarks |
+| `src/world/models.js`, `raft.js` | Shapes of trees, huts and landmarks; of the ferry |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
 | `src/actors/` | Figures, the party's movement, and the ponies |
-| `src/systems/` | Rules: clock, sleepiness, camp, bag, necklace, threshers, Creepwood, bandits, fights, sound, saving |
+| `src/systems/` | Rules: clock, sleepiness, camp, bag, necklace, threshers, Creepwood, ferry, bandits, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/ui/` | HUD, dialogue, menus, the ink map |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
