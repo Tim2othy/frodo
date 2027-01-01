@@ -13,10 +13,11 @@ import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
 import { loadJourney, loadSettings, saveJourney, saveSettings } from './systems/save.js';
 import { Sound } from './systems/sound.js';
-import { Threshers } from './systems/threshers.js';
+import { HOOFBEATS, Threshers } from './systems/threshers.js';
 import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
 import { furnish } from './world/furnish.js';
+import { inThicket } from './world/cover.js';
 import { BOUNDS, desolation, ground, onBridge, riverDistance } from './world/land.js';
 import { NO_SHADOW, SCENERY } from './world/models.js';
 import { drawMotes } from './world/motes.js';
@@ -35,6 +36,8 @@ const TALES = {
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
+/** The edges of the picture turn blue below this much breath. */
+const TIRED = 0.2;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
 
@@ -151,7 +154,7 @@ export class Game {
       terrain: this.terrain, focus: [hero.x, hero.y + 1, hero.z], feet: [hero.x, hero.y, hero.z], lamps, time: this.time,
       mist: this.creepwood.gloom * 0.016 + this.creepwood.dread * 0.05,
       seeThrough: this.mode !== 'title',
-      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uShade: this.fadeUp },
+      effects: { uHidden: necklace.veil, uDread: Math.max(this.creepwood.dread, this.fear), uHurt: this.hurtGlow, uTired: this.tired, uShade: this.fadeUp },
     });
   }
 
@@ -171,7 +174,7 @@ export class Game {
     const wasUp = !hero.grounded;
     const jump = !held && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run'), sneak: input.isHeld('sneak'), jump });
+    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -187,7 +190,8 @@ export class Game {
     this.#places();
     this.#offer(held);
     this.#recover(dt);
-    this.hud.update({ clock, hearts: this.hearts, apples: this.apples, breath: hero.breath, necklace, input });
+    this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
+    this.hud.update({ clock, apples: this.apples, necklace, input });
     this.hud.hints(input, this.time < this.hintsUntil && !talking);
     this.sound.update(dt, {
       river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: this.creepwood.dread,
@@ -203,10 +207,11 @@ export class Game {
   #dangers(dt) {
     const { party: { hero }, necklace, clock, story } = this;
     const safe = this.#isSafe();
-    const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, safe };
+    const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
     this.chased = rode.chasing;
     this.fear = damp(this.fear, rode.chasing ? 0.45 : 0, 2, dt);
+    this.#hear(rode, safe);
     if (rode.sighted) this.#first('thresher', 'thresher');
     if (rode.balked) this.#first('river', 'balked');
     if (rode.hit) this.#hurt(rode.hit, 11, 'A rake, a rush of straw, and then nothing.');
@@ -235,6 +240,20 @@ export class Game {
     }
     const danger = rode.chasing || this.creepwood.mood !== 'quiet' || this.bandits.mood === 'chasing' || this.grubkins.pack.length;
     this.calmFor = danger ? 0 : this.calmFor + dt;
+  }
+
+  /** Hoofbeats, and what your friends make of them. */
+  #hear(rode, safe) {
+    const { hero, riding } = this.party;
+    for (const { x, z, gap } of rode.beats) {
+      const right = ((x - hero.x) * Math.cos(this.camera.yaw) - (z - hero.z) * Math.sin(this.camera.yaw)) / Math.max(gap, 1);
+      this.sound.hooves(1 - gap / HOOFBEATS, clamp(right, -1, 1) * 0.8);
+    }
+    if (safe || rode.chasing) return;
+    if (rode.heard) this.#remark('hooves');
+    const near = this.threshers.nearest(hero) < 130;
+    if (near && inThicket(hero.x, hero.z) && !this.hushed) this.#remark(riding ? 'ponyCover' : 'hush');
+    this.hushed = near && inThicket(hero.x, hero.z);
   }
 
   async #rescue() {
@@ -420,6 +439,7 @@ export class Game {
     await this.hud.fade(text);
     this.clock.sleepUntilMorning();
     this.hearts = 3;
+    this.party.hero.breath = 1;
     const { hero } = this.party;
     this.wake = { x: hero.x, z: hero.z };
     this.threshers.scatter();
@@ -553,8 +573,9 @@ export class Game {
     this.grubkins = new Grubkins();
     this.creepwood.gloom = 0;
     this.story = { flags: {}, found: new Set(), heard: new Set(), tales: [] };
-    Object.assign(this, { hearts: 3, apples: 2, fear: 0, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Set() });
+    Object.assign(this, { hearts: 3, apples: 2, fear: 0, tired: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Set() });
     this.wake = { x: HOME.x, z: HOME.z };
+    Object.assign(this.party.hero, { breath: 1, winded: false });
     this.party.riding = false;
     this.party.moveTo(HOME.x + 0.2, HOME.z + 0.2, HOME.door);
     const circle = [[1.3, 1.4], [-0.6, 1.9], [0.1, -1.3]];

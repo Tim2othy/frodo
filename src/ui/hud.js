@@ -24,19 +24,13 @@ export class Hud {
     $('#hud').hidden = !visible;
   }
 
-  update({ clock, hearts, apples, breath, necklace, input }) {
+  update({ clock, apples, necklace, input }) {
     const turn = (clock.hour / 24) * TAU;
     $('#sun').style.transform = `translate(${-Math.sin(turn) * 14}px, ${Math.cos(turn) * 14}px)`;
     this.#text('#when', clock.name);
     this.#text('#day', `Day ${clock.day}`);
     this.#text('#apples', `${apples}`);
     this.#text('#charm-key', input.label('necklace'));
-    if (this.last.hearts !== hearts) {
-      this.last.hearts = hearts;
-      $('#hearts').replaceChildren(...[0, 1, 2].map((i) => element('i', '', i < hearts ? '' : 'lost')));
-    }
-    $('#breath').classList.toggle('used', breath < 0.98);
-    $('#breath i').style.width = `${breath * 100}%`;
     const charm = $('#charm');
     charm.classList.toggle('worn', necklace.worn);
     charm.classList.toggle('beckons', necklace.beckons && !necklace.betrays);
@@ -55,7 +49,7 @@ export class Hud {
     const value = visible ? 'on' : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', input.label('run')], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Map', input.label('map')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Necklace', input.label('necklace')], ['Ponies', input.label('pony')], ['Camp', input.label('rest')], ['Map', input.label('map')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));

@@ -171,6 +171,15 @@ function waterfall(drop) {
   return s.ball(3, 0.1, 0, 3, 0.5, 5.2, '#e8f4f6', { rows: 4, sides: 9, lump: 0.3 });
 }
 
+/** One clump of a thicket, a little taller than small folk. */
+function thicketClump() {
+  const s = new Shape()
+    .ball(0, 0.6, 0, 1.25, 0.85, 1.15, '#dcdcdc', { lump: 0.5, sway: 0.5 })
+    .ball(0.45, 1.05, -0.3, 0.8, 0.6, 0.75, '#ffffff', { lump: 0.5, sway: 0.8 });
+  for (let i = 0; i < 5; i++) s.tube(Math.sin(i * 1.26) * 0.7, 0.7, Math.cos(i * 1.26) * 0.7, 0.2, 0, 1.05, 4, i % 2 ? '#f4f4f4' : '#c4c4c4', { roll: -Math.sin(i * 1.26) * 0.45, pitch: Math.cos(i * 1.26) * 0.45, sway: 1 });
+  return s;
+}
+
 const tuft = () => {
   const s = new Shape();
   for (let i = 0; i < 4; i++) {
@@ -191,6 +200,7 @@ export const SCENERY = {
   roundFar: new Shape().tube(0, 0, 0, 0.2, 0.2, 1.8, 3, BARK).ball(0, 2.8, 0, 1.6, 1.3, 1.6, '#efefef', { rows: 3, sides: 5 }),
   pineFar: new Shape().tube(0, 0.6, 0, 1.45, 0, 4.3, 5, '#e6e6e6'),
   bush: new Shape().ball(0, 0.35, 0, 0.75, 0.55, 0.7, '#ffffff', { lump: 0.4, sway: 0.6 }),
+  thicket: thicketClump(), thicketFar: new Shape().ball(0, 0.7, 0, 1.3, 1, 1.25, '#eeeeee', { rows: 3, sides: 5, lump: 0.3 }),
   rock: new Shape().ball(0, 0.25, 0, 1, 0.8, 0.9, '#8a8588', { lump: 0.5, rows: 4, sides: 7 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
@@ -199,4 +209,4 @@ export const SCENERY = {
   falls: waterfall(25), tuft: tuft(), flower: flower(),
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
-export const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'falls', 'homeRoof']);
+export const NO_SHADOW = new Set(['tuft', 'flower', 'roundFar', 'pineFar', 'thicketFar', 'falls', 'homeRoof']);

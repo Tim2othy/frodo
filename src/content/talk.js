@@ -24,6 +24,7 @@ export const VILLAGERS = [
   { id: 'hodge', look: 'villagerA', x: 4, z: 7, yaw: 3.6, talk: [
     { when: (c) => c.night, lines: [['hodge', "You'll want to be indoors. They don't come into town, mind. Too many lit windows."]] },
     { lines: [['hodge', 'Road east goes over the Sill Bridge. Straw riders never cross it. Straw and water, see. They go all to porridge.']] },
+    { lines: [['hodge', 'You will hear a straw rider long before you see it. Get into the bushes, off your pony, and keep still. If it sees you, only water will save you.']] },
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
@@ -112,7 +113,13 @@ export const SCENES = {
 
 /** Short remarks that appear without stopping the game. */
 export const REMARKS = {
-  thresher: [['tansy', 'Straw rider! Get to the river, or get out of sight!'], ['brindle', 'There! Behind us. Made of straw and bad intentions.']],
+  thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
+  hooves: [
+    ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
+    ['fig', 'Big horse. BIG horse. Bushes!'], ['tansy', 'Something is coming. Into the thicket, and not a sound.'],
+  ],
+  hush: [['tansy', 'Down. Nobody breathe.'], ['brindle', 'Still as stones, now.'], ['fig', 'I am a bush. I am a bush.']],
+  ponyCover: [['brindle', 'The ponies stick out. Get down, or go deeper.'], ['tansy', 'It will see the ponies! Off, everyone off!']],
   balked: [['brindle', 'It stopped! It will not touch the water!']],
   stole: [['fig', 'The potato took an apple! THE POTATO TOOK AN APPLE!']],
   squashed: [['fig', 'Ha! Mashed!']],

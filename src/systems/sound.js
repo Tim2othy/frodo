@@ -58,8 +58,25 @@ export class Sound {
   }
 
   step(pace, riding) {
-    const loud = { sneak: 0.05, walk: 0.12, run: 0.2, trot: 0.22, gallop: 0.32 }[pace] ?? 0;
-    this.#thud(riding ? 240 : 480, loud, riding ? 0.09 : 0.06);
+    const loud = { sneak: 0.05, walk: 0.12, run: 0.2, trot: 0.09, gallop: 0.13 }[pace] ?? 0;
+    if (!riding) this.#thud(480, loud, 0.06);
+    // Small hooves: a light, dry clip-clop.
+    else for (const at of [0, 0.1]) {
+      this.#tone(at ? 620 : 780, loud * 0.32, 0.05, 'triangle', 420, at);
+      this.#thud(900, loud, 0.04, at);
+    }
+  }
+
+  /**
+   * One pair of a straw horse's hoofbeats: deep, heavy, and heard from far away.
+   * @param {number} near 1 beside you, 0 out of earshot @param {number} pan -1 left, 1 right
+   */
+  hooves(near, pan) {
+    const loud = near ** 1.4;
+    for (const at of [0, 0.11]) {
+      this.#tone(at ? 118 : 138, 0.85 * loud, 0.17, 'triangle', 58, at, pan);
+      this.#thud(260 + 900 * near * near, 1.7 * loud, 0.13, at, pan);
+    }
   }
 
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
@@ -113,7 +130,16 @@ export class Sound {
     return gain;
   }
 
-  #tone(frequency, loud, seconds, type, glideTo = null, delay = 0) {
+  /** Where a sound goes: straight on, or to one side. */
+  #out(pan) {
+    if (!pan) return this.muffle;
+    const panner = this.context.createStereoPanner();
+    panner.pan.value = pan;
+    panner.connect(this.muffle);
+    return panner;
+  }
+
+  #tone(frequency, loud, seconds, type, glideTo = null, delay = 0, pan = 0) {
     if (!this.context) return;
     const at = this.context.currentTime + delay;
     const voice = this.context.createOscillator();
@@ -124,12 +150,12 @@ export class Sound {
     gain.gain.setValueAtTime(0, at);
     gain.gain.linearRampToValueAtTime(loud, at + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-    voice.connect(gain).connect(this.muffle);
+    voice.connect(gain).connect(this.#out(pan));
     voice.start(at);
     voice.stop(at + seconds + 0.02);
   }
 
-  #thud(frequency, loud, seconds, delay = 0) {
+  #thud(frequency, loud, seconds, delay = 0, pan = 0) {
     if (!this.context) return;
     const at = this.context.currentTime + delay;
     const source = this.context.createBufferSource();
@@ -140,7 +166,7 @@ export class Sound {
     const gain = this.context.createGain();
     gain.gain.setValueAtTime(loud, at);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
-    source.connect(filter).connect(gain).connect(this.muffle);
+    source.connect(filter).connect(gain).connect(this.#out(pan));
     source.start(at, Math.random() * 2);
     source.stop(at + seconds + 0.02);
   }

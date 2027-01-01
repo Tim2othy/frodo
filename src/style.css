@@ -19,14 +19,8 @@ html, body { height: 100%; overflow: hidden; background: #1c2430; color: var(--c
 #dial { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: linear-gradient(#5d9bd0 50%, #1a2140 50%); position: relative; }
 #sun { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
 .bottom-left { bottom: 24px; left: 26px; }
-#hearts { display: flex; gap: 5px; }
-#hearts i { width: 21px; height: 19px; background: var(--red); clip-path: path('M10.5 19C4 13.500 0 10 0 5.500A5.300 5.300 0 0 1 10.500 3.800 5.300 5.300 0 0 1 21 5.500C21 10 17 13.500 10.500 19Z'); transition: background 0.3s; }
-#hearts i.lost { background: rgba(246, 234, 208, 0.22); }
 #apples { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
 #apples::before { content: ''; width: 15px; height: 14px; border-radius: 48% 48% 50% 50%; background: #d8402f; box-shadow: inset -3px -2px 0 rgba(80, 10, 10, 0.3); }
-#breath { width: 74px; height: 4px; border-radius: 3px; background: rgba(246, 234, 208, 0.2); opacity: 0; transition: opacity 0.4s; }
-#breath.used { opacity: 1; }
-#breath i { display: block; height: 100%; border-radius: 3px; background: var(--cream); }
 .bottom-right { bottom: 20px; right: 24px; }
 #charm { display: grid; justify-items: center; gap: 1px; font-size: 12px; opacity: 0.8; }
 #charm svg { width: 58px; }

@@ -1,6 +1,7 @@
 /** Keyboard and mouse, turned into named actions that can be rebound. */
 
 const KEYS_STORED_AT = 'mothwander.keys';
+const DOUBLE_TAP_MS = 320;
 
 export const ACTIONS = {
   up: { label: 'Walk forward', keys: ['ArrowUp', 'KeyW'] },
@@ -34,6 +35,8 @@ export class Input {
     this.held = new Set();
     this.pressed = new Set();
     this.drag = { x: 0, y: 0 };
+    this.lastForward = -Infinity;
+    this.dash = false;
     /** Set while the menu waits for a key. Receives the key's code. */
     this.capture = null;
 
@@ -67,6 +70,12 @@ export class Input {
     const y = Number(this.isHeld('up')) - Number(this.isHeld('down'));
     const length = Math.hypot(x, y) || 1;
     return { x: x / length, y: y / length };
+  }
+
+  /** True from a double tap on forward until forward is let go. */
+  get dashing() {
+    this.dash &&= this.isHeld('up');
+    return this.dash;
   }
 
   takeDrag() {
@@ -110,7 +119,13 @@ export class Input {
     }
     if (event.metaKey || event.ctrlKey) return;
     if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
-    if (!event.repeat) this.pressed.add(event.code);
+    if (!event.repeat) {
+      this.pressed.add(event.code);
+      if (this.bindings.up.includes(event.code)) {
+        this.dash = event.timeStamp - this.lastForward < DOUBLE_TAP_MS;
+        this.lastForward = event.timeStamp;
+      }
+    }
     this.held.add(event.code);
   }
 

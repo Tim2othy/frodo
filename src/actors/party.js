@@ -6,7 +6,11 @@ import { HOME } from '../world/places.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
 
 const PACE = { sneak: 2.2, walk: 4.6, run: 7.6, trot: 8.5, gallop: 13.5 };
-const RUN_SECONDS = 9;
+/** Seconds of running from fresh to worn out, and seconds to recover. */
+const RUN_SECONDS = 120;
+const RECOVER_SECONDS = 300;
+/** Worn out, you walk until this much breath is back. */
+const SECOND_WIND = 0.04;
 const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
@@ -23,7 +27,7 @@ export class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, pace: 'still', speed: 0 };
+    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
     this.friends = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     this.trail = [];
     this.riding = false;
@@ -48,8 +52,9 @@ export class Party {
   update(dt, wish, cameraYaw, { run, sneak, jump }) {
     const { hero } = this;
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
-    const running = run && moving && (this.riding || hero.breath > 0.02) && !sneak;
-    if (!this.riding) hero.breath = clamp(hero.breath + (running ? -dt / RUN_SECONDS : dt / 5), 0, 1);
+    const running = run && moving && (this.riding || !hero.winded) && !sneak;
+    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : dt / RECOVER_SECONDS), 0, 1);
+    hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;
     hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * wading : 0, 9, dt);

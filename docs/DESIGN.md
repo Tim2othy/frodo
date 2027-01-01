@@ -51,10 +51,20 @@ So it is good for a short escape and bad for a long walk.
 
 ## Dangers
 
-- **Threshers**: one at a time by day, three at night, more when moths gather. They see
-  about 60 m by day and 45 m at night, half that if you sneak, and less among trees.
-  They keep 150 m from Puddlewick and never enter water or cross the bridge. Running is
-  a little slower than they are. A pony is faster.
+- **Threshers**: they look for you from the first day. On average one comes each night,
+  fewer by day, fewer away from the road, and up to three at once when moths gather.
+  - They patrol the road and the lane. You hear their hooves up to 300 m away, louder and
+    lower than your ponies', from the side they come from.
+  - On open ground they see about 95 m by day and 62 m at night: less if you sneak or
+    stand behind trees, more if you gallop.
+  - In a thicket they find you only from 4 m if you are on foot and quiet. Ponies stick
+    out and give you away from 24 m. Running and galloping can be heard.
+  - Once one has seen you, hiding hardly helps, and nothing outruns it: it does 16.5 m/s,
+    a galloping pony 13.5, you 7.6. Water is the way out. They never enter it or cross
+    the bridge. The necklace buys some seconds.
+  - They keep 150 m from Puddlewick.
+- **Thickets** line the road on both sides and fill the woods, so there is nearly always
+  one within 20 m.
 - **The Creepwood**: five seconds deep inside, and a ring of trees starts to close. They
   move when you look away and get bolder with time. Turn back near the edge
   and you get out. From the middle you don't: the trees close, Marrable cuts you free,
@@ -62,8 +72,14 @@ So it is good for a short escape and bad for a long walk.
 - **Bandits**: pay three apples, run, or vanish and scare them off.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them.
 
-You have three hearts. At zero you wake where you last slept, two apples poorer.
+You can take three hits. Nothing on screen counts them. After the third you wake where you last slept, two apples poorer.
 Nothing else is lost.
+
+## Running
+
+You walk unless you double-tap forward or hold Shift. Fresh, you can run for two minutes.
+It takes five minutes to recover fully, and any part of that counts. There is no bar: below
+a fifth of your breath the edges of the picture turn a little blue. Worn out, you walk.
 
 ## Rest
 

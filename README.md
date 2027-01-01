@@ -17,7 +17,7 @@ game. It needs no installation, no server and no internet connection.
 | --- | --- |
 | Walk | Arrow keys or WASD |
 | Jump | Space |
-| Run | Shift |
+| Run | Double-tap forward, or hold Shift |
 | Sneak | C |
 | Talk, pick apples, sleep, choose | E or Enter |
 | Put the moth necklace on or off | N |
@@ -35,8 +35,10 @@ The game saves by itself, in the browser.
 - **Go anywhere.** Town is green and safe. The further you go, the barer it gets.
 - **The necklace hides you, but it calls moths.** After a while the moths show
   hunters where you are. Take it off and they drift away.
-- **Threshers** are scarecrows on straw horses. They are faster than you on foot, and
-  they never cross water. Get over the river, get out of sight, or ride.
+- **Threshers** are scarecrows on straw horses, and they are looking for you. You hear
+  them from far off. Get into a thicket, off your pony, and keep still. Once one has
+  seen you, only water will save you.
+- **You tire.** Run too long and the edges of the picture turn blue.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.
