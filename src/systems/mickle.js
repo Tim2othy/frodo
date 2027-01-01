@@ -50,7 +50,8 @@ export class Mickle {
    */
   update(dt, hero, found, calm) {
     const news = { near: null, stream: false, creak: false };
-    const near = calm && BRIDGES.find((bridge) => bridge.kind && !this.noticed.has(bridge.kind) && distance(bridge, hero) < NOTICED);
+    const near = calm && BRIDGES.find((bridge) => bridge.kind && !this.noticed.has(bridge.kind)
+      && Math.min(distance(bridge, hero), distance(placeById(PLACE_OF[bridge.kind]), hero)) < NOTICED);
     if (near) {
       this.noticed.add(near.kind);
       if (!found.has(PLACE_OF[near.kind])) news.near = near.kind;
