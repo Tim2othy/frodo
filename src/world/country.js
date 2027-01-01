@@ -42,7 +42,7 @@ export function createCountry(seed) {
   const near = (x, z, reach = 90) => levelSpot({ x, z }, reach, rng);
   /** A spot for a house. No road may run over it or round its back. */
   const site = (x, z) => {
-    const place = near(x, z, 115);
+    const place = near(x, z, 85);
     surveyor.close(place, 46);
     return place;
   };
@@ -78,7 +78,7 @@ export function createCountry(seed) {
   const north = near(rng.range(-60, 130), rng.range(-460, -380));
   const south = near(rng.range(90, 230), rng.range(360, 440));
   const west = near(rng.range(-680, -520), rng.range(-170, 190));
-  const sitters = site(rng.range(60, 300), rng.range(600, 720));
+  const sitters = site(rng.range(60, 300), rng.range(640, 730));
   connect(gate.east, east, 'big');
   connect(east, landing(BRIDGE, -1), 'big');
   connect(gate.south, south, 'big');
@@ -94,6 +94,7 @@ export function createCountry(seed) {
   connect(north, { x: FALLS.x - 50, z: FALLS.z + 40 }, 'small');
 
   // Over the river: the main road swings from side to side on its way to the mountains
+  const forge = site(rng.range(1080, 1240), rng.range(660, 820));
   const first = near(rng.range(790, 850), BRIDGE.z + rng.range(-70, 70), 60);
   const turn = rng.chance(0.5) ? 1 : -1;
   const swing = [[1290, 260, 400], [1860, 320, 760], [2460, 340, 800], [3060, 260, 620]];
@@ -104,7 +105,6 @@ export function createCountry(seed) {
   lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
 
   // From the ferry: a quieter way, further south
-  const forge = site(rng.range(1010, 1230), rng.range(660, 820));
   const ferryside = near(rng.range(830, 930), FERRY.z + rng.range(-60, 60), 60);
   const lower = [[1560, 800, 1050], [2250, 800, 1250], [2900, 750, 1150]].map(([x, a, b]) => near(x + rng.range(-110, 110), rng.range(a, b)));
   connect(landing(FERRY, 1), ferryside, 'big');
