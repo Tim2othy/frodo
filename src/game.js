@@ -187,7 +187,7 @@ export class Game {
     this.terrain.update(this.#eye(), 1);
     this.scatter.update(party.hero.x, party.hero.z);
     this.#menuKeys();
-    if (this.dialogue.open) this.dialogue.update(dt, input);
+    this.dialogue.update(dt, input);
     if (this.mode === 'play') this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);

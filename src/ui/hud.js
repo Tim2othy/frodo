@@ -7,6 +7,8 @@ import { GOODS, POCKET_ROOM, SADDLE_ROOM } from '../systems/bag.js';
 import { PLACES } from '../world/places.js';
 
 const LETTERS_PER_SECOND = 55;
+/** For so many seconds after a talk, and when choices appear, one press too many does nothing. */
+const TALK_PAUSE = 0.3;
 const START_OVER = 'Lose your old journey? Click again';
 const $ = (selector) => document.querySelector(selector);
 
@@ -142,6 +144,7 @@ export class Hud {
 /** Runs one script at a time and reports the chosen effect. */
 export class Dialogue {
   script = null;
+  pause = 0;
 
   constructor(onLetter) {
     this.onLetter = onLetter;
@@ -169,16 +172,12 @@ export class Dialogue {
     return new Promise((done) => { this.done = done; });
   }
 
+  /** Also runs for a moment after a talk, to keep its last key presses from starting another. */
   update(dt, input) {
+    if (this.open && !this.ready) this.#type(dt);
+    this.pause = Math.max(0, this.pause - dt);
+    if (this.pause) for (const action of ['interact', 'jump']) input.wasPressed(action);
     if (!this.open) return;
-    if (!this.ready) {
-      const before = Math.floor(this.letters);
-      this.letters += dt * LETTERS_PER_SECOND;
-      const text = this.script.lines[this.at][1];
-      this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
-      if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
-      if (this.letters >= text.length) this.#finishLine();
-    }
     const buttons = [...this.box.querySelectorAll('.choices button')];
     if (buttons.length) {
       const move = Number(input.wasPressed('down')) - Number(input.wasPressed('up'));
@@ -186,6 +185,15 @@ export class Dialogue {
       buttons.forEach((button, i) => button.classList.toggle('chosen', i === this.pick));
       if (input.wasPressed('interact')) buttons[this.pick].click();
     } else if (input.wasPressed('interact') || input.wasPressed('jump')) this.advance();
+  }
+
+  #type(dt) {
+    const before = Math.floor(this.letters);
+    this.letters += dt * LETTERS_PER_SECOND;
+    const text = this.script.lines[this.at][1];
+    this.box.querySelector('.line').textContent = text.slice(0, Math.floor(this.letters));
+    if (Math.floor(this.letters / 3) > Math.floor(before / 3)) this.onLetter();
+    if (this.letters >= text.length) this.#finishLine();
   }
 
   advance() {
@@ -218,6 +226,7 @@ export class Dialogue {
       this.box.classList.add('ready');
       return;
     }
+    this.pause = TALK_PAUSE;
     this.box.querySelector('.choices').replaceChildren(...this.script.choices.map((choice) => {
       const button = element('button', choice.label);
       button.addEventListener('click', () => this.#choose(choice));
@@ -235,6 +244,7 @@ export class Dialogue {
 
   #close() {
     this.script = null;
+    this.pause = TALK_PAUSE;
     this.box.hidden = true;
     this.done(this.effect);
   }
