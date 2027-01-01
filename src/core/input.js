@@ -12,6 +12,7 @@ export const ACTIONS = {
   run: { label: 'Run', keys: ['ShiftLeft', 'ShiftRight'] },
   sneak: { label: 'Sneak', keys: ['KeyC'] },
   interact: { label: 'Talk or use', keys: ['KeyE', 'Enter'] },
+  swing: { label: 'Swing sword', keys: ['KeyF'] },
   necklace: { label: 'Necklace', keys: ['KeyN'] },
   pony: { label: 'Ponies', keys: ['KeyP'] },
   rest: { label: 'Make camp', keys: ['KeyB'] },

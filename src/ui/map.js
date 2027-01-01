@@ -97,7 +97,7 @@ export class WorldMap {
     this.draw();
   }
 
-  /** @param {{hero, found:Set<string>, friendsWait:boolean, ponies:{x,z}|null}} marks what to show besides the land */
+  /** @param {{hero, found:Set<string>, friendsWait:boolean, ponies:{x,z}|null, hunch:{x,z,far:number}|null}} marks what to show besides the land */
   open(marks) {
     Object.assign(this, marks);
     const { hero } = marks;
@@ -237,6 +237,7 @@ export class WorldMap {
       const { x: cx, z: cz } = placeById('cottage');
       this.#mark(g, cx, cz, 'your friends are here', -24);
     }
+    if (this.hunch) this.#guess(g, this.hunch);
     if (this.ponies) this.#mark(g, this.ponies.x, this.ponies.z, 'ponies', -14);
     if (this.knows(1900, roadZ(1900))) this.#label(g, 'The Bare Acres', ...this.#at(1950, roadZ(1950) + 190), 18);
   }
@@ -252,6 +253,25 @@ export class WorldMap {
     g.arc(wx, wy, Math.max(2, 1.4 * this.view.scale), 0, 7);
     g.stroke();
     if (this.view.scale > 1.2) this.#label(g, 'home', ...this.#at(HOME.x, HOME.z + 9), 12);
+  }
+
+  /** Somewhere you only know roughly: a smudge that is darkest where it most likely is. */
+  #guess(g, { x, z, far }) {
+    const [px, py] = this.#at(x, z);
+    const reach = far * this.view.scale;
+    const smudge = g.createRadialGradient(px, py, 0, px, py, reach);
+    smudge.addColorStop(0, 'rgba(122, 74, 34, 0.34)');
+    smudge.addColorStop(0.6, 'rgba(122, 74, 34, 0.15)');
+    smudge.addColorStop(1, 'rgba(122, 74, 34, 0)');
+    g.fillStyle = smudge;
+    g.fillRect(px - reach, py - reach, reach * 2, reach * 2);
+    g.setLineDash([4, 6]);
+    g.strokeStyle = FADED;
+    g.beginPath();
+    g.arc(px, py, reach * 0.8, 0, 7);
+    g.stroke();
+    roof(g, px, py - 2, 8);
+    this.#label(g, 'a smith, about here?', px, py + 24, 14);
   }
 
   /** A note in red ink, as if you had added it yourself. */

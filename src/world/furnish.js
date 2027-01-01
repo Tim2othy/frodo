@@ -80,6 +80,12 @@ export function furnish(batches) {
   put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
 
+  // Clinker Forge
+  const forge = placeById('forge');
+  hut(forge.x, forge.z, 0, 1.1, 0.4);
+  put('anvil', forge.x + 4.6, forge.z + 3.6, 0.9, 1, 0.5);
+  fire(forge.x + 6.4, forge.z + 2.2);
+
   // Halfway Hut
   const halfway = placeById('halfway');
   hut(halfway.x, halfway.z, 1, 1, 0.2);

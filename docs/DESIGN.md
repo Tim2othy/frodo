@@ -21,6 +21,7 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 - **Fig**: mushroom hat. Says what everyone is thinking.
 - **Marrable the Pruner**: keeps the Creepwood in shape with very large shears.
 - **Hodge, Wilma, Orrin, Sedge**: neighbours in Puddlewick, each with useful advice.
+- **Wendle Clinker**: a smith with four spare swords.
 - **Quill**: the hermit at Halfway Hut, who knew the aunt.
 - **Ha'penny Joss**: runs a three-person toll that is not a real toll.
 
@@ -37,6 +38,7 @@ About 7 km from the sea in the west to the mountains in the east.
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
 | Kettle Cottage | 0.7 km east, over the bridge | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
+| Clinker Forge | 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
 | Ha'penny Camp | 1.5 km east | Bandits |
 | Halfway Hut | 2.4 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
@@ -74,11 +76,19 @@ So it is good for a short escape and bad for a long walk.
   move when you look away and get bolder with time. Turn back near the edge
   and you get out. From the middle you don't: the trees close, Marrable cuts you free,
   and the wood leaves you alone for good. Ponies refuse to go in.
-- **Bandits**: pay three apples, run, or vanish and scare them off.
-- **Grubkins**: packs of three at night. Each steals one apple. Jump on them.
+- **Bandits**: pay three apples, run, vanish and scare them off, or fight.
+- **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
 You can take three hits. Nothing on screen counts them. After the third you wake where you last slept, two apples poorer.
 Nothing else is lost.
+
+## Swords
+
+The smith lends you four short swords. They do nothing to threshers. Against bandits a
+fight is settled by numbers: everyone picks a foe and wears them down. One bandit is a
+little stronger than one of you, so you lose alone, and also two or three against three.
+Four against three wins. You fight by yourself when close; pressing F makes you hit half
+as hard again. Friends who go down sit out the rest of the fight.
 
 ## Running
 
@@ -116,7 +126,8 @@ them within 70 m and they come. Further off, the map shows where they are.
 ## The map
 
 It starts with Puddlewick, house by house, and with hearsay in faint ink: the river, the
-Creepwood and the mountains. A red cross shows where your friends wait, until you fetch
+Creepwood and the mountains. The smith's house is a smudge: the guess is up to 190 m off
+and different in each journey, until you find the place. A red cross shows where your friends wait, until you fetch
 them. You draw the rest by walking.
 
 ## The look

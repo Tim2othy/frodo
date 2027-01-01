@@ -20,6 +20,7 @@ game. It needs no installation, no server and no internet connection.
 | Run | Double-tap forward, or hold Shift |
 | Sneak | C |
 | Talk, pick apples, sleep, choose | E or Enter |
+| Swing your sword, once you have one | F |
 | Put the moth necklace on or off | N |
 | Call the ponies and get on, or get off | P |
 | Make camp | B |
@@ -44,6 +45,8 @@ The game saves by itself, in the browser.
 - **Grubkins** come out at night to steal apples. Jump on them.
 - **Fetch your friends first.** Two of them and the ponies are at a cottage over the
   river. It is marked on your map.
+- **Find the smith** somewhere south-east of the bridge, and you get swords. Four of you
+  can beat three bandits. Nobody can beat a Thresher.
 - **Sleep every night.** You get slower and slower without it. Camp out of the wind,
   bring three pieces of firewood, and you wake rested.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.

@@ -116,6 +116,7 @@ export const FIGURES = {
   villagerB: folk('#4f6f8f', '#d9c7a8', '#7d5240', '#2f2328', 'straw', '#dcb866'),
   villagerC: folk('#b8879a', '#f2ead8', '#e3b48e', '#a5543c', 'kerchief', '#e0b84a'),
   bandit: folk('#4a4448', '#7c3a30', '#c9966e', '#3a2c2c', 'kerchief', '#7c3a30'),
+  smith: folk('#5b4a42', '#a5543c', '#b98058', '#3a2c2c', 'kerchief', '#7c3a30'),
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
@@ -125,9 +126,10 @@ export const FIGURES = {
 /**
  * Adds a walking figure to its batches.
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
- *   walk, `swing` how far limbs move.
+ *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
+ *   `strike` runs from 1 to 0 during one blow.
  */
-export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0 }) {
+export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0 }) {
   const figure = FIGURES[name];
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
   const root = placed(x, y + bob, z, yaw, size);
@@ -137,9 +139,13 @@ export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0,
   const [sx, sy] = figure.shoulder;
   for (const side of [-1, 1]) {
     batches[`${name}.leg`].add(jointed(root, side * figure.stance, figure.hip, 0, seated ? -1.1 : side * step, seated ? side * 0.45 : 0), 1, 1, 1, alpha);
-    const lift = side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
-    batches[`${name}.arm`].add(jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * 0.22), 1, 1, 1, alpha);
+    const armed = side > 0 && weapon && drawn;
+    const lift = armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
+    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * 0.22);
+    batches[`${name}.arm`].add(arm, 1, 1, 1, alpha);
+    if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, 1.25), 1, 1, 1, alpha);
   }
+  if (weapon && !drawn) batches[weapon].add(jointed(body, 0.16, 0.86, -0.24, 0, 2.55), 1, 1, 1, alpha);
 }
 
 /** Adds a pony or a Thresher, which both trot on four legs. */

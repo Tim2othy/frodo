@@ -4,6 +4,7 @@ import { TAU, damp, dampAngle, distance } from '../core/math.js';
 import { STRIDE, poseFigure } from '../actors/figures.js';
 import { TOWN, creep, deepWater, ground } from '../world/land.js';
 import { placeById } from '../world/places.js';
+import { Skirmish } from './skirmish.js';
 
 function walk(who, to, speed, dt) {
   const gap = distance(who, to);
@@ -18,10 +19,11 @@ function walk(who, to, speed, dt) {
 }
 
 export class Bandits {
-  /** waiting, talking, chasing, fleeing, friendly */
+  /** waiting, talking, chasing, fighting, fleeing, friendly */
   mood = 'waiting';
   timer = 0;
   wait = 0;
+  skirmish = null;
 
   constructor() {
     const camp = placeById('camp');
@@ -33,14 +35,15 @@ export class Bandits {
     });
   }
 
-  /** @returns {null|'stop'|'hit'} */
+  /** @returns {null|'stop'|'hit'|'clash'|'wounded'|'won'} */
   update(dt, hero, hidden) {
     this.wait = Math.max(0, this.wait - dt);
     const gap = distance(hero, this.camp);
     if (gap > 160) {
-      if (this.mood === 'chasing' || this.mood === 'fleeing') this.#sitDown();
+      if (['chasing', 'fleeing', 'fighting'].includes(this.mood)) this.#sitDown();
       return null;
     }
+    if (this.mood === 'fighting') return this.#fight(dt, hero, gap);
     if (this.mood === 'waiting' && gap < 19 && !hidden) {
       this.mood = 'talking';
       return 'stop';
@@ -73,8 +76,41 @@ export class Bandits {
     this.timer = 0;
   }
 
+  /** @param {{x,z}[]} people you first, then your friends */
+  fight(people) {
+    this.mood = 'fighting';
+    this.skirmish = new Skirmish(people, this.gang);
+  }
+
+  #fight(dt, hero, gap) {
+    const { skirmish } = this;
+    const { clash, wounded } = skirmish.update(dt);
+    for (const one of skirmish.gang) {
+      const foe = skirmish.foeOf(one)?.body ?? hero;
+      const beaten = one.health <= 0;
+      if (beaten) walk(one.body, { x: one.body.x * 2 - hero.x, z: one.body.z * 2 - hero.z }, 6.5, dt);
+      else if (distance(one.body, foe) > 1.25) walk(one.body, foe, 4.4, dt);
+      else {
+        one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 9, dt);
+        one.body.swing = damp(one.body.swing, 0, 8, dt);
+      }
+    }
+    if (skirmish.won) {
+      this.skirmish = null;
+      this.flee();
+      return 'won';
+    }
+    if (gap > 60) this.#sitDown();
+    return wounded ? 'wounded' : clash ? 'clash' : null;
+  }
+
   flee() {
     this.mood = 'fleeing';
+  }
+
+  /** Ends any chase or fight. */
+  calm() {
+    if (['chasing', 'fighting'].includes(this.mood)) this.#sitDown();
   }
 
   befriend() {
@@ -83,12 +119,16 @@ export class Bandits {
 
   draw(batches, hero) {
     if (distance(hero, this.camp) > 260) return;
-    for (const bandit of this.gang) poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12 });
+    this.gang.forEach((bandit, i) => {
+      const strike = this.skirmish?.gang[i].swing ?? 0;
+      poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12, weapon: 'stick', drawn: this.mood === 'fighting' || this.mood === 'chasing', strike });
+    });
   }
 
   #sitDown() {
     this.mood = this.mood === 'fleeing' ? 'friendly' : 'waiting';
     for (const bandit of this.gang) Object.assign(bandit, bandit.seat);
+    this.skirmish = null;
     this.wait = 30;
   }
 }
@@ -128,6 +168,13 @@ export class Grubkins {
       this.rest = 70;
     }
     return news;
+  }
+
+  /** Swats one that is close in front of you. */
+  strike(hero) {
+    const grub = this.pack.find((one) => distance(one, hero) < 1.9);
+    if (grub) this.pack = this.pack.filter((one) => one !== grub);
+    return Boolean(grub);
   }
 
   draw(batches) {

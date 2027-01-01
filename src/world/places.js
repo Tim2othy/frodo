@@ -19,6 +19,8 @@ export const PLACES = [
     text: 'The trees here move when nobody is looking.' },
   { id: 'camp', name: "Ha'penny Camp", ...onRoad(1480, 15), radius: 22, icon: 'camp',
     text: 'Three bandits, one pot, no manners.' },
+  { id: 'forge', name: 'Clinker Forge', x: 1100, z: 700, radius: 28, icon: 'hut',
+    text: 'You can hear the hammer before you see the smoke.' },
   { id: 'halfway', name: 'Halfway Hut', ...onRoad(2450, -17), radius: 26, icon: 'hut',
     text: 'The last lit window before the mountains.' },
   { id: 'bench', name: 'Gull Bench', x: -1425, z: 130, radius: 24, icon: 'bench',

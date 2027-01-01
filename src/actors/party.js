@@ -140,17 +140,24 @@ export class Party {
     this.hero.grounded = false;
   }
 
-  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0 }) {
+  /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
+  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
     const riders = [{ name: 'pell', ...this.hero, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
-    riders.forEach((rider) => {
+    riders.forEach((rider, i) => {
+      const fighter = arms.fighters?.[i];
+      const weapon = arms.armed ? 'sword' : null;
       if (!this.riding) {
-        poseFigure(batches, rider.name, { ...rider, wave: rider.name === talkingTo ? time : 0 });
+        const down = fighter && fighter.health <= 0;
+        poseFigure(batches, rider.name, {
+          ...rider, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
+          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), strike: fighter?.swing ?? (i ? 0 : arms.strike),
+        });
         return;
       }
       poseMount(batches, this.herd.of(rider.name).look, { ...rider, size: 0.95 });
       const bounce = Math.abs(Math.sin(rider.stride)) * 0.1 * rider.swing;
-      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true });
+      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon });
     });
   }
 
@@ -257,7 +264,7 @@ export class Party {
       const before = { x: friend.x, z: friend.z };
       // Close by they glide into place. From further off they walk or hurry.
       const gap = distance(friend, to);
-      const pace = this.stations ? PACE.walk * 0.6 : Math.max(CATCH_UP, this.hero.speed * 1.5);
+      const pace = this.stations ? to.pace ?? PACE.walk * 0.6 : Math.max(CATCH_UP, this.hero.speed * 1.5);
       const share = Math.min(1 - Math.exp(-9 * dt), gap ? (pace * dt) / gap : 1);
       friend.x += (to.x - friend.x) * share;
       friend.z += (to.z - friend.z) * share;
