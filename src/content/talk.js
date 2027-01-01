@@ -71,6 +71,7 @@ export const SMITH = { id: 'smith', look: 'smith', talk: [
 export const FRIEND_TALK = [
   { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
+  { id: 'wolvesNow', repeat: true, when: (c) => c.wolves, lines: [['tansy', 'Do not run. Stay close and walk. They want somebody who is by themselves.']] },
   { id: 'mothsNow', repeat: true, when: (c) => c.moths > 0.5, lines: [['brindle', "You're wearing half the moths in the county. Take it off before something follows them."]] },
   { id: 'hurt', repeat: true, when: (c) => c.hearts < 2, lines: [['tansy', "You're bleeding on your good poncho. Sit, eat an apple, and don't argue."]] },
   { id: 'prunedTalk', when: (c) => c.flags.pruned, lines: [['fig', 'The tree touched my hat.'], ['brindle', 'It was a very small touch.'], ['fig', 'It was a DELIBERATE touch.']] },
@@ -79,6 +80,7 @@ export const FRIEND_TALK = [
   { id: 'sitters', when: (c) => c.place === 'sitters', lines: [['brindle', 'They lean in. See? As if the sixth one just left.'], ['fig', 'What if we are the sixth one?']] },
   { id: 'falls', when: (c) => c.place === 'falls', lines: [['tansy', 'Say something clever, quick, before we all need to pee.']] },
   { id: 'unhedged', when: (c) => c.wilds > 0.6, lines: [['brindle', 'No hedges. No chimneys. I keep listening for a dog.'], ['tansy', "We'll make our own noise. Fig, sing something."], ['fig', 'I only know the one about the turnip.']] },
+  { id: 'deepWood', when: (c) => c.deepWood > 0.5, lines: [['brindle', 'These trees are older than soup.'], ['tansy', 'Wolves live in woods like this. The deeper in, the more of them. A fire keeps them off, and so does the edge of the trees.'], ['fig', 'I would like to see the edge of the trees.']] },
   { id: 'mountains', when: (c) => c.x > 3300, lines: [['fig', 'They got bigger.'], ['brindle', 'That is how walking toward things works.'], ['fig', 'I do not like how much bigger.']] },
   { id: 'nightTalk', when: (c) => c.night, lines: [['tansy', 'If we camp, we camp early. If we walk, we walk quiet.']] },
   { id: 'river', when: (c) => c.place === 'bridge', lines: [['brindle', 'If one of those straw things comes, get across. Any water will do. Wet straw falls off the bone. If it has bones.']] },
@@ -167,6 +169,17 @@ export const REMARKS = {
   full: [['tansy', 'Your pockets are full.'], ['brindle', 'No more room. The ponies could carry it.']],
   hush: [['tansy', 'Down. Nobody breathe.'], ['brindle', 'Still as stones, now.'], ['fig', 'I am a bush. I am a bush.']],
   ponyCover: [['brindle', 'The ponies stick out. Get down, or go deeper.'], ['tansy', 'It will see the ponies! Off, everyone off!']],
+  howl: [
+    ['tansy', 'Wolves. Two of them, talking. Stay close.'], ['brindle', 'That was a howl. And that was somebody answering it.'],
+    ['fig', 'That dog is very sad. And very big.'], ['tansy', 'Hear that? We should think about getting out of these trees.'],
+  ],
+  wolves: [
+    ['tansy', "There, between the trees. Don't run. Close up, all of us."], ['brindle', 'They are walking round us. Slowly now. Nobody run.'],
+    ['fig', 'Dogs! No. Not dogs. NOT DOGS.'],
+  ],
+  wolvesGone: [['tansy', "They've gone. They have easier suppers somewhere."], ['brindle', 'Off they go. I have never been so glad to be poor eating.'], ['fig', 'I looked at one and it left. It was my face.']],
+  bitten: [['tansy', "It bit you! Get up, and don't run!"], ['brindle', 'Your sleeve! Is the rest of you still in it? Come here, close to us.'], ['fig', 'It BIT Pell! That is not allowed!']],
+  smelled: [['brindle', "Take it off, Pell. They don't need to see you. They can smell you."], ['tansy', "That won't help. Wolves go by the nose, and you smell of apples."], ['fig', 'They can smell you. I can smell you.']],
   balked: [['brindle', 'It stopped! It will not touch the water!'], ['tansy', 'It stopped! It will not touch the water!']],
   stole: [['fig', 'The potato took an apple! THE POTATO TOOK AN APPLE!']],
   squashed: [['fig', 'Ha! Mashed!']],

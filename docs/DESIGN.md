@@ -76,6 +76,17 @@ So it is good for a short escape and bad for a long walk.
   move when you look away and get bolder with time. Turn back near the edge
   and you get out. From the middle you don't: the trees close, Marrable cuts you free,
   and the wood leaves you alone for good. Ponies refuse to go in.
+- **Wolves** live in deep forest: the deeper and wilder, the more of them. Where it is deepest
+  a pack finds you about every six minutes by day, every three or four at night.
+  - Two howls come first, one answering the other. Then two to four of them pace around you
+    at 18 to 30 m, closer where bushes hide you. Some howls mean nothing.
+  - Running draws them in, and so does being few, tired or hurt. Four who stay close and walk
+    mostly get away without a bite. Alone, or running in the dark, you get one or two.
+  - One darts in at a time, after a growl. Swing your sword as it comes: it yelps and runs.
+    When two have run, the rest give up. Armed friends stop one now and then.
+  - They keep 14 m from a fire and never leave the trees. On foot you can't outrun them, on a
+    pony you can, if you have a road.
+  - They go by smell, so the necklace doesn't help. They are never killed.
 - **Bandits**: pay three apples, run, vanish and scare them off, or fight.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
