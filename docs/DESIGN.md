@@ -67,6 +67,14 @@ grass; tracks are narrow and patchy. Roads wind round hills and avoid bogs where
   between them you sink: eight seconds standing still, fifteen walking. Your friends pull
   you out, which costs a heart and all your breath. Riders hardly ever come near.
 
+- Every kind of tree has a place it likes best: apple trees in orchards near home, oaks in
+  meadows, birches at the edge of a wood, firs in the wild and high up, willows by water, and
+  now and then a giant in old forest. Each grows in groups, and no two look alike.
+- Under them grow ferns, toadstools, brambles, gorse, heather and reeds, each on its own kind
+  of ground.
+- A bush never stops you. Walk straight at one and you slide round it, up to 0.9 m to the side
+  on foot and half as much on a pony.
+
 How fast you get on, compared with a road:
 
 | | On foot | On a pony | A rider |
@@ -113,7 +121,7 @@ So it is good for a short escape and bad for a long walk.
   and you get out. From the middle you don't: the trees close, Marrable cuts you free,
   and the wood leaves you alone for good. Ponies refuse to go in.
 - **Wolves** live in deep forest: the deeper and wilder, the more of them. Where it is deepest
-  a pack finds you about every six minutes by day, every three or four at night.
+  a pack finds you about every eleven minutes by day and every five at night.
   - Two howls come first, one answering the other. Then two to four of them pace around you
     at 18 to 30 m, closer where bushes hide you. Some howls mean nothing.
   - Running draws them in, and so does being few, tired or hurt. Four who stay close and walk
@@ -126,8 +134,8 @@ So it is good for a short escape and bad for a long walk.
 - **Bandits**: pay three apples, run, vanish and scare them off, or fight.
 - **Grubkins**: packs of three at night. Each steals one apple. Jump on them, or swat them.
 
-You can take three hits. Nothing on screen counts them. After the third you wake where you last slept, two apples poorer.
-Nothing else is lost.
+You can take three hits. Nothing on screen counts them. After the third you wake where you
+last slept, two apples poorer. Nothing else is lost.
 
 ## Swords
 
@@ -182,8 +190,8 @@ give you something once a day when you have almost nothing left.
 
 Your pockets hold six things, the saddlebags 24. Saddlebags are on the ponies, so you need
 to stand near one. Each friend's pack holds four, food only, and is at hand while they are
-with you. Nothing on screen counts any of it: open the bag to look. Apples come from apple trees, firewood from other trees when you stand
-still beside them, each tree once a day.
+with you. Nothing on screen counts any of it: open the bag to look. Apples come from apple
+trees, firewood from other trees when you stand still beside them, each tree once a day.
 
 ## Ponies
 
@@ -219,6 +227,9 @@ ponies graze, until you fetch them. You draw the rest by walking.
 
 - A picture about 300 lines high, scaled up without smoothing, with dark outlines,
   ordered dithering and few colour steps.
+- Trees are grown, not stamped: a trunk forks into limbs, limbs into twigs, and leaves sit
+  where they end. The shader bends, twists and bulges every single plant its own way.
+- Nights are dark but never black: some moonlight falls through the leaves.
 - Warm, soft colours near home; moss, heather and dark firs in the east; lamps and windows
   at night.
 - The interface is small, serif and quiet. The map is ink on old paper.

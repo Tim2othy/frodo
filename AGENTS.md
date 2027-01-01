@@ -33,7 +33,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/going.js` | How much greenery and bog slow you down |
 | `src/world/places.js` | Named places, your house, huts and lamps |
 | `src/world/cover.js` | Thickets, and how well a spot hides you |
-| `src/world/models.js`, `raft.js` | Shapes of trees, huts and landmarks; of the ferry |
+| `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
+| `src/world/models.js`, `raft.js` | Shapes of huts, rocks and landmarks; of the ferry |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
 | `src/actors/` | Figures, the party's movement, and the ponies |
@@ -56,6 +57,10 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 - After a change to `land.js`, `roads.js` or `country.js`, try many seeds, not one.
 - Draw repeated things through one `Batch`. Avoid new draw calls per object.
 - `sway` above 1.5 marks grass: it gets flat light and no outline.
+- Plants come in three levels of detail, and the shader bends each one differently (`WARP`).
+  The densest forest draws about 850,000 triangles. Keep it under 900,000.
+- Things near a point (`solidsNear`) have `solid`, a radius nobody enters, or `soft`, a radius
+  within which a bush turns you aside. Check which one you mean.
 
 ## Checking a change
 
