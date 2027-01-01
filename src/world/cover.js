@@ -8,9 +8,6 @@ import { PLACES } from './places.js';
 const FROM_TOWN = 95;
 const open = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
 
-/** Reeds stand around the pools of a bog. They hide you too. */
-export const REEDS = 0.3;
-
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 export function thicket(x, z) {
   if (Math.hypot(x - TOWN.x, z - TOWN.z) < FROM_TOWN || riverDistance(x, z) < 20 * riverWidth(z)) return 0;

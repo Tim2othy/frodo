@@ -1233,9 +1233,6 @@ const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6]];
 const FROM_TOWN = 95;
 const open = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
 
-/** Reeds stand around the pools of a bog. They hide you too. */
-const REEDS = 0.3;
-
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 function thicket(x, z) {
   if (Math.hypot(x - TOWN.x, z - TOWN.z) < FROM_TOWN || riverDistance(x, z) < 20 * riverWidth(z)) return 0;
@@ -4808,6 +4805,19 @@ function createCountry(seed) {
   const lay = (points, size) => surveyor.lay(points, size, level);
   const connect = (from, to, size, share) => surveyor.connect(from, to, size, level, share);
   const near = (x, z, reach = 90) => levelSpot({ x, z }, reach, rng);
+  /** A spot for a house. No road may run over it or round its back. */
+  const site = (x, z) => {
+    const place = near(x, z, 115);
+    surveyor.close(place, 46);
+    return place;
+  };
+  /** A track that ends at the door of such a house. */
+  const approach = (from, place, door) => {
+    place.yaw = Math.atan2(from.x - place.x, from.z - place.z);
+    const end = beside(place, 0, 52);
+    lay([beside(place, 0, door), end], 'small');
+    connect(from, end, 'small');
+  };
   /** Where a crossing meets the road on its west (-1) or east (1) side. */
   const landing = (crossing, side) => onCrossing(crossing, side * crossing.landing);
 
@@ -4833,7 +4843,7 @@ function createCountry(seed) {
   const north = near(rng.range(-60, 130), rng.range(-460, -380));
   const south = near(rng.range(90, 230), rng.range(360, 440));
   const west = near(rng.range(-680, -520), rng.range(-170, 190));
-  const sitters = near(rng.range(60, 300), rng.range(600, 720), 110);
+  const sitters = site(rng.range(60, 300), rng.range(600, 720));
   connect(gate.east, east, 'big');
   connect(east, landing(BRIDGE, -1), 'big');
   connect(gate.south, south, 'big');
@@ -4842,7 +4852,7 @@ function createCountry(seed) {
   connect(north, landing(ford, -1), 'small');
   connect(gate.west, west, 'small');
   connect(west, { x: -1408, z: 130 }, 'small');
-  connect(south, beside({ ...sitters, yaw: 0 }, 0, -12), 'small');
+  approach(south, sitters, 11);
   connect(east, rng.chance(0.5) ? south : north, 'small');
   connect(west, rng.chance(0.5) ? south : north, 'small');
   connect(north, near(rng.range(-500, 100), rng.range(-1500, -1150), 200), 'small');
@@ -4859,7 +4869,7 @@ function createCountry(seed) {
   lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
 
   // From the ferry: a quieter way, further south
-  const forge = near(rng.range(1010, 1230), rng.range(660, 820), 120);
+  const forge = site(rng.range(1010, 1230), rng.range(660, 820));
   const ferryside = near(rng.range(830, 930), FERRY.z + rng.range(-60, 60), 60);
   const lower = [[1560, 800, 1050], [2250, 800, 1250], [2900, 750, 1150]].map(([x, a, b]) => near(x + rng.range(-110, 110), rng.range(a, b)));
   connect(landing(FERRY, 1), ferryside, 'big');
@@ -4868,7 +4878,7 @@ function createCountry(seed) {
   connect(lower[0], lower[1], 'small');
   connect(lower[1], lower[2], 'small');
   connect(lower[2], stops[3], 'small');
-  connect(ferryside, beside({ ...forge, yaw: 0 }, 6, 14), 'small');
+  approach(ferryside, forge, 15);
 
   // And one in the north, round the Creepwood
   const upper = [[1800, -1250, -950], [2450, -1300, -850], [3000, -1150, -700]].map(([x, a, b]) => near(x + rng.range(-110, 110), rng.range(a, b)));
@@ -4894,7 +4904,7 @@ function createCountry(seed) {
   settle('ferry', onCrossing(FERRY, -FERRY.halfLength - 6));
   settle('mine', mineAt());
   settle('sitters', sitters);
-  settle('forge', { ...forge, yaw: 0.4 });
+  settle('forge', forge);
   settle('cottage', cottage);
   settle('camp', camp);
   settle('halfway', halfway);
@@ -5760,6 +5770,7 @@ class Game {
       this.begin(null);
       return;
     }
+    this.menus.loading('Growing another country', false);
     this.grow(newSeed());
     this.#reset();
     this.whenReady = () => this.begin(null);

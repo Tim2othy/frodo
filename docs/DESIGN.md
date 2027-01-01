@@ -27,25 +27,53 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 
 ## The world
 
-About 7 km from the sea in the west to the mountains in the east.
+About 7 km from the sea in the west to the mountains in the east. Every journey has its own
+country: the hills, woods, bogs and roads are grown from a number that is saved with it.
+What people say about the world is true in all of them.
 
 | Place | Where | What it is for |
 | --- | --- | --- |
 | Puddlewick | 0 km | Home. Safe, lit, full of advice |
 | Gull Bench | 1.4 km west | A view of the sea |
 | The Five Sitters | 0.6 km south | Five leaning rocks. Safe to sleep |
-| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords north and south |
+| The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords in the north and far south |
+| Dabble Ferry | 0.6 km east, 0.6 km south | The other way over, and a wide, quiet piece of river |
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
-| Kettle Cottage | 0.7 km east, over the bridge | Brindle, Fig and the ponies wait here. Safe to sleep |
+| Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
-| Clinker Forge | 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
-| Ha'penny Camp | 1.5 km east | Bandits |
-| Halfway Hut | 2.4 km east | The last safe stop |
+| Clinker Forge | about 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
+| Ha'penny Camp | by the big road, about 1.4 km east | Bandits |
+| Halfway Hut | by the big road, about 2.7 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
-| Tinker's Door | 4.7 km east | A locked copper door. A placeholder for what comes next |
+| Tinker's Door | 4.7 km east, at the end of a valley | A locked copper door. A placeholder for what comes next |
 
-The land is green near home. From about half a kilometre out it slowly turns to heath,
-then to bare ground with dead trees and stones.
+### Roads
+
+Four roads leave Puddlewick and meet each other on this side of the river. The big one goes
+over the bridge and swings north and south several times before it reaches the mountains, so
+following it is never the shortest way. Another big one goes to the ferry. Small tracks link
+them in the north and south, and some just end. Big roads have two cart ruts and a strip of
+grass; tracks are narrow and patchy. Roads wind round hills and avoid bogs where they can.
+
+### Land
+
+- Hills and round knolls, with valleys between them. Further out the hills are higher and
+  some slopes break into ledges.
+- Nothing is dead out there, only less looked after. Near home there are meadows, orchards
+  and small woods. Toward the mountains the forests are larger, older and darker.
+- Woods have levels: scattered trees, light wood, forest, deep forest. One turns into the
+  next without an edge.
+- Bogs fill some valley floors. Green humps carry you. On the dark peat and in the pools
+  between them you sink: eight seconds standing still, fifteen walking. Your friends pull
+  you out, which costs a heart and all your breath. Riders hardly ever come near.
+
+How fast you get on, compared with a road:
+
+| | On foot | On a pony | A rider |
+| --- | --- | --- | --- |
+| Thicket | 72% | 48% | 55% |
+| Deep forest | 94% | 72% | 68% |
+| Bog | 45% | 30% | 25% |
 
 ## The necklace
 
@@ -58,19 +86,25 @@ So it is good for a short escape and bad for a long walk.
 
 ## Dangers
 
-- **Threshers**: they look for you from the first day. On average one comes each night,
-  fewer by day, fewer away from the road, and up to three at once when moths gather.
-  - They patrol the road and the lane. You hear their hooves up to 300 m away, louder and
-    lower than your ponies', from the side they come from.
+- **Threshers**: they look for you from the first day.
+  - On a big road about one comes each night, and up to three at once when moths gather. By
+    day it is a third of that. On small roads and open land there are half as many, in
+    forests a third, in bogs nearly none.
+  - They patrol the roads and take turnings. You hear their hooves up to 300 m away, louder
+    and lower than your ponies', from the side they come from.
+  - They hear you too, a little: walking up to 24 m, running 42 m, a gallop 75 m, and a bit
+    further when you rustle through bushes. One that hears you stops, listens, and comes
+    slowly to where it thinks you are, which is anywhere within 20 m of you. Each further
+    sound gives it a new guess. Keep still and it soon rides on.
   - On open ground they see about 95 m by day and 62 m at night: less if you sneak or
     stand behind trees, more if you gallop.
-  - In a thicket they find you only from 4 m if you are on foot and quiet. Ponies stick
-    out and give you away from 24 m. Running and galloping can be heard.
+  - In a thicket they see you only from 4 m if you are on foot. Ponies stick out and give
+    you away from 24 m.
   - Once one has seen you, hiding hardly helps, and nothing outruns it: it does 16.5 m/s,
     a galloping pony 13.5, you 7.6. Water is the way out. They never enter it or cross
-    the bridge. The necklace buys some seconds.
+    the bridge, and the wet parts of a bog stop them too. The necklace buys some seconds.
   - They keep 150 m from Puddlewick.
-- **Thickets** line the road on both sides and fill the woods, so there is nearly always
+- **Thickets** line the roads on both sides and fill woods and bogs, so there is nearly always
   one within 20 m.
 - **The Creepwood**: five seconds deep inside, and a ring of trees starts to close. They
   move when you look away and get bolder with time. Turn back near the edge
@@ -125,16 +159,19 @@ them within 70 m and they come. Further off, the map shows where they are.
 
 ## The map
 
-It starts with Puddlewick, house by house, and with hearsay in faint ink: the river, the
-Creepwood and the mountains. The smith's house is a smudge: the guess is up to 190 m off
-and different in each journey, until you find the place. A red cross shows where your friends wait, until you fetch
-them. You draw the rest by walking.
+It starts with what everyone in Puddlewick knows: the village house by house, the roads on
+this side of the river and where they meet, the river with its bridge and ferry, and Kettle
+Cottage with the land around it. The Creepwood and the mountains are there by hearsay, in
+faint ink. The smith's house is a smudge: the guess is up to 190 m off and different in each
+journey, until you find the place. A red cross shows where your friends wait, until you
+fetch them. You draw the rest by walking.
 
 ## The look
 
 - A picture about 300 lines high, scaled up without smoothing, with dark outlines,
   ordered dithering and few colour steps.
-- Warm, soft colours near home; dry and grey in the east; lamps and windows at night.
+- Warm, soft colours near home; moss, heather and dark firs in the east; lamps and windows
+  at night.
 - The interface is small, serif and quiet. The map is ink on old paper.
 
 ## Ideas for later

@@ -140,6 +140,7 @@ export class Game {
       this.begin(null);
       return;
     }
+    this.menus.loading('Growing another country', false);
     this.grow(newSeed());
     this.#reset();
     this.whenReady = () => this.begin(null);
