@@ -1,0 +1,5 @@
+.DS_Store
+.claude/settings.local.json
+
+# Reference material, kept locally only
+data/
