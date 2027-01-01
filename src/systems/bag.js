@@ -1,53 +1,102 @@
-/** What you carry: little in your own pockets, more in the ponies' saddlebags. */
+/** What you carry: little in your own pockets, food in your friends' packs, more in the ponies' saddlebags. */
 
+/** `food` is for how many hours a thing keeps everyone going. Three good meals make a day. */
 export const GOODS = {
-  apple: { name: 'Apples', text: 'Good for bruises.' },
+  bread: { name: 'Bread', text: 'Dense. Could stop a door.', food: 7 },
+  cheese: { name: 'Hard cheese', text: 'Gets better with age, and with walking.', food: 6 },
+  cake: { name: 'Seed cake', text: 'Somebody has been at the edges.', food: 5 },
+  apple: { name: 'Apples', text: 'Small, but good for bruises.', food: 2 },
   wood: { name: 'Firewood', text: 'Three make a fire.' },
 };
-export const POCKET_ROOM = 6;
-export const SADDLE_ROOM = 24;
+/** What each friend has packed for the road. */
+const PROVISIONS = { tansy: { bread: 1, cheese: 1 }, brindle: { bread: 1, cheese: 1 }, fig: { cake: 2 } };
+/** How many things fit. A pack is for food only, and each friend has one. */
+const ROOM = { pockets: 6, pack: 4, saddle: 24 };
+/** New things go into the first store with room. Used things come out of the last one that has any. */
+export const STORES = ['pockets', 'packs', 'saddle'];
 
+const stock = (goods) => ({ ...Object.fromEntries(Object.keys(GOODS).map((item) => [item, 0])), ...goods });
 const total = (store) => Object.values(store).reduce((sum, n) => sum + n, 0);
 
 export class Bag {
-  pockets = { apple: 2, wood: 0 };
-  saddle = { apple: 0, wood: 0 };
+  pockets = stock({ apple: 2 });
+  packs = stock(PROVISIONS.tansy);
+  saddle = stock();
   /** True while a pony stands close enough to reach its bags. */
   ponies = false;
+  /** How many friends are with you. */
+  friends = 1;
+
+  /** Journeys from before there were packs: everyone has just packed. */
+  restore({ pockets, packs, saddle }, friends) {
+    Object.assign(this, { pockets: stock(pockets), packs: stock(packs), saddle: stock(saddle) });
+    if (!packs) friends.forEach((name) => this.unpack(name));
+    this.friends = friends.length;
+  }
+
+  /** A friend joins you with a full pack. */
+  unpack(name) {
+    for (const [item, many] of Object.entries(PROVISIONS[name])) this.packs[item] += many;
+  }
+
+  /** How many things a store holds. None while it is out of reach. */
+  size(store) {
+    return { pockets: ROOM.pockets, packs: this.friends * ROOM.pack, saddle: this.ponies ? ROOM.saddle : 0 }[store];
+  }
+
+  used(store) {
+    return total(this[store]);
+  }
+
+  /** True if this could go in there, as soon as there is room. */
+  suits(store, item) {
+    return this.size(store) > 0 && (store !== 'packs' || Boolean(GOODS[item].food));
+  }
+
+  space(store, item) {
+    return this.suits(store, item) ? Math.max(0, this.size(store) - this.used(store)) : 0;
+  }
+
+  get #reach() {
+    return STORES.filter((store) => this.size(store) > 0);
+  }
 
   /** How many you can use right now. */
   count(item) {
-    return this.pockets[item] + (this.ponies ? this.saddle[item] : 0);
+    return this.#reach.reduce((sum, store) => sum + this[store][item], 0);
   }
 
-  get room() {
-    return POCKET_ROOM - total(this.pockets) + (this.ponies ? SADDLE_ROOM - total(this.saddle) : 0);
+  /** How many meals for everyone that makes, apples included. */
+  get meals() {
+    return Math.floor(Object.keys(GOODS).reduce((sum, item) => sum + this.count(item) * (GOODS[item].food ?? 0), 0) / GOODS.cheese.food);
   }
 
   /** @returns {number} how many fitted */
   add(item, many = 1) {
-    const taken = Math.min(many, this.room);
-    const pocketed = Math.min(taken, POCKET_ROOM - total(this.pockets));
-    this.pockets[item] += pocketed;
-    this.saddle[item] += taken - pocketed;
-    return taken;
+    let left = many;
+    for (const store of STORES) {
+      const fits = Math.min(left, this.space(store, item));
+      this[store][item] += fits;
+      left -= fits;
+    }
+    return many - left;
   }
 
-  /** Uses up some, from the saddlebags first. Returns false if there are not enough. */
-  take(item, many = 1) {
-    if (this.count(item) < many) return false;
-    const packed = this.ponies ? Math.min(many, this.saddle[item]) : 0;
-    this.saddle[item] -= packed;
-    this.pockets[item] -= many - packed;
+  /** Uses up some. Returns false if there are not enough. */
+  take(item, many = 1, from = this.#reach) {
+    if (from.reduce((sum, store) => sum + this[store][item], 0) < many) return false;
+    let left = many;
+    for (const store of from.toReversed()) {
+      const used = Math.min(left, this[store][item]);
+      this[store][item] -= used;
+      left -= used;
+    }
     return true;
   }
 
-  /** Moves one thing between your pockets and the saddlebags. */
-  shift(item, from) {
-    if (!this.ponies || !this[from][item]) return;
-    const to = from === 'pockets' ? 'saddle' : 'pockets';
-    if (total(this[to]) >= (to === 'saddle' ? SADDLE_ROOM : POCKET_ROOM)) return;
-    this[from][item]--;
+  /** Moves one thing to another store. */
+  shift(item, from, to) {
+    if (!this.space(to, item) || !this.take(item, 1, [from])) return;
     this[to][item]++;
   }
 }

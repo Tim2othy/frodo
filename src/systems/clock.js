@@ -29,9 +29,4 @@ export class Clock {
   get isNight() {
     return this.hour < 5.5 || this.hour > 20.3;
   }
-
-  get name() {
-    const names = [[5.5, 'deep night'], [7, 'dawn'], [11.5, 'morning'], [14, 'midday'], [18, 'afternoon'], [20.3, 'dusk'], [22.5, 'nightfall'], [24, 'deep night']];
-    return names.find(([until]) => this.hour < until)[1];
-  }
 }

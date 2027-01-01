@@ -82,6 +82,7 @@ export class Sound {
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
   pick() { this.#tone(660, 0.09, 0.14, 'triangle', 990); }
+  munch() { [0, 0.17, 0.33].forEach((at) => this.#thud(1300 - at * 1500, 0.22, 0.07, at)); }
   talk() { this.#tone(330 + Math.random() * 120, 0.018, 0.05, 'triangle'); }
   hurt() { this.#thud(140, 0.9, 0.3); this.#tone(190, 0.2, 0.35, 'sawtooth', 70); }
   found() { [0, 4, 7, 12].forEach((n, i) => this.#tone(392 * 2 ** (n / 12), 0.07, 1.2, 'triangle', null, i * 0.13)); }

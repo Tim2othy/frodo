@@ -16,6 +16,7 @@ export const ACTIONS = {
   necklace: { label: 'Necklace', keys: ['KeyN'] },
   pony: { label: 'Ponies', keys: ['KeyP'] },
   rest: { label: 'Make camp', keys: ['KeyB'] },
+  eat: { label: 'Eat', keys: ['KeyT'] },
   bag: { label: 'Bag', keys: ['KeyI'] },
   map: { label: 'Map', keys: ['KeyM'] },
   turnLeft: { label: 'Camera left', keys: ['KeyQ'] },

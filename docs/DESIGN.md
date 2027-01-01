@@ -111,10 +111,31 @@ you rest there depends on two things.
 - **Shelter** from the wind: bushes, trees or rising ground close by on three sides of
   eight. Without it you lose a fifth. Friends warn you when a spot is open.
 
+## Food
+
+Hunger is shared, and so is food: one thing out of a bag feeds everyone here. Three meals a
+day, in the morning, at midday and in the evening, keep everyone fine. Skipping one is
+hardly felt. After two the bottom of the picture turns slightly green. After a whole day it
+is clearly green, you lose up to a seventh of your speed, and your breath comes back half as
+fast. That is the worst of it: nobody starves. Two meals put it right.
+
+Friends say so at mealtimes if nobody has eaten for three hours, once for each meal, and
+more often when they are very hungry.
+
+Pressing T eats the most sensible thing at hand: the most filling one that isn't wasted.
+Bread keeps you going for seven hours, hard cheese six, seed cake five, an apple two. Sleep
+uses up little. Food goes a quarter further beside a fire. If you are hurt, an apple also
+heals: you eat one without asking when things are calm.
+
+Tansy sets out with bread and cheese, and Brindle and Fig pack more, so the four of you
+start with about two days of food. After that there are apples, and Wilma and Quill, who
+give you something once a day when you have almost nothing left.
+
 ## Carrying
 
 Your pockets hold six things, the saddlebags 24. Saddlebags are on the ponies, so you need
-to stand near one. Apples come from apple trees, firewood from other trees when you stand
+to stand near one. Each friend's pack holds four, food only, and is at hand while they are
+with you. Nothing on screen counts any of it: open the bag to look. Apples come from apple trees, firewood from other trees when you stand
 still beside them, each tree once a day.
 
 ## Ponies

@@ -92,11 +92,11 @@ export class Party {
   }
 
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
-  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1 }) {
+  update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1, recovery = 1 }) {
     const { hero } = this;
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
     const running = run && moving && (this.riding || !hero.winded) && !sneak;
-    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : dt / RECOVER_SECONDS), 0, 1);
+    hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : (dt * recovery) / RECOVER_SECONDS), 0, 1);
     hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;

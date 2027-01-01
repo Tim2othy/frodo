@@ -1,6 +1,7 @@
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
  * A choice is `{ label, lines?, effect? }`; effects are handled in src/game.js.
+ * A villager's `gift` goes into your bag. What is `daily` can be said again the next day.
  */
 
 export const NAMES = {
@@ -29,7 +30,8 @@ export const VILLAGERS = [
     { lines: [['hodge', 'You can see the mountains from the well on a clear day. Five kilometres off and they still look nosy.']] },
   ] },
   { id: 'wilma', look: 'villagerC', x: -9, z: -12, yaw: 0.7, talk: [
-    { when: (c) => c.apples < 3, effect: 'giveApples', lines: [['wilma', "You're going out with pockets that empty? Take these. Four apples, and I counted."]] },
+    { when: (c) => c.apples < 3, gift: { apple: 4 }, lines: [['wilma', "You're going out with pockets that empty? Take these. Four apples, and I counted."]] },
+    { when: (c) => c.meals < 2, daily: true, gift: { bread: 2, cheese: 1 }, lines: [['wilma', 'I can hear your stomach from the gate. Two loaves and a cheese. They are from yesterday, but so are we all.']] },
     { lines: [['wilma', 'Apples grow wild all round here. Shake the trees with red in them. It is not stealing if the tree lets go.']] },
     { lines: [['wilma', 'Watch for grubkins after dark. They look like potatoes. They eat like goats. Jump on them, they hate it.']] },
   ] },
@@ -51,6 +53,7 @@ export const HERMIT = { id: 'hermit', look: 'villagerB', talk: [
     ['hermit', 'Your aunt sat on that same stump, forty years ago. She got as far as the door and decided against it. Sensible woman. Kept the teapot, I hear.'],
     ['hermit', "Sleep here if you like. My fire's honest. The mountain is another two kilometres of bad weather."],
   ] },
+  { when: (c) => c.meals < 2, daily: true, gift: { bread: 1, cheese: 2 }, lines: [['hermit', "You look like my cupboard in spring. Here. Take the good cheese. The bad cheese and I have an understanding."]] },
   { lines: [['hermit', "Past here it's stones and wind. I like it. The stones don't gossip."]] },
 ] };
 
@@ -100,6 +103,8 @@ export const SCENES = {
       ['brindle', 'There you are. I said they would come by the bridge. Fig said they would come by balloon.'],
       ['fig', 'I said I HOPED they would come by balloon.'],
       ['tansy', 'A straw rider stood outside our fence last night. We are leaving, and we would like not to do it by ourselves.'],
+      ['brindle', 'There is bread and cheese in my pack. Fig has packed cake.'],
+      ['fig', 'Most of a cake.'],
       ['brindle', 'I have packed three pots. The ponies are on the grass: Button, Duchess, Mister Oats and Gravy.'],
       ['brindle', 'They stay about where you leave them, and they come when called, if they can hear it. They wander. Who does not.'],
       ['fig', 'Gravy told me she is ready. Gravy is mine.'],
@@ -172,7 +177,35 @@ export const REMARKS = {
   squashed: [['fig', 'Ha! Mashed!']],
   grubkins: [['fig', 'There are eyes in the grass. Low ones.'], ['tansy', 'Eyes, in the grass. Low ones. Mind your apples.']],
   betrayed: [['brindle', 'Too many moths! They can see where you are. Take it off!']],
-  apple: [['tansy', 'Here. Apple. Eat it while you walk.']],
+  apple: [['tansy', 'Here. Apple. Eat it while you walk.'], ['brindle', 'One apple, cut fairly. I took out the worm.'], ['fig', 'My bit had a worm. Had.']],
   ponies: [['brindle', "The ponies won't go in. I don't blame them."], ['tansy', 'The ponies stop here. Sensible animals.']],
   hit: [['tansy', 'Pell! Up! Get up and keep moving!']],
+  morning: [
+    ['tansy', "Breakfast first. I don't walk on nothing."], ['tansy', "I'm hungry. Who has the bread?"],
+    ['brindle', 'A morning like this wants porridge. I would settle for bread.'], ['brindle', 'I am hungry. So are the pots, I think.'],
+    ['fig', 'I am awake and I am empty.'], ['fig', 'My stomach got up before me.'],
+  ],
+  midday: [
+    ['tansy', "It's midday. Let's eat before somebody gets cross. Me."], ['tansy', "I'm hungry. We can eat and walk at the same time."],
+    ['brindle', 'The sun is at the top. At home I would be stirring something now.'], ['brindle', 'A small lunch would not hurt anybody.'],
+    ['fig', 'I am hungry. I have been brave about it until now.'], ['fig', 'Is that thunder? No. That is me.'],
+  ],
+  evening: [
+    ['tansy', "I'm hungry. Supper, and then we find a place to sleep."], ['tansy', "We should eat something. It's a long night on an empty stomach."],
+    ['brindle', 'This is the hour for soup. I say that every evening, and every evening I am right.'], ['brindle', 'I am hungry. A bite before dark would be kind.'],
+    ['fig', 'Supper. I am not asking. I am just saying the word.'], ['fig', 'I am hungry in both legs.'],
+  ],
+  famished: [
+    ['tansy', 'I am so hungry that I am being polite. We have to eat.'], ['tansy', "We can't walk another day on air."],
+    ['brindle', 'I looked into all three pots. I knew they were empty. I looked anyway.'], ['brindle', 'I am too hungry to talk about soup.'],
+    ['fig', 'I licked a stone. It was only a stone.'], ['fig', 'That hill looks like a pie. They all do.'],
+  ],
+  bread: [['tansy', 'Bread, standing up. It counts.'], ['brindle', 'Chew it well. It was baked to last.'], ['fig', 'I like the end bit. I got the end bit.']],
+  cheese: [['tansy', 'Good cheese. Cut it thinner next time.'], ['brindle', 'That would have been nice on toast. Everything would.'], ['fig', 'It fought back. I won.']],
+  cake: [['tansy', "Cake on the road. We're doing well."], ['brindle', 'My grandmother used more seeds. I did not say that out loud.'], ['fig', 'That was my cake. It is all right. It was good.']],
+  fireside: [['tansy', 'Everything tastes better next to a fire.'], ['brindle', 'Warm food. Now I remember why I have hands.'], ['fig', 'I burned mine. I like it burned.']],
+  relief: [['tansy', 'Oh, that is better. Let us not do that again.'], ['brindle', 'I can feel my ears again.'], ['fig', 'I ate so fast that I missed it.']],
+  noFood: [['tansy', "There's nothing left. We need apples, or somebody kind."], ['brindle', 'The packs are empty. I have turned them over twice.'], ['fig', 'There are crumbs. There were crumbs.']],
+  notHungry: [['tansy', "We've only just eaten."], ['brindle', 'Save it. It will taste better later.'], ['fig', 'I am full. Write that down.']],
+  noTime: [['tansy', 'Now? Swallow later!'], ['brindle', 'Not now. I cannot chew and be frightened.']],
 };
