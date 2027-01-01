@@ -345,7 +345,7 @@ export class Game {
     }
     const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || ['chasing', 'fighting'].includes(this.bandits.mood);
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
-    this.calmFor = trouble || this.grubkins.pack.length || this.wolves.near ? 0 : this.calmFor + dt;
+    this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
   }
 
   #meetWolves(dt, sense) {

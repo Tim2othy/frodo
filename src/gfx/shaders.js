@@ -31,6 +31,7 @@ vec2 roadAt(vec2 p) { return texture(uRoads, (p - uRoadsAt.xy) / uRoadsAt.zw).rg
 
 const LIGHT = `
 uniform sampler2DShadow uShadow;
+uniform float uNight;
 uniform vec4 uLamps[8];
 uniform vec3 uLampColors[8];
 vec3 lit(vec3 albedo, vec3 n, vec3 rel, float glow) {
@@ -41,6 +42,7 @@ vec3 lit(vec3 albedo, vec3 n, vec3 rel, float glow) {
   vec3 c = s.xyz * .5 + .5;
   float edge = max(abs(s.x), abs(s.y));
   if (edge < .98) shade = mix(texture(uShadow, vec3(c.xy, c.z - .0012)), 1., smoothstep(.8, .98, edge));
+  shade = max(shade, uNight * .5); // moonlight finds its way through leaves, or woods would be black
   vec3 light = uSunColor * facing * shade + mix(uBounce, uSky, n.y * .5 + .5);
   for (int i = 0; i < 8; i++) {
     vec3 to = uLamps[i].xyz - rel;
@@ -248,7 +250,7 @@ uniform vec3 uRight, uUp, uForward;
 out vec3 vDir;
 void main() { vDir = uForward + uRight * aCorner.x + uUp * aCorner.y; gl_Position = vec4(aCorner, .99999, 1); }`,
   `${HEAD}${NOISE}${LIGHT}
-uniform vec3 uZenith; uniform float uNight;
+uniform vec3 uZenith;
 in vec3 vDir; out vec4 color;
 void main() {
   vec3 d = normalize(vDir);

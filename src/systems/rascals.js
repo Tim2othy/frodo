@@ -133,6 +133,8 @@ export class Bandits {
   }
 }
 
+const BOTHER = 12;
+
 export class Grubkins {
   pack = [];
   rest = 20;
@@ -168,6 +170,11 @@ export class Grubkins {
       this.rest = 70;
     }
     return news;
+  }
+
+  /** True while one is close enough to bother you. They may trail along behind you half the night. */
+  bother(hero) {
+    return this.pack.some((grub) => !grub.fleeing && distance(grub, hero) < BOTHER);
   }
 
   /** Swats one that is close in front of you. */

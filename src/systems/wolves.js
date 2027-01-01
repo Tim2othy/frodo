@@ -16,8 +16,8 @@ const LOPE = { creep: 1.8, walk: 2.4, trot: 6.5, run: 10.5 };
 /** No pack lives where `deepWood` is below this. */
 const SHALLOW = 0.15;
 /** Average seconds until a pack finds you in the deepest forest, and the rest after one has left. */
-const PACK_EVERY = { day: 235, night: 75 };
-const PACK_REST = 40;
+const PACK_EVERY = { day: 260, night: 130 };
+const PACK_REST = 100;
 /** Average seconds between howls that mean nothing, where deep forest is near. */
 const IDLE_HOWL = { day: 260, night: 110 };
 /** From the first howl until they are there. */

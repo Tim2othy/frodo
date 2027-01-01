@@ -6,15 +6,15 @@ const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) 
 
 /** hour, zenith, horizon, horizon near the sun, sunlight, its strength, skylight strength */
 const HOURS = [
-  [0, '#0d1230', '#26305a', '#33406e', '#8fa4e0', 0.46, 0.46],
-  [5, '#161c42', '#3d3f6e', '#6a5378', '#8fa4e0', 0.28, 0.42],
+  [0, '#0d1230', '#26305a', '#33406e', '#8fa4e0', 0.5, 0.72],
+  [5, '#161c42', '#3d3f6e', '#6a5378', '#8fa4e0', 0.34, 0.66],
   [6.3, '#4a5f96', '#e8a98c', '#ffc07a', '#ffb070', 0.9, 0.5],
   [8.5, '#4f8cc4', '#c6dbe0', '#ffe9c2', '#fff0d0', 1.9, 0.72],
   [13, '#3f82c4', '#bfdcea', '#f0f0e0', '#fff8e8', 2.1, 0.8],
   [17, '#4c80b8', '#ddd6c0', '#ffdf9c', '#ffe2a8', 1.9, 0.7],
-  [19.3, '#4b4c8c', '#f09a72', '#ffb060', '#ff9a58', 1.0, 0.5],
-  [20.6, '#20244f', '#5a4a78', '#8a5a74', '#8fa4e0', 0.28, 0.46],
-  [24, '#0d1230', '#26305a', '#33406e', '#8fa4e0', 0.46, 0.46],
+  [19.3, '#4b4c8c', '#f09a72', '#ffb060', '#ff9a58', 1.0, 0.6],
+  [20.6, '#20244f', '#5a4a78', '#8a5a74', '#8fa4e0', 0.34, 0.68],
+  [24, '#0d1230', '#26305a', '#33406e', '#8fa4e0', 0.5, 0.72],
 ].map(([hour, zenith, fog, fogSun, sun, strength, sky]) => ({
   hour, zenith: linear(zenith), fog: linear(fog), fogSun: linear(fogSun), sun: linear(sun).map((v) => v * strength), sky,
 }));
