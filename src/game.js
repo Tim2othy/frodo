@@ -11,6 +11,7 @@ import { Bag } from './systems/bag.js';
 import { CAMP_REACH, Camp, FIREWOOD } from './systems/camp.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
+import { Mire, firmGround } from './systems/mire.js';
 import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
 import { loadJourney, loadSettings, saveJourney, saveSettings } from './systems/save.js';
@@ -22,7 +23,7 @@ import { WorldMap } from './ui/map.js';
 import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
 import { createCountry } from './world/country.js';
-import { BOUNDS, FERRY, LAND, ground, onBridge, riverDistance, wilds } from './world/land.js';
+import { BOUNDS, FERRY, LAND, bog, ground, onBridge, riverDistance, wilds } from './world/land.js';
 import { NO_SHADOW, SCENERY, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
@@ -40,6 +41,7 @@ const TALES = {
   swords: ['Four Short Swords', 'Wendle Clinker lent us iron, and some arithmetic.'],
   fight: ['Cutlery', "We stood our ground against Ha'penny Joss."],
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
+  mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
@@ -253,7 +255,7 @@ export class Game {
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
     if (!held) this.#camping(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour });
+    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.mire.ease });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -266,6 +268,7 @@ export class Game {
     necklace.update(dt);
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
+    if (!held) this.#wade(dt);
     this.#places();
     this.#offer(held);
     if (!held) this.#mutter(dt);
@@ -329,6 +332,20 @@ export class Game {
     this.calmFor = danger ? 0 : this.calmFor + dt;
   }
 
+  /** Soft ground. If you sink all the way, your friends pull you out, and that costs you. */
+  #wade(dt) {
+    const { party, mire } = this;
+    const news = mire.update(dt, party.hero, party.riding);
+    if (news === 'soft' && !this.story.flags.mire) this.#first('mire', 'softGround');
+    if (news === 'sinking') this.#remark('sinking');
+    if (news !== 'stuck') return;
+    party.dismount();
+    const { x, z } = firmGround(party.hero);
+    party.moveTo(x, z);
+    Object.assign(party.hero, { breath: 0, winded: true });
+    if (this.#wound('Cold black water, and then hands on your collar.')) this.#remark('pulledOut');
+  }
+
   /** Hoofbeats, and what your friends make of them. */
   #hear(rode, safe) {
     const { hero, riding } = this.party;
@@ -338,6 +355,7 @@ export class Game {
     }
     if (safe || rode.chasing) return;
     if (rode.heard) this.#remark('hooves');
+    if (rode.listens) this.#remark('listens');
     const near = this.threshers.nearest(hero) < 130;
     if (near && inThicket(hero.x, hero.z) && !this.hushed) this.#remark(riding ? 'ponyCover' : 'hush');
     this.hushed = near && inThicket(hero.x, hero.z);
@@ -561,7 +579,7 @@ export class Game {
     const { hero } = this.party;
     return {
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), x: hero.x, chased: this.chased,
+      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), x: hero.x, chased: this.chased,
     };
   }
 
@@ -819,6 +837,7 @@ export class Game {
     this.creepwood = new Creepwood();
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
+    this.mire = new Mire();
     this.bag = new Bag();
     this.weariness = new Weariness();
     this.scatter.keepClear(null);

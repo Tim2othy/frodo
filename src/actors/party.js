@@ -32,7 +32,7 @@ export class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
+    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
     this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     /** The friends who walk with you. */
     this.friends = [];
@@ -143,7 +143,7 @@ export class Party {
 
   /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
   draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
-    const riders = [{ name: 'pell', ...this.hero, alpha: heroAlpha }, ...this.friends];
+    const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
     riders.forEach((rider, i) => {
       const fighter = arms.fighters?.[i];

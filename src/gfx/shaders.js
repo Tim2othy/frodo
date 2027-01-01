@@ -147,7 +147,8 @@ void main() {
   vec3 moss = mix(vec3(.17, .28, .18), vec3(.28, .36, .17), smoothstep(.4, .62, patches + rough * .5));
   a = mix(a, litter, smoothstep(.2, .55, woods + rough * .3));
   a = mix(a, moss, smoothstep(.6, .9, woods + rough * .25));
-  vec3 peat = mix(vec3(.23, .20, .15), vec3(.37, .40, .19), smoothstep(.38, .6, noise(p / 5.) * .7 + patches * .3 + rough * .3));
+  // In a bog, green humps carry you and dark peat doesn't. Mire in src/systems/mire.js has the same heights.
+  vec3 peat = mix(vec3(.17, .14, .11), vec3(.36, .43, .21), smoothstep(.15, .5, w.y + rough * .16));
   a = mix(a, peat, smoothstep(.15, .5, wet + rough * .25));
   a = mix(a, vec3(.17, .20, .22), gloom * .8);
   vec3 rock = mix(vec3(.42, .40, .44), vec3(.56, .53, .53), grain * .5 + patches * .5);

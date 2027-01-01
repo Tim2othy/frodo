@@ -520,6 +520,7 @@ const FRIEND_TALK = [
   { id: 'hurt', repeat: true, when: (c) => c.hearts < 2, lines: [['tansy', "You're bleeding on your good poncho. Sit, eat an apple, and don't argue."]] },
   { id: 'prunedTalk', when: (c) => c.flags.pruned, lines: [['fig', 'The tree touched my hat.'], ['brindle', 'It was a very small touch.'], ['fig', 'It was a DELIBERATE touch.']] },
   { id: 'riverTalk', when: (c) => c.flags.river, lines: [['brindle', 'Did you see it stop at the bank? It looked at the water the way I look at stairs.'], ['tansy', 'Good. Rivers on the map, then. I want to know where every one of them is.']] },
+  { id: 'bogTalk', when: (c) => c.bog > 0.4, lines: [['tansy', 'No hoofprints. Not one. Straw soaks it up, I suppose.'], ['brindle', 'So it is safe here.'], ['tansy', 'I said no hoofprints. I did not say safe. Keep to the green.']] },
   { id: 'bench', when: (c) => c.place === 'bench', lines: [['tansy', 'I had forgotten there was this much of anything.'], ['fig', 'Is it all soup?'], ['brindle', 'It is all sea, Fig.'], ['fig', 'Cold soup.']] },
   { id: 'sitters', when: (c) => c.place === 'sitters', lines: [['brindle', 'They lean in. See? As if the sixth one just left.'], ['fig', 'What if we are the sixth one?']] },
   { id: 'falls', when: (c) => c.place === 'falls', lines: [['tansy', 'Say something clever, quick, before we all need to pee.']] },
@@ -593,6 +594,13 @@ const REMARKS = {
     ['tansy', 'Hooves. Heavy ones. Off the road!'], ['brindle', 'Listen. That is not one of our ponies.'],
     ['fig', 'Big horse. BIG horse. Bushes!'], ['tansy', 'Something is coming. Into the thicket, and not a sound.'],
   ],
+  listens: [
+    ['tansy', 'It slowed down. It heard something. Stand still.'], ['brindle', 'It is listening. It does not know where we are. Not quite.'],
+    ['fig', 'It stopped. Why did it stop? Nobody breathe.'],
+  ],
+  softGround: [['brindle', 'Mind your feet. The green humps hold. The dark bits are soup.'], ['tansy', 'Bog. Step on the green and do not stand about on the black.']],
+  sinking: [['tansy', "You're sinking! Get on something green!"], ['brindle', 'Keep moving, Pell! It has your boots!'], ['fig', 'Pell is getting shorter!']],
+  pulledOut: [['tansy', 'Got you. Nobody is to do that again.'], ['brindle', 'There. All of you, and both boots. Mostly.'], ['fig', 'We pulled and it made a NOISE.']],
   noSword: [['tansy', 'With what? Our bare hands?'], ['brindle', 'We have three pots. We have no sword.']],
   strawSword: [['tansy', 'It goes straight through the straw! Run!'], ['brindle', "You can't hurt straw! Water!"]],
   won: [['tansy', 'Ha! And stay off the road!'], ['fig', 'We won? We WON. Did you see my face? I had a FACE on.'], ['brindle', 'They dropped their apples. I call that a refund.']],
@@ -1436,7 +1444,7 @@ class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
-    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0 };
+    this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
     this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     /** The friends who walk with you. */
     this.friends = [];
@@ -1547,7 +1555,7 @@ class Party {
 
   /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
   draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
-    const riders = [{ name: 'pell', ...this.hero, alpha: heroAlpha }, ...this.friends];
+    const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
     riders.forEach((rider, i) => {
       const fighter = arms.fighters?.[i];
@@ -2025,7 +2033,8 @@ void main() {
   vec3 moss = mix(vec3(.17, .28, .18), vec3(.28, .36, .17), smoothstep(.4, .62, patches + rough * .5));
   a = mix(a, litter, smoothstep(.2, .55, woods + rough * .3));
   a = mix(a, moss, smoothstep(.6, .9, woods + rough * .25));
-  vec3 peat = mix(vec3(.23, .20, .15), vec3(.37, .40, .19), smoothstep(.38, .6, noise(p / 5.) * .7 + patches * .3 + rough * .3));
+  // In a bog, green humps carry you and dark peat doesn't. Mire in src/systems/mire.js has the same heights.
+  vec3 peat = mix(vec3(.17, .14, .11), vec3(.36, .43, .21), smoothstep(.15, .5, w.y + rough * .16));
   a = mix(a, peat, smoothstep(.15, .5, wet + rough * .25));
   a = mix(a, vec3(.17, .20, .22), gloom * .8);
   vec3 rock = mix(vec3(.42, .40, .44), vec3(.56, .53, .53), grain * .5 + patches * .5);
@@ -2652,6 +2661,65 @@ class Creepwood {
   }
 }
 
+// ---- systems/mire.js
+/**
+ * The soft ground of a bog. Green humps carry you; the dark, wet places between them do
+ * not. You sink slowly, faster if you stand still, until your friends have to pull you out.
+ */
+
+
+/** Seconds from firm ground to being stuck: standing, walking, and on a pony. */
+const SINK_SECONDS = { still: 8, moving: 15, pony: 9 };
+const CLIMB_SECONDS = 2.2;
+/** How far down you go, in metres, and how much of your speed is left just before the end. */
+const DEPTH = 0.55;
+const DRAG = 0.65;
+
+/** How little the ground carries here: 0 firm, 1 none at all. The land is darker there. */
+function softness(x, z) {
+  const wet = smoothstep(0.35, 0.6, bog(x, z));
+  return wet && roadEdge(x, z) > 1 ? wet * (1 - smoothstep(0.1, 0.45, height(x, z))) : 0;
+}
+
+/** The closest place that carries you. */
+function firmGround({ x, z }) {
+  for (let far = 1; far < 60; far += 1) {
+    for (let i = 0; i < 12; i++) {
+      const at = { x: x + Math.sin((i / 12) * TAU) * far, z: z + Math.cos((i / 12) * TAU) * far };
+      if (softness(at.x, at.z) < 0.1 && !deepWater(at.x, at.z)) return at;
+    }
+  }
+  return { x, z };
+}
+
+class Mire {
+  /** 0 on top, 1 stuck. */
+  sunk = 0;
+
+  /** @returns {null|'soft'|'sinking'|'stuck'} what just began */
+  update(dt, hero, riding) {
+    const soft = hero.grounded ? softness(hero.x, hero.z) : 0;
+    const before = this.sunk;
+    if (soft < 0.3) this.sunk = Math.max(0, this.sunk - dt / CLIMB_SECONDS);
+    else {
+      const seconds = riding ? SINK_SECONDS.pony : hero.pace === 'still' ? SINK_SECONDS.still : SINK_SECONDS.moving;
+      this.sunk = clamp(this.sunk + (dt * soft) / seconds, 0, 1);
+    }
+    hero.sunk = damp(hero.sunk ?? 0, this.sunk * DEPTH, 8, dt);
+    if (this.sunk >= 1) {
+      this.sunk = 0;
+      return 'stuck';
+    }
+    if (before < 0.5 && this.sunk >= 0.5) return 'sinking';
+    return before === 0 && this.sunk > 0 ? 'soft' : null;
+  }
+
+  /** What is left of your speed. */
+  get ease() {
+    return 1 - DRAG * this.sunk;
+  }
+}
+
 // ---- systems/necklace.js
 /** The moth necklace. It hides you, and it calls moths. */
 
@@ -3172,14 +3240,16 @@ class Sound {
 // ---- systems/threshers.js
 /**
  * Threshers: scarecrows on straw horses. They are looking for you from the first day,
- * mostly along the road, about one a night, and more when moths gather. You hear them long
- * before they see you. Nothing outruns one, but thickets hide you and water stops it:
- * wet straw falls apart, so they never cross the river. They keep away from Puddlewick.
+ * mostly along the big roads, about one a night, and more when moths gather. You hear them
+ * long before they see you. If one hears you, it slows down and comes to look, but it only
+ * has a rough idea where you are. Once it sees you nothing outruns it. Thickets hide you
+ * and water stops it: wet straw falls apart, so they never cross the river, and bogs are
+ * not for them either. They keep away from Puddlewick.
  */
 
 
 /** Metres per second. A galloping pony does 13.5. */
-const RIDER_SPEED = { roam: 8.5, search: 7, seek: 12, chase: 16.5 };
+const RIDER_SPEED = { roam: 8.5, listen: 3.6, search: 7, seek: 12, chase: 16.5 };
 const TOWN_PEACE = 150;
 const REACH = 2;
 /** How far a rider sees across open ground. */
@@ -3189,8 +3259,15 @@ const EXPOSURE = { still: 0.7, sneak: 0.5, walk: 1, run: 1.2, trot: 1.3, gallop:
 const COVER = { foot: 4.5, pony: 24 };
 /** The same, once it is already chasing you. */
 const COVER_CHASED = { foot: 42, pony: 75 };
-/** How far off it hears you, whatever you hide behind. */
-const LOUDNESS = { still: 0, sneak: 2, walk: 8, run: 18, trot: 22, gallop: 40 };
+/** How far off it may hear you, whatever you hide behind. Undergrowth rustles. */
+const LOUDNESS = { still: 0, sneak: 5, walk: 24, run: 42, trot: 46, gallop: 75 };
+const RUSTLE = 1.3;
+/** Average seconds of noise before it notices, and how far its guess can be from you. */
+const NOTICES_AFTER = 1.6;
+const GUESS = 20;
+/** It stands and listens this long first, and gives up this long after the last sound. */
+const PRICKS_UP = 1.8;
+const LISTEN_SECONDS = 15;
 /** How far off you hear it. */
 const HOOFBEATS = 300;
 const WARNING = 260;
@@ -3224,15 +3301,18 @@ class Threshers {
   /**
    * @param {{x,y,z}} hero
    * @param {{night:boolean, hidden:boolean, beckons:boolean, betrays:boolean, pace:string, riding:boolean, safe:boolean}} sense
-   * @returns {{hit:object|null, heard:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[]}}
-   *   `heard` is true once per rider, when it comes within earshot. `beats` are this step's hoofbeats.
+   * @returns {{hit:object|null, heard:boolean, listens:boolean, sighted:boolean, chasing:boolean, balked:boolean, beats:{x,z,gap:number}[]}}
+   *   `heard` is true once per rider, when it comes within your earshot. `listens` is true when
+   *   one has just heard you. `beats` are this step's hoofbeats.
    */
   update(dt, hero, sense) {
     this.#spawn(dt, hero, sense);
-    const news = { hit: null, heard: false, sighted: false, chasing: false, balked: false, beats: [] };
+    const news = { hit: null, heard: false, listens: false, sighted: false, chasing: false, balked: false, beats: [] };
     for (const rider of this.riders) {
       const gap = distance(rider, hero);
+      const before = rider.mood;
       this.#decide(rider, hero, sense, gap, dt);
+      if (rider.mood === 'listen' && before !== 'listen') news.listens = true;
       const beat = Math.floor(rider.stride / Math.PI);
       this.#ride(rider, hero, dt);
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
@@ -3320,7 +3400,7 @@ class Threshers {
     return passable(x, z) && riverBank(x, z) === riverBank(hero.x, hero.z);
   }
 
-  /** How close a rider must be to find you. */
+  /** How close a rider must be to see you. */
   #range(rider, hero, sense) {
     if (sense.hidden) return sense.betrays ? 60 : 0;
     const chasing = rider.mood === 'chase' || rider.mood === 'balk';
@@ -3328,7 +3408,13 @@ class Threshers {
     const as = sense.riding ? 'pony' : 'foot';
     let sight = open * (chasing ? 1.3 : 1 - 0.75 * screen(rider, hero));
     if (inThicket(hero.x, hero.z)) sight = chasing ? COVER_CHASED[as] : COVER[as] * (rider.mood === 'search' ? 1.6 : 1);
-    return Math.max(sight, LOUDNESS[sense.pace]);
+    return sight;
+  }
+
+  /** True when a sound you make catches its attention. */
+  #hears(hero, sense, gap, dt) {
+    const far = LOUDNESS[sense.pace] * (inThicket(hero.x, hero.z) ? RUSTLE : 1);
+    return gap < far && Math.random() < dt / NOTICES_AFTER;
   }
 
   #decide(rider, hero, sense, gap, dt) {
@@ -3341,6 +3427,14 @@ class Threshers {
       if (rider.lost > LOSE_SECONDS) Object.assign(rider, { mood: 'search', lost: 0, last: rider.goal ?? here });
     } else if (sense.beckons && gap < 600) {
       Object.assign(rider, { mood: 'seek', goal: here });
+    } else if (!sense.safe && this.#hears(hero, sense, gap, dt)) {
+      const guess = this.#somewhereNear(here, GUESS * Math.sqrt(Math.random()));
+      Object.assign(rider, { mood: 'listen', lost: 0, still: rider.mood === 'listen' ? 0 : PRICKS_UP, last: guess, goal: guess });
+    } else if (rider.mood === 'listen') {
+      rider.lost += dt;
+      rider.still -= dt;
+      if (distance(rider, rider.goal) < 3) rider.goal = this.#somewhereNear(rider.last, GUESS * 0.6);
+      if (rider.lost > LISTEN_SECONDS) Object.assign(rider, { mood: 'roam', goal: null });
     } else if (rider.mood === 'search') {
       rider.lost += dt;
       if (!rider.goal || distance(rider, rider.goal) < 4) rider.goal = this.#somewhereNear(rider.last, 20);
@@ -3384,7 +3478,8 @@ class Threshers {
     const want = Math.atan2(goal.x - rider.x, goal.z - rider.z);
     const top = RIDER_SPEED[rider.mood === 'balk' ? 'chase' : rider.mood];
     rider.yaw = dampAngle(rider.yaw, want, rider.mood === 'chase' ? 4.5 : 2.2, dt);
-    rider.speed = damp(rider.speed, rider.wait ? 5 : top, 1.8, dt);
+    const pricked = rider.mood === 'listen' && rider.still > 0;
+    rider.speed = damp(rider.speed, (rider.wait ? 5 : pricked ? 0 : top) * going(rider.x, rider.z, 'rider'), rider.mood === 'listen' ? 3 : 1.8, dt);
     const before = { x: rider.x, z: rider.z };
     const step = rider.speed * dt;
     let moved = false;
@@ -5566,6 +5661,7 @@ const TALES = {
   swords: ['Four Short Swords', 'Wendle Clinker lent us iron, and some arithmetic.'],
   fight: ['Cutlery', "We stood our ground against Ha'penny Joss."],
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
+  mire: ['Ground That Is Not', 'We found out which parts of a bog are bog.'],
   mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
 };
 const EYE_HEIGHT = 0.85;
@@ -5779,7 +5875,7 @@ class Game {
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
     if (!held) this.#camping(dt);
-    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour });
+    party.update(dt, held ? { x: 0, y: 0 } : input.direction(), this.camera.yaw, { run: input.isHeld('run') || input.dashing, sneak: input.isHeld('sneak'), jump, vigour: this.weariness.vigour * this.mire.ease });
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -5792,6 +5888,7 @@ class Game {
     necklace.update(dt);
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
+    if (!held) this.#wade(dt);
     this.#places();
     this.#offer(held);
     if (!held) this.#mutter(dt);
@@ -5855,6 +5952,20 @@ class Game {
     this.calmFor = danger ? 0 : this.calmFor + dt;
   }
 
+  /** Soft ground. If you sink all the way, your friends pull you out, and that costs you. */
+  #wade(dt) {
+    const { party, mire } = this;
+    const news = mire.update(dt, party.hero, party.riding);
+    if (news === 'soft' && !this.story.flags.mire) this.#first('mire', 'softGround');
+    if (news === 'sinking') this.#remark('sinking');
+    if (news !== 'stuck') return;
+    party.dismount();
+    const { x, z } = firmGround(party.hero);
+    party.moveTo(x, z);
+    Object.assign(party.hero, { breath: 0, winded: true });
+    if (this.#wound('Cold black water, and then hands on your collar.')) this.#remark('pulledOut');
+  }
+
   /** Hoofbeats, and what your friends make of them. */
   #hear(rode, safe) {
     const { hero, riding } = this.party;
@@ -5864,6 +5975,7 @@ class Game {
     }
     if (safe || rode.chasing) return;
     if (rode.heard) this.#remark('hooves');
+    if (rode.listens) this.#remark('listens');
     const near = this.threshers.nearest(hero) < 130;
     if (near && inThicket(hero.x, hero.z) && !this.hushed) this.#remark(riding ? 'ponyCover' : 'hush');
     this.hushed = near && inThicket(hero.x, hero.z);
@@ -6087,7 +6199,7 @@ class Game {
     const { hero } = this.party;
     return {
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), x: hero.x, chased: this.chased,
+      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), x: hero.x, chased: this.chased,
     };
   }
 
@@ -6345,6 +6457,7 @@ class Game {
     this.creepwood = new Creepwood();
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
+    this.mire = new Mire();
     this.bag = new Bag();
     this.weariness = new Weariness();
     this.scatter.keepClear(null);
