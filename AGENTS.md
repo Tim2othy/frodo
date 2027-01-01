@@ -40,7 +40,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/actors/` | Figures, the party's movement, and the ponies |
 | `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
-| `src/ui/` | HUD, dialogue, menus, the ink map |
+| `src/ui/` | HUD, dialogue, menus, the map |
+| `src/ui/map/` | Parts of the map: what you know, the watercolour, ink, icons, lettering, paper |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
 
 ## Conventions
