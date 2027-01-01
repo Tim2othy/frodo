@@ -1,7 +1,7 @@
 # Mothwander
 
 A small open-world fantasy game for the browser, drawn in chunky pixels. You are
-Pell, you have a necklace that makes you invisible, and three friends walk behind
+Pell, you have a necklace that makes you invisible, and your friends walk behind
 you. Far to the east there is a door in a mountain. Nobody makes you hurry.
 
 Mothwander is an original world with its own characters, places and story.
@@ -21,8 +21,9 @@ game. It needs no installation, no server and no internet connection.
 | Sneak | C |
 | Talk, pick apples, sleep, choose | E or Enter |
 | Put the moth necklace on or off | N |
-| Get on or off the ponies | P |
+| Call the ponies and get on, or get off | P |
 | Make camp | B |
+| Open your bag | I |
 | Map | M |
 | Turn the camera | Drag the mouse, or Q and R |
 | Zoom | Mouse wheel |
@@ -41,8 +42,12 @@ The game saves by itself, in the browser.
 - **You tire.** Run too long and the edges of the picture turn blue.
 - **The Creepwood** shuffles closer while you look away.
 - **Grubkins** come out at night to steal apples. Jump on them.
+- **Fetch your friends first.** Two of them and the ponies are at a cottage over the
+  river. It is marked on your map.
+- **Sleep every night.** You get slower and slower without it. Camp out of the wind,
+  bring three pieces of firewood, and you wake rested.
 - **Apples heal you.** So does sleep. If you are caught, you wake where you last slept.
-- **The map** starts with the country around home. You draw the rest by walking.
+- **The map** starts with your village and some hearsay. You draw the rest by walking.
 
 ## Change it
 

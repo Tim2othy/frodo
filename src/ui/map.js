@@ -1,13 +1,13 @@
 /**
- * The map: ink on old paper. It starts with the country around Puddlewick, and the
- * rest is drawn in as you walk. Mountains show faintly from the start, because you
- * can see them from home.
+ * The map: ink on old paper. It starts with Puddlewick, house by house, and what people
+ * there know by hearsay, in faint ink: the river, the deep wood and the mountains. The
+ * rest is drawn in as you walk.
  */
 
 import { clamp } from '../core/math.js';
 import { createRng, hash2 } from '../core/rng.js';
 import { MINE_X, creep, desolation, height, laneX, riverX, roadZ, woodland } from '../world/land.js';
-import { PLACES } from '../world/places.js';
+import { HOME, PLACES, TOWN_HUTS, placeById } from '../world/places.js';
 
 const WEST = -1750;
 const EAST = 5400;
@@ -17,6 +17,7 @@ const SQUARE = 50;
 const COLUMNS = (EAST - WEST) / SQUARE;
 const ROWS = (SOUTH - NORTH) / SQUARE;
 const INK = '#4a3220';
+const RED = '#b8321f';
 const FADED = 'rgba(74, 50, 32, 0.28)';
 const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
 
@@ -25,7 +26,7 @@ export class WorldMap {
     this.canvas = canvas;
     this.seen = new Uint8Array(COLUMNS * ROWS);
     this.forget();
-    this.view = { x: 0, z: 0, scale: 0.42 };
+    this.view = { x: 0, z: 0, scale: 0.72 };
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
       this.zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15);
@@ -86,7 +87,7 @@ export class WorldMap {
   }
 
   zoom(factor) {
-    this.view.scale = clamp(this.view.scale * factor, 0.13, 1.6);
+    this.view.scale = clamp(this.view.scale * factor, 0.13, 3);
     this.draw();
   }
 
@@ -96,10 +97,17 @@ export class WorldMap {
     this.draw();
   }
 
-  open(hero, found) {
-    this.hero = hero;
-    this.found = found;
+  /** @param {{hero, found:Set<string>, friendsWait:boolean, ponies:{x,z}|null}} marks what to show besides the land */
+  open(marks) {
+    Object.assign(this, marks);
+    const { hero } = marks;
     Object.assign(this.view, { x: hero.x + 120, z: hero.z });
+    if (marks.friendsWait) {
+      // Show the way to them: both ends of it, with some room around.
+      const to = placeById('cottage');
+      const fit = (this.canvas.getBoundingClientRect().width || 800) / (Math.abs(to.x - hero.x) + 260);
+      Object.assign(this.view, { x: (hero.x + to.x) / 2, z: (hero.z + to.z) / 2, scale: clamp(fit, 0.3, 1) });
+    }
     this.draw();
   }
 
@@ -116,7 +124,9 @@ export class WorldMap {
     this.#paper(g);
     g.lineCap = g.lineJoin = 'round';
     this.#coast(g);
-    this.#line(g, rangeOf(NORTH, SOUTH, 20).map((z) => [riverX(z), z]), (path) => this.#river(g, path));
+    const river = rangeOf(NORTH, SOUTH, 20).map((z) => [riverX(z), z]);
+    stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
+    this.#line(g, river, (path) => this.#river(g, path));
     const dash = [6, 5];
     this.#line(g, rangeOf(20, MINE_X, 20).map((x) => [x, roadZ(x)]), (path) => stroke(g, path, INK, 1.4, dash));
     this.#line(g, rangeOf(-1500, 1500, 20).filter((z) => Math.abs(z) > 18).map((z) => [laneX(z), z]), (path) => stroke(g, path, INK, 1, [3, 5]));
@@ -190,7 +200,8 @@ export class WorldMap {
         if (x < WEST || x > EAST || z < NORTH || z > SOUTH) continue;
         const known = this.knows(x, z);
         const mountain = x > 3750;
-        if (!known && !mountain) continue;
+        const rumour = creep(x, z) > 0.05;
+        if (!known && !mountain && !rumour) continue;
         if (Math.abs(x - riverX(z)) < 45 || PLACES.some((p) => p.id !== 'creepwood' && Math.hypot(p.x - x, p.z - z) < 75)) continue;
         if (x < MINE_X && Math.abs(z - roadZ(x)) < 26) continue;
         const y = height(x, z);
@@ -200,7 +211,7 @@ export class WorldMap {
         const ink = known ? INK : FADED;
         const seed = hash2(column, row, 6);
         if (mountain && y > 90) peak(g, px, py, size * (0.75 + Math.min(y, 900) / 800), ink, seed);
-        else if (known && creep(x, z) > 0.05) gnarled(g, px, py, size * 0.5, seed);
+        else if (rumour) gnarled(g, px, py, size * 0.5, seed, ink);
         else if (known && woodland(x, z) > 0.45) tree(g, px, py, size * 0.34, seed);
         else if (known && desolation(x, z) > 0.55 && seed < 0.3) scrub(g, px, py, size * 0.16);
         else if (known && seed < 0.34) hill(g, px, py, size * (0.28 + y / 190));
@@ -212,26 +223,50 @@ export class WorldMap {
     g.textAlign = 'center';
     for (const p of PLACES) {
       const near = this.knows(p.x, p.z);
-      if (!this.found.has(p.id) && !(near && p.id === 'bridge') && p.id !== 'town') continue;
+      const hearsay = p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait);
+      if (!this.found.has(p.id) && !(near && p.id === 'bridge') && p.id !== 'town' && !hearsay) continue;
       const [x, y] = this.#at(p.x, p.z);
-      icon(g, p.icon, x, y);
-      this.#label(g, p.name, x, y + (p.icon === 'wood' ? 0 : 24), p.id === 'town' || p.id === 'creepwood' ? 18 : 14);
+      if (p.id === 'town' && this.view.scale > 0.7) this.#village(g);
+      else icon(g, p.icon, x, y);
+      this.#label(g, p.name, x, y + (p.icon === 'wood' ? 0 : p.id === 'town' && this.view.scale > 0.7 ? 76 * this.view.scale + 12 : 24), p.id === 'town' || p.id === 'creepwood' ? 18 : 14);
     }
     const [x, y] = this.#at(4650, -560);
     this.#label(g, 'T H E   G R I N D S T O N E S', x, y, 20);
-    if (this.knows(riverX(370), 370)) {
-      const [rx, ry] = this.#at(riverX(370) + 60, 370);
-      this.#label(g, 'the Sill', rx, ry, 14);
+    this.#label(g, 'the Sill', ...this.#at(riverX(370) + 60, 370), 14);
+    if (this.friendsWait) {
+      const { x: cx, z: cz } = placeById('cottage');
+      this.#mark(g, cx, cz, 'your friends are here', -24);
     }
+    if (this.ponies) this.#mark(g, this.ponies.x, this.ponies.z, 'ponies', -14);
     if (this.knows(1900, roadZ(1900))) this.#label(g, 'The Bare Acres', ...this.#at(1950, roadZ(1950) + 190), 18);
   }
 
-  #label(g, text, x, y, size) {
+  /** Every house in Puddlewick, where it really stands. Yours has the red roof. */
+  #village(g) {
+    const size = 4.2 * this.view.scale;
+    for (const [hx, hz] of TOWN_HUTS) roof(g, ...this.#at(hx, hz), size, '#c9a865');
+    roof(g, ...this.#at(HOME.x, HOME.z), size * 1.15, '#b0563f');
+    const [wx, wy] = this.#at(0, 0);
+    g.setLineDash([]);
+    g.beginPath();
+    g.arc(wx, wy, Math.max(2, 1.4 * this.view.scale), 0, 7);
+    g.stroke();
+    if (this.view.scale > 1.2) this.#label(g, 'home', ...this.#at(HOME.x, HOME.z + 9), 12);
+  }
+
+  /** A note in red ink, as if you had added it yourself. */
+  #mark(g, x, z, text, up) {
+    const [px, py] = this.#at(x, z);
+    for (const side of [-1, 1]) stroke(g, [[px - 6 * side, py + up - 6], [px + 6 * side, py + up + 6]], RED, 2.6);
+    this.#label(g, text, px, py + up - 13, 14, RED);
+  }
+
+  #label(g, text, x, y, size, color = '#5a2a1a') {
     g.font = `italic ${size}px ${SERIF}`;
     g.lineWidth = 4;
     g.strokeStyle = 'rgba(228, 207, 159, 0.85)';
     g.strokeText(text, x, y);
-    g.fillStyle = '#5a2a1a';
+    g.fillStyle = color;
     g.fillText(text, x, y);
   }
 
@@ -335,11 +370,11 @@ function tree(g, x, y, size, seed) {
   stroke(g, [[x + size * 0.2, y - size * 1.1], [x + size * 0.28, y - size * 0.7]], INK, 0.8);
 }
 
-function gnarled(g, x, y, size, seed) {
+function gnarled(g, x, y, size, seed, ink) {
   const lean = (seed - 0.5) * size * 0.5;
-  stroke(g, [[x, y], [x + lean, y - size * 0.7]], INK, 2);
+  stroke(g, [[x, y], [x + lean, y - size * 0.7]], ink, 2);
   for (const side of [-1, -0.4, 0.5, 1]) {
-    stroke(g, [[x + lean, y - size * 0.6], [x + lean + side * size * 0.35, y - size * (1 + 0.2 * (1 - Math.abs(side)))], [x + lean + side * size * 0.55, y - size * 0.95]], INK, 1);
+    stroke(g, [[x + lean, y - size * 0.6], [x + lean + side * size * 0.35, y - size * (1 + 0.2 * (1 - Math.abs(side)))], [x + lean + side * size * 0.55, y - size * 0.95]], ink, 1);
   }
 }
 
@@ -347,22 +382,24 @@ function scrub(g, x, y, size) {
   for (const side of [-1, 0, 1]) stroke(g, [[x + side * size * 0.3, y], [x + side * size, y - size]], INK, 0.8);
 }
 
+/** A little house. */
+function roof(g, x, y, s, color = '#b0563f') {
+  g.fillStyle = '#e9d8ae';
+  g.fillRect(x - s * 0.7, y - s * 0.1, s * 1.4, s);
+  stroke(g, [[x - s * 0.7, y], [x - s * 0.7, y + s * 0.9], [x + s * 0.7, y + s * 0.9], [x + s * 0.7, y]], INK, 1.2);
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(x - s, y);
+  g.lineTo(x + s * 0.2, y - s * 1.5);
+  g.lineTo(x + s, y);
+  g.closePath();
+  g.fill();
+  g.stroke();
+}
+
 function icon(g, kind, x, y) {
-  const roof = (ox, oy, s) => {
-    g.fillStyle = '#e9d8ae';
-    g.fillRect(x + ox - s * 0.7, y + oy - s * 0.1, s * 1.4, s);
-    stroke(g, [[x + ox - s * 0.7, y + oy], [x + ox - s * 0.7, y + oy + s * 0.9], [x + ox + s * 0.7, y + oy + s * 0.9], [x + ox + s * 0.7, y + oy]], INK, 1.2);
-    g.fillStyle = '#b0563f';
-    g.beginPath();
-    g.moveTo(x + ox - s, y + oy);
-    g.lineTo(x + ox + s * 0.2, y + oy - s * 1.5);
-    g.lineTo(x + ox + s, y + oy);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  };
-  if (kind === 'huts') [[-13, -4, 7], [12, -6, 7], [0, 1, 8]].forEach((h) => roof(...h));
-  if (kind === 'hut') roof(0, -2, 8);
+  if (kind === 'huts') [[-13, -4, 7], [12, -6, 7], [0, 1, 8]].forEach(([ox, oy, s]) => roof(g, x + ox, y + oy, s));
+  if (kind === 'hut') roof(g, x, y - 2, 8);
   if (kind === 'camp') stroke(g, [[x - 9, y + 5], [x, y - 9], [x + 9, y + 5], [x - 9, y + 5]], INK, 1.5);
   if (kind === 'bridge') {
     stroke(g, [[x - 14, y - 3], [x, y - 7], [x + 14, y - 3]], INK, 2);

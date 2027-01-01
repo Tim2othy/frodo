@@ -9,6 +9,7 @@ import { HOME, PLACES } from './places.js';
 const CELL = 64;
 const PATCH = 16;
 const PATCH_REACH = 3;
+const CAMP_CLEARING = 5;
 /** Metres between the clumps of a thicket. */
 const CLUMP = CELL / 22;
 
@@ -28,6 +29,12 @@ export class Scatter {
     this.thickets = new Map();
     this.reach = 5;
     this.grass = 1;
+  }
+
+  /** Keeps thickets off one spot, such as your camp. */
+  keepClear(spot) {
+    this.cleared = spot;
+    this.at = null;
   }
 
   setDetail(reach, grass) {
@@ -99,8 +106,11 @@ export class Scatter {
           this.batches[simple ?? item.name].add(item.matrix, ...item.tint);
         }
         const clumps = this.#thicket(cx + dx, cz + dz);
-        if (far > 2.3) for (const { far: matrix, tint } of clumps) matrix && this.batches.thicketFar.add(matrix, ...tint);
-        else for (const { matrix, tint } of clumps) this.batches.thicket.add(matrix, ...tint);
+        const { cleared } = this;
+        for (const clump of clumps) {
+          if (far > 2.3) clump.far && this.batches.thicketFar.add(clump.far, ...clump.tint);
+          else if (!cleared || Math.hypot(clump.matrix[3] - cleared.x, clump.matrix[11] - cleared.z) > CAMP_CLEARING) this.batches.thicket.add(clump.matrix, ...clump.tint);
+        }
       }
     }
   }

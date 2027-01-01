@@ -9,6 +9,8 @@ export const PLACES = [
     text: 'Home. Eleven chimneys, one well, and an opinion about everything.' },
   { id: 'bridge', name: 'Sill Bridge', x: BRIDGE.x, z: BRIDGE.z, radius: 34, icon: 'bridge',
     text: 'The only dry way over the Sill. Straw riders do not like running water.' },
+  { id: 'cottage', name: 'Kettle Cottage', ...onRoad(662, -38), radius: 26, icon: 'hut',
+    text: "Brindle's place. One kettle, always on." },
   { id: 'sitters', name: 'The Five Sitters', x: 250, z: 560, radius: 26, icon: 'stones',
     text: 'Five rocks in a ring, leaning in as if one of them is telling a story.' },
   { id: 'falls', name: 'Tattercurtain Falls', x: FALLS.x + 10, z: FALLS.z, radius: 44, icon: 'falls',
@@ -30,6 +32,14 @@ export const placeById = (id) => PLACES.find((p) => p.id === id);
 export function placeAt(x, z) {
   return PLACES.find((p) => Math.hypot(x - p.x, z - p.z) < p.radius) ?? null;
 }
+
+/** Where your two friends wait for you, and where the ponies graze until then. */
+const cottage = PLACES.find((p) => p.id === 'cottage');
+export const WAITING = [
+  { name: 'brindle', x: cottage.x + 2.2, z: cottage.z + 5.2, yaw: 0.5 },
+  { name: 'fig', x: cottage.x + 4.4, z: cottage.z + 4.2, yaw: -0.9 },
+];
+export const PADDOCK = { x: cottage.x + 13, z: cottage.z + 7 };
 
 /** Your house: a round hut with a door gap that faces the well. */
 export const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };

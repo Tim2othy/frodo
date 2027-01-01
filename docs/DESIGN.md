@@ -9,6 +9,10 @@ Pell found a necklace of silver moths in a late aunt's teapot. It makes the wear
 invisible. It also calls moths, and something follows the moths. A note from the aunt
 mentions a door in the mountain, far to the east. That is all the push there is.
 
+You set out from your house with Tansy. Brindle and Fig are at Kettle Cottage, over the
+river, with all four ponies. Fetching them is the sensible first step, but nobody makes
+you. Lines of a friend who isn't there are dropped or go to Tansy.
+
 ## People
 
 - **Pell**: you. Acorn hat, few words.
@@ -31,6 +35,7 @@ About 7 km from the sea in the west to the mountains in the east.
 | The Five Sitters | 0.6 km south | Five leaning rocks. Safe to sleep |
 | The Sill and its bridge | 0.6 km east | The line threshers can't cross. Fords north and south |
 | Tattercurtain Falls | 0.7 km north, by the river | A waterfall |
+| Kettle Cottage | 0.7 km east, over the bridge | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
 | Ha'penny Camp | 1.5 km east | Bandits |
 | Halfway Hut | 2.4 km east | The last safe stop |
@@ -83,9 +88,36 @@ a fifth of your breath the edges of the picture turn a little blue. Worn out, yo
 
 ## Rest
 
-Sleep in your bed, among the Five Sitters, or at a camp you make yourself when nothing
-is hunting you. Sleeping heals you, saves, and lasts until seven in the morning. A full
-day takes 16 minutes.
+You have to sleep about once a day. After 13 hours awake you slow down; a night without
+sleep costs a quarter of your speed, a second one half. Friends say when they are tired.
+
+Sleep in your bed, at Kettle Cottage, among the Five Sitters, or in a camp. Sleeping heals
+you, saves, and lasts until seven in the morning. A full day takes 16 minutes.
+
+A camp takes 30 seconds to make, while you stay near: everyone lays out a mat. How well
+you rest there depends on two things.
+
+- **A fire** takes three pieces of firewood. Without one you get half a rest.
+- **Shelter** from the wind: bushes, trees or rising ground close by on three sides of
+  eight. Without it you lose a fifth. Friends warn you when a spot is open.
+
+## Carrying
+
+Your pockets hold six things, the saddlebags 24. Saddlebags are on the ponies, so you need
+to stand near one. Apples come from apple trees, firewood from other trees when you stand
+still beside them, each tree once a day.
+
+## Ponies
+
+Button is yours, Duchess is Tansy's, Mister Oats is Brindle's and Gravy is Fig's. They
+stay where you get down and wander slowly in a random walk, also while you sleep. Call
+them within 70 m and they come. Further off, the map shows where they are.
+
+## The map
+
+It starts with Puddlewick, house by house, and with hearsay in faint ink: the river, the
+Creepwood and the mountains. A red cross shows where your friends wait, until you fetch
+them. You draw the rest by walking.
 
 ## The look
 
@@ -99,4 +131,3 @@ day takes 16 minutes.
 - What is behind Tinker's Door.
 - More people on the road, and a second village.
 - Rain and fog.
-- Using ponies' names.

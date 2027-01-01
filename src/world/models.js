@@ -142,6 +142,12 @@ function tent(hex) {
   return s.box(0, 0.45, 1.19, 0.6, 0.9, 0.06, '#3a2f2c');
 }
 
+/** A sleeping mat with a pillow at the far end. White, to be tinted. */
+function mat() {
+  return new Shape().box(0, 0.05, 0, 0.82, 0.1, 1.55, '#ffffff').box(0, 0.11, 0.12, 0.84, 0.08, 1.1, '#e2e2e2')
+    .box(0, 0.16, -0.58, 0.56, 0.14, 0.3, '#fffaf0');
+}
+
 /** The copper door, set in a rock face. Faces +z. */
 function mineDoor() {
   return new Shape()
@@ -205,7 +211,7 @@ export const SCENERY = {
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
-  campfire: campfire(), tent: tent('#c2603f'), bedroll: tent('#4f7f86'), mineDoor: mineDoor(), bench: bench(), fence: fence(),
+  campfire: campfire(), tent: tent('#c2603f'), mat: mat(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
   falls: waterfall(25), tuft: tuft(), flower: flower(),
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };

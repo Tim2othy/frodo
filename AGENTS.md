@@ -6,7 +6,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 
 - Mothwander is an original work. Names, characters, places, plot and art are its own.
   Don't bring in material from existing books, films or games.
-- The player is always Pell. Friends follow; they are never controlled directly.
+- The player is always Pell. Friends follow; they are never controlled directly. They can
+  also be elsewhere, so check `#present(who)` in `game.js` before one speaks.
 - Nothing forces a route. Story reacts to what the player does.
 - The look is low-resolution pixelated 3D: simple flat-shaded shapes, few colours,
   no photo textures, no realism.
@@ -32,8 +33,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/models.js` | Shapes of trees, huts and landmarks |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |
-| `src/actors/` | Figures, and the party's movement |
-| `src/systems/` | Rules: clock, necklace, threshers, Creepwood, bandits, sound, saving |
+| `src/actors/` | Figures, the party's movement, and the ponies |
+| `src/systems/` | Rules: clock, sleepiness, camp, bag, necklace, threshers, Creepwood, bandits, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/ui/` | HUD, dialogue, menus, the ink map |
 | `src/game.js` | Wires the systems together. Put rules in a system, not here |
