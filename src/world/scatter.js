@@ -3,7 +3,7 @@
 import { TAU, clamp, lerp, smoothstep } from '../core/math.js';
 import { createRng, hash2, valueNoise } from '../core/rng.js';
 import {
-  CREEPWOOD, LAND, TOWN, bog, creep, ground, height, riverDistance, riverWidth, roadEdge, wilds, woodland,
+  CITY, CREEPWOOD, LAND, TOWN, bog, creep, ground, height, riverGap, roadEdge, wilds, woodland,
 } from './land.js';
 import { thicket } from './cover.js';
 import { HOME, PLACES } from './places.js';
@@ -67,7 +67,7 @@ const SOLID = { oak: 0.42, birch: 0.24, apple: 0.3, fir: 0.32, old: 0.95, willow
 /** What you can take from a tree. Nobody touches the trees of the Creepwood. */
 const KINDS = { apple: 'apple', dead: 'dead', creep: null };
 
-const clearings = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+const clearings = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /**
  * @typedef {object} Item something that grows, or lies there
@@ -277,7 +277,7 @@ function growSites(cx, cz, out) {
     const at = (Math.floor(i / SITES) + 1) * row + (i % SITES) + 1;
     const { x, z, rank } = sites[at];
     const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
-    if (fromTown < TOWN.radius + 4) continue;
+    if (fromTown < TOWN.radius + 4 || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius + 6 || LAND.farms.tilled(x, z)) continue;
     const crowded = [-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1].some((step) => {
       const other = sites[at + step];
       return other.rank > rank && Math.hypot(other.x - x, other.z - z) < (other.rank > GIANT ? GIANT_ROOM : ROOM);
@@ -287,7 +287,7 @@ function growSites(cx, cz, out) {
     const roll = rng.next();
     const tree = !crowded && roll < treeChance(spot);
     if (!tree && roll > 0.3) continue;
-    if (roadEdge(x, z) < 2.4 || riverDistance(x, z) < 19 * riverWidth(z)) continue;
+    if (roadEdge(x, z) < 2.4 || riverGap(x, z) < 19) continue;
     if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
     spot.y = height(x, z);
     if (spot.y < (spot.wet > 0.1 ? 0.05 : 2) || spot.y > 420) continue;
@@ -322,7 +322,7 @@ function chooseSpecies(spot, roll) {
   const edge = 1 - Math.min(1, Math.abs(woods - 0.35) / 0.4);
   const high = smoothstep(70, 170, y);
   const dry = 1 - smoothstep(0.1, 0.45, wet);
-  const shore = 1 - smoothstep(24, 60, riverDistance(x, z) / riverWidth(z));
+  const shore = 1 - smoothstep(24, 60, riverGap(x, z));
   const likes = {
     apple: orchard(spot) * 7,
     oak: stand(0) * (1 - 0.72 * wild) * (1 - 0.35 * smoothstep(0.6, 1, woods)) * (1 - high) * dry,
@@ -444,7 +444,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;

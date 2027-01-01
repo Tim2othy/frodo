@@ -1,13 +1,13 @@
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
 import { TAU, placed } from '../core/math.js';
-import { BRIDGE, FALLS, FERRY, STAGE, height, onCrossing, roadEdge } from './land.js';
+import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
 import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -48,16 +48,15 @@ export function furnish(batches) {
     put('lamp', x, z, x, 1, 0.2);
     light(x, z, 2.2, 11, LAMP_LIGHT);
   }
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU;
-    const [x, z] = [Math.sin(a) * 60, Math.cos(a) * 60];
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU;
+    const [x, z] = [Math.sin(a) * (TOWN.radius - 2), Math.cos(a) * (TOWN.radius - 2)];
     if (roadEdge(x, z) < 2.2) continue;
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
 
-  // The bridge
-  batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+  for (const { model = 'bridge', x, z, yaw } of BRIDGES) batches[model].add(placed(x, 0, z, yaw));
 
   // The ferry: a stage on each bank, and a shelter on this side
   for (const side of [-1, 1]) {

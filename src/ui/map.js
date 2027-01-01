@@ -6,13 +6,13 @@
 
 import { clamp } from '../core/math.js';
 import { createRng, hash2 } from '../core/rng.js';
-import { BRIDGE, FERRY, LAND, bog, creep, height, onCrossing, riverBank, riverWidth, riverX, roadEdge, woodland } from '../world/land.js';
+import { BRIDGE, FERRY, LAND, bog, creep, height, onCrossing, riverX, roadEdge, sillWidth, woodland } from '../world/land.js';
 import { HOME, PLACES, TOWN_HUTS, placeById } from '../world/places.js';
 
-const WEST = -1750;
+const WEST = -2950;
 const EAST = 5400;
-const NORTH = -1900;
-const SOUTH = 1900;
+const NORTH = -4200;
+const SOUTH = 2400;
 const SQUARE = 50;
 const COLUMNS = (EAST - WEST) / SQUARE;
 const ROWS = (SOUTH - NORTH) / SQUARE;
@@ -53,7 +53,7 @@ export class WorldMap {
     this.reveal(0, 0, 330);
     for (const { points } of LAND.roads.list) {
       points.forEach(({ x, z }, i) => {
-        if (i % 6 === 0 && riverBank(x, z) === 'west') this.reveal(x, z, 130);
+        if (i % 6 === 0 && x < riverX(z)) this.reveal(x, z, 130);
       });
     }
     for (let z = -780; z <= FERRY.z + 260; z += 10) this.reveal(riverX(z), z, 0);
@@ -153,9 +153,10 @@ export class WorldMap {
     this.#paper(g);
     g.lineCap = g.lineJoin = 'round';
     this.#coast(g);
-    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * riverWidth(z)]);
+    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * sillWidth(z)]);
     stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
     this.#line(g, river, (path) => this.#river(g, path));
+    for (const { points } of LAND.rivers.list) this.#line(g, points.map(({ x, z, wide }) => [x, z, 26 * wide]), (path) => this.#river(g, path));
     for (const { points, size } of LAND.roads.list) {
       const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
       this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps), Math.min(6, points.length));

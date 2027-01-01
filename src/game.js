@@ -26,11 +26,13 @@ import { WorldMap } from './ui/map.js';
 import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
 import { createCountry } from './world/country.js';
-import { BOUNDS, FERRY, LAND, bog, deepWood, ground, onBridge, riverDistance, wilds } from './world/land.js';
+import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, sillGap, wilds } from './world/land.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
+import { SEED } from './world/plan.js';
 import { DECKS } from './world/raft.js';
+import { paintWater } from './world/rivers.js';
 import { Scatter } from './world/scatter.js';
 import { Terrain } from './world/terrain.js';
 
@@ -70,10 +72,9 @@ const SWING_TIME = 0.5;
 const SHEATHE = 4;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
-/** Metres per pixel in the picture of all roads that the land shader reads. */
-const ROAD_PIXEL = 2;
-
-const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
+/** Metres per pixel in the pictures of the country that the land shader reads. */
+const ROAD_PIXEL = 2.5;
+const WATER_PIXEL = 5;
 
 function newHunch() {
   const a = Math.random() * TAU;
@@ -109,14 +110,14 @@ export class Game {
     this.#makeBatches();
     this.scatter = new Scatter(this.batches);
     this.terrain = new Terrain(this.renderer.gl);
-    this.grow(loadJourney()?.seed ?? newSeed());
+    this.grow(SEED);
     this.party = new Party((x, z) => this.#solidsNear(x, z));
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
-      onNew: () => this.#setOut(), onContinue: () => this.begin(loadJourney()),
+      onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       onSettings: (change) => this.#applySettings(change),
     });
@@ -129,27 +130,19 @@ export class Game {
     addEventListener('pagehide', () => this.save());
   }
 
-  /** Lays out the country of one journey. The land itself is built by `load`. */
+  /** Lays out the country. The land itself is built by `load`. Other seeds are only for testing. */
   grow(seed) {
     this.seed = seed;
     this.ready = false;
     createCountry(seed);
-    this.renderer.setCountry(LAND.roads.paint(ROAD_PIXEL), FERRY.z);
+    const { roads, rivers, farms } = LAND;
+    this.renderer.setCountry({
+      roads: roads.paint(ROAD_PIXEL, SQUARES), bounds: BOUNDS, city: CITY,
+      water: paintWater(rivers, WATER_PIXEL, { sill: sillGap, sillX: riverX, sea: isSea, fields: farms.fields, fieldAt: (x, z) => farms.at(x, z) }),
+    });
     this.fixtures = furnish(this.batches);
     this.terrain.clear();
     this.scatter.clear();
-  }
-
-  /** A new journey. It gets a country of its own if the one on the title screen is taken. */
-  #setOut() {
-    if (loadJourney()?.seed !== this.seed) {
-      this.begin(null);
-      return;
-    }
-    this.menus.loading('Growing another country', false);
-    this.grow(newSeed());
-    this.#reset();
-    this.whenReady = () => this.begin(null);
   }
 
   /** Builds land for a moment. Returns true when the first view is complete. */
@@ -161,8 +154,6 @@ export class Game {
     this.ready = ready;
     if (!ready) return false;
     this.menus.title(true, Boolean(loadJourney()));
-    this.whenReady?.();
-    this.whenReady = null;
     return true;
   }
 
@@ -820,14 +811,14 @@ export class Game {
       if (first && at.id !== 'town') this.sound.found();
     }
     this.at = at?.id ?? null;
-    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || Math.abs(hero.z) > BOUNDS.south - 1;
+    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
     if (edge && !this.atEdge) this.hud.remark('tansy', "The map stops here, and so do my feet. Let's turn round.");
     this.atEdge = edge;
   }
 
   #isSafe() {
     const { hero } = this.party;
-    return ['town', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
+    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
   }
 
   #folk() {
@@ -973,8 +964,8 @@ export class Game {
     this.hunger = new Hunger(journey.hunger);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
-    // Journeys from before every country was different go on at home, in a new one.
-    if (!journey.seed) {
+    // Journeys from an older country go on at home, in this one.
+    if (journey.seed !== this.seed) {
       this.party.moveTo(this.party.hero.x, this.party.hero.z, HOME.door);
       if (flags.together) this.party.herd.settle(HOME_PADDOCK);
       return;

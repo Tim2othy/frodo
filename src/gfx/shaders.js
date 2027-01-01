@@ -1,4 +1,4 @@
-/** All GLSL. The river formulas mirror src/world/land.js. */
+/** All GLSL. Where roads, rivers and fields are, the shaders read from two pictures: see `Renderer.setCountry`. */
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -17,16 +17,14 @@ float noise(vec2 p) {
 `;
 
 const COUNTRY = `
-uniform float uFerry; // where the ferry crosses, and the river is wide
 uniform sampler2D uRoads; // all roads seen from above: distance to the middle, half width
-uniform vec4 uRoadsAt; // west and north edge, width and height in metres
-float riverLine(float z) { return 560. + 85. * sin(z / 330.) + 34. * sin(z / 118. + 2.); }
-/** Distance to the middle of the river, as if it were equally wide everywhere. */
-float riverGap(vec2 p) {
-  float wide = 1. + 1.6 * exp(-pow((p.y - uFerry) / 110., 2.));
-  return abs(p.x - riverLine(p.y)) / length(vec2(1, (riverLine(p.y + 1.) - riverLine(p.y - 1.)) * .5)) / wide;
-}
-vec2 roadAt(vec2 p) { return texture(uRoads, (p - uRoadsAt.xy) / uRoadsAt.zw).rg * vec2(12, 4); }
+uniform sampler2D uWater; // all rivers and fields seen from above: see paintWater in rivers.js
+uniform vec4 uCountryAt; // west and north edge, width and height in metres
+uniform vec3 uCity; // middle and radius
+vec2 roadAt(vec2 p) { return texture(uRoads, (p - uCountryAt.xy) / uCountryAt.zw).rg * vec2(12, 4); }
+vec4 waterAt(vec2 p) { return texture(uWater, (p - uCountryAt.xy) / uCountryAt.zw); }
+/** Distance to the middle of the closest river, as if all were as wide as the Sill. */
+float riverGap(vec4 water) { return water.r * 60.; }
 `;
 
 const LIGHT = `
@@ -187,15 +185,23 @@ void main() {
   a = mix(a, vec3(.90, .93, .98), smoothstep(470., 560., w.y + patches * 120. + n.y * 90.) * smoothstep(.35, .6, n.y));
   if (w.y < 2.4) a = mix(a, mix(vec3(.74, .67, .47), vec3(.83, .76, .55), grain), (1. - smoothstep(1.3, 2.3, w.y + grain * .5)) * (1. - smoothstep(.05, .2, wet)));
   if (w.y < -.1) a = mix(a, mix(vec3(.25, .42, .42), vec3(.13, .13, .10), smoothstep(.1, .3, wet)), 1. - smoothstep(-2., -.1, w.y - wet * 1.4));
+  vec4 water = waterAt(p);
+  // Fields: bare earth, and ripe wheat on some
+  a = mix(a, mix(vec3(.43, .33, .23), vec3(.55, .43, .30), grain * .7 + patches * .3), smoothstep(.2, .34, water.a));
+  a = mix(a, mix(vec3(.78, .63, .30), vec3(.88, .74, .38), grain * .6 + patches * .4), smoothstep(.72, .84, water.a));
+  float inCity = 1. - smoothstep(uCity.z - 6., uCity.z - 1., length(w.xz - uCity.xy) + rough * 3.);
+  if (inCity > 0.) { // cobbles between the houses
+    vec2 stone = floor(p / .9 + vec2(floor(p.y / .9) * .5, 0));
+    a = mix(a, mix(vec3(.50, .48, .46), vec3(.66, .63, .58), hash(stone) * .75 + grain * .25), inCity);
+  }
   vec2 road = roadAt(p);
-  float square = length(w.xz) - 11.; // the trodden square around the well
-  if (square < road.x - road.y) road = vec2(square + 2.7, 2.7);
   float worn = 1. - smoothstep(road.y - .35, road.y + .35, road.x + rough * .9);
   // Carts leave two ruts with grass between them. Footpaths are patchy.
-  if (road.y > 2. && square > 3.) worn *= 1. - .75 * (1. - smoothstep(.35, .75, road.x + rough * .5));
+  if (road.y > 2. && inCity < .5) worn *= 1. - .75 * (1. - smoothstep(.35, .75, road.x + rough * .5));
   else if (road.y < 2.) worn *= smoothstep(.12, .34, patches + rough * .3);
   a = mix(a, mix(vec3(.60, .49, .34), vec3(.72, .61, .43), grain), worn);
-  if (far > 500. && riverGap(w.xz) < 13. && w.y < 9.) a = vec3(.36, .55, .62);
+  // From afar the land is too coarse for a stream.
+  if (far > 150. && riverGap(waterAt(w.xz)) < (far > 500. ? 13. : 10.) && w.y < 9.) a = vec3(.36, .55, .62);
   color = vec4(encode(fogged(lit(a, n, vRel, 0.), vRel)), 1);
 }`],
 
@@ -210,10 +216,14 @@ void main() {
   float far = length(vRel);
   float cell = .3 * exp2(floor(log2(max(far / 30., 1.))));
   vec2 p = floor(w.xz / cell) * cell;
-  float gap = riverGap(p);
-  bool pool = gap > 45. && p.x > -1150.; // standing water in a bog
-  vec2 flow = gap < 30. ? vec2(0, uTime * 1.6) : vec2(uTime * .5, uTime * .2);
-  float ripple = noise((p + flow) * vec2(.9, .35)) * .6 + noise((p - flow * .6) * .8) * .4;
+  vec4 water = waterAt(p);
+  float gap = riverGap(water);
+  bool pool = gap > 56.; // standing water in a bog
+  vec2 along = water.gb * 2. - 1.;
+  vec2 flow = gap < 30. ? -along * uTime * 1.6 : vec2(uTime * .5, uTime * .2);
+  // Ripples are drawn out along the current.
+  vec2 drift = gap < 30. ? vec2(dot(p + flow, vec2(along.y, -along.x)), dot(p + flow, along) * .4) : (p + flow) * vec2(1, .4);
+  float ripple = noise(drift * .9) * .6 + noise((p - flow * .6) * .8) * .4;
   vec3 a = mix(vec3(.16, .36, .44), vec3(.30, .53, .58), ripple);
   if (pool) a = mix(vec3(.15, .17, .13), vec3(.27, .31, .22), ripple);
   a = mix(a, vec3(.85, .93, .95), step(.72, ripple) * (pool ? .12 : .55));

@@ -11,11 +11,12 @@ import { TAU, clamp, damp, dampAngle, distance } from '../core/math.js';
 import { STRIDE, poseMount } from '../actors/figures.js';
 import { inThicket, screen } from '../world/cover.js';
 import { going } from '../world/going.js';
-import { LAND, TOWN, bog, creep, ground, onBridge, riverBank, riverDistance, riverWidth, woodland } from '../world/land.js';
+import { CITY, LAND, TOWN, bog, creep, ground, onBridge, riverGap, waterBetween, woodland } from '../world/land.js';
 
 /** Metres per second. A galloping pony does 13.5. */
 const RIDER_SPEED = { roam: 8.5, listen: 3.6, search: 7, seek: 12, chase: 16.5 };
-const TOWN_PEACE = 150;
+/** Riders stay this far away from the fence of Puddlewick and the walls of the city. */
+const PEACE = 70;
 const REACH = 2;
 /** How far a rider sees across open ground. */
 const SIGHT = { day: 95, night: 62 };
@@ -48,9 +49,11 @@ const QUIET_SECONDS = 50;
 /** How long one rider stays around if it finds nothing. */
 const PATROL_SECONDS = 80;
 
+const nearPeople = (spot, room = 0) => [TOWN, CITY].some((place) => distance(spot, place) < place.radius + PEACE + room);
+
 const passable = (x, z) =>
-  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18 * riverWidth(z)
-  && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN_PEACE && creep(x, z) < 0.15;
+  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverGap(x, z) > 18
+  && !nearPeople({ x, z }) && creep(x, z) < 0.15;
 
 /** How much rarer riders are where you stand: 1 near a big road. */
 function remoteness({ x, z }) {
@@ -83,7 +86,7 @@ export class Threshers {
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
-      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30 * riverWidth(rider.z)) {
+      if (rider.mood === 'balk' && gap < 60 && riverGap(rider.x, rider.z) < 30) {
         news.balked = true;
         this.rest = Math.max(this.rest, 60);
       }
@@ -118,7 +121,7 @@ export class Threshers {
   }
 
   #spawn(dt, hero, sense) {
-    const abroad = Math.hypot(hero.x - TOWN.x, hero.z - TOWN.z) > TOWN_PEACE + 60 && !sense.safe;
+    const abroad = !nearPeople(hero, 50) && !sense.safe;
     const most = abroad ? (sense.beckons ? 3 : 1) : 0;
     this.rest -= dt * (sense.beckons ? 4 : 1);
     if (this.riders.length >= most || this.rest > 0) return;
@@ -162,7 +165,7 @@ export class Threshers {
   }
 
   #canStart({ x, z }, hero) {
-    return passable(x, z) && riverBank(x, z) === riverBank(hero.x, hero.z);
+    return passable(x, z) && !waterBetween({ x, z }, hero);
   }
 
   /** How close a rider must be to see you. */

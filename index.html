@@ -1134,35 +1134,152 @@ function poseWolf(batches, { x, y, z, yaw, stride, swing, size, coat, low, run, 
 /** Distance covered by one radian of stride, so feet don't slide. */
 const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05, wolf: 0.24 };
 
+// ---- world/plan.js
+/**
+ * The plan of the country, drawn by hand. This is the file to change if something should
+ * be somewhere else. Everything finer, such as single hills, trees, streams and bends in
+ * the road, grows from `SEED`, so the country is the same in every journey.
+ */
+
+
+/** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
+const SEED = 3;
+
+const MILE = 1609;
+const QUARTER = MILE / 4;
+
+/**
+ * One letter is a quarter of a mile. Puddlewick is under the `P` and the city under the `C`.
+ *   ~ sea    f farmland   g grass and copses   w woods   F old forest   m moor   b bog   ^ mountains
+ */
+const SKETCH = [
+  '~~~gwwFFFwmmFFFFm^^^^',
+  '~~ggfwwFFwmmmFFFm^^^^',
+  '~~gCffgwwFFwmmFFFm^^^',
+  '~~gfffggwFFFwmmFFm^^^',
+  '~~gffgwwwwFFFmmmFm^^^',
+  '~~ggfgwFFwwFFwmmmm^^^',
+  '~~~ggfwFFwbwFFFmmm^^^',
+  '~~~gwffgwwwwFFFbmm^^^',
+  '~~ggwgffgwwwwFFFmm^^^',
+  '~~gggfffffgwwgFFmm^^^',
+  '~~ggwgfPffffgwmFFm^^^',
+  '~~gwwgffffffgmmFFm^^^',
+  '~~gwggfffffgwwmmFm^^^',
+  '~~ggwwgffggwwbmmFF^^^',
+  '~~~gwwggwgwFFwmbFm^^^',
+  '~~~ggwwggwFFFFwmmm^^^',
+  '~~~~ggwwgwwFFFwwmm^^^',
+];
+const PUDDLEWICK = { column: 7, row: 10 };
+
+/** From 0 to 1: how wooded, how wild, how wet, and how much sea. */
+const COUNTRYSIDE = {
+  '~': [0.1, 0.3, 0, 1], f: [0, 0, 0, 0], g: [0.33, 0.25, 0.1, 0], w: [0.6, 0.45, 0.1, 0],
+  F: [0.95, 0.85, 0.15, 0], m: [0.25, 0.9, 0.3, 0], b: [0.3, 0.7, 1, 0], '^': [0.3, 1, 0, 0],
+};
+COUNTRYSIDE.P = COUNTRYSIDE.C = COUNTRYSIDE.f;
+
+/** A spot so many miles from the well in Puddlewick. */
+const milesFromHome = ({ north, west }) => ({ x: -west * MILE, z: -north * MILE });
+
+const CITY_AT = milesFromHome({ north: 2, west: 1 });
+
+/**
+ * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
+ * from the north edge of the world to the south edge, roughly through these points.
+ */
+const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900]] };
+/**
+ * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
+ * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
+ */
+const MICKLE_WAYS = [
+  { kind: 'wood', z: -1420 }, { kind: 'bandits', z: -620 }, { kind: 'gate', z: 130 }, { kind: 'goblins', z: 1080 },
+];
+
+/** Smaller rivers and streams. The seed decides where they run. */
+const STREAM_NAMES = ['Otterwash', 'the Nettlebeck', 'Pennywater', 'the Lull', 'Crookburn', 'the Wend', 'Frogmouth'];
+
+const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
+const cellOf = (column, row) => {
+  const line = rowsOfSketch[Math.max(0, Math.min(rowsOfSketch.length - 1, row))];
+  return line[Math.max(0, Math.min(line.length - 1, column))];
+};
+
+/** What the plan says about a point, blended from the four closest letters. */
+function planned(x, z) {
+  const column = x / QUARTER + PUDDLEWICK.column;
+  const row = z / QUARTER + PUDDLEWICK.row;
+  const [c, r] = [Math.floor(column), Math.floor(row)];
+  const [u, v] = [column - c, row - r].map((t) => t * t * (3 - 2 * t));
+  const [a, b, d, e] = [cellOf(c, r), cellOf(c + 1, r), cellOf(c, r + 1), cellOf(c + 1, r + 1)];
+  const [wood, wild, wet, sea] = a.map((_, i) => lerp(lerp(a[i], b[i], u), lerp(d[i], e[i], u), v));
+  return { wood, wild, wet, sea };
+}
+
 // ---- world/land.js
 /**
  * The shape of the world, as functions of position. Units are metres; x is east, z is
- * south. Every journey has its own country: `LAND` holds what makes it different, and
- * src/world/country.js fills it in. For one country the same point always gives the same land.
+ * south. The rough plan is in src/world/plan.js. `LAND` holds what grows from the seed, and
+ * src/world/country.js fills it in. The same seed always gives the same land.
  */
 
 
 /** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
-const LAND = { salt: 0, roads: null, pads: [], pass: { z: 0, phase: 0 } };
+const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [], pass: { z: 0, phase: 0 } };
 
-const TOWN = { x: 0, z: 0, radius: 62, height: 12 };
-const BOUNDS = { west: -1750, east: 5250, north: -2400, south: 2400 };
+const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
+const CITY = { ...CITY_AT, radius: 128, height: 15 };
+const SETTLED = [TOWN, CITY];
+/** Ground that is trodden all over: around the well, and in the middle of the city. */
+const SQUARES = [{ x: TOWN.x, z: TOWN.z, radius: 11 }, { x: CITY.x, z: CITY.z, radius: 27 }];
+const BOUNDS = { west: -2950, east: 5250, north: -4200, south: 2400 };
 const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 const MINE_X = 4700;
-/** Where the river is shallow enough to wade. */
-const FORDS = [-430, 1180];
+/** Where the Sill is shallow enough to wade. */
+const FORDS = [-2650, -430, 1180];
 
-/** The river Sill runs along x = riverX(z). The shaders use the same formula. */
+/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
 const riverX = (z) => 560 + 85 * Math.sin(z / 330) + 34 * Math.sin(z / 118 + 2);
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
-const riverDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
-const riverBank = (x, z) => (x < riverX(z) ? 'west' : 'east');
 
-/** The bridge and the ferry. `yaw` points east along the crossing. */
-const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3 };
+/** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
+const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3, rise: 2.4 };
+/** All bridges: this one, and those over other rivers. `kind` is set on the ways over the Mickle. */
+const BRIDGES = [BRIDGE];
 const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
-/** The river is this many times as wide at the ferry. The shaders use the same formula. */
-const riverWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+/** The Sill is this many times as wide at the ferry. */
+const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+/** Metres to the middle of the Sill. */
+const sillDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
+/** The same, as if the Sill were equally wide everywhere. */
+const sillGap = (x, z) => sillDistance(x, z) / sillWidth(z);
+
+/** The closest river of all. The last point is remembered. */
+const water = { x: NaN, z: NaN, rivers: null };
+function nearWater(x, z) {
+  const { rivers } = LAND;
+  if (water.x === x && water.z === z && water.rivers === rivers && water.ferry === FERRY.z) return water;
+  const [sill, wideSill] = [sillDistance(x, z), sillWidth(z)];
+  const other = rivers?.near(x, z) ?? null;
+  const closer = other && other.gap / other.wide < sill / wideSill;
+  return Object.assign(water, { x, z, rivers, ferry: FERRY.z, sill, wideSill, other, gap: closer ? other.gap : sill, wide: closer ? other.wide : wideSill });
+}
+
+/** Metres to the middle of the closest river. */
+const riverDistance = (x, z) => nearWater(x, z).gap;
+/** The same, as if all rivers were as wide as the Sill: below 12 there is water. */
+function riverGap(x, z) {
+  const { gap, wide } = nearWater(x, z);
+  return gap / wide;
+}
+/** True if somebody would get wet feet on the straight way from `a` to `b`. */
+function waterBetween(a, b) {
+  const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 4);
+  for (let i = 0; i <= steps; i++) if (riverGap(lerp(a.x, b.x, i / steps), lerp(a.z, b.z, i / steps)) < 9) return true;
+  return false;
+}
 
 /**
  * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
@@ -1203,12 +1320,15 @@ function look(x, z) {
   const wx = x + (valueNoise(x / 290, z / 290, salt + 1) - 0.5) * 170;
   const wz = z + (valueNoise(x / 290, z / 290, salt + 2) - 0.5) * 170;
   const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
+  const fromCity = Math.hypot(x - CITY.x, z - CITY.z);
+  // The plan has soft borders that wander.
+  const plan = planned(x + (valueNoise(x / 410, z / 410, salt + 33) - 0.5) * 340, z + (valueNoise(x / 410, z / 410, salt + 34) - 0.5) * 340);
   // Valleys follow the lines where a slow noise crosses its middle.
   const crossing = Math.abs(2 * valueNoise(wx / 620, wz / 620, salt + 3) - 1);
   return Object.assign(spot, {
-    x, z, salt, wx, wz, fromTown,
-    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown),
-    wild: smoothstep(420, 2300, fromTown + (valueNoise(x / 300, z / 300, salt + 31) - 0.5) * 340),
+    x, z, salt, wx, wz, fromTown, fromCity, plan,
+    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown) * smoothstep(200, 420, fromCity),
+    wild: plan.wild * smoothstep(150, 500, fromTown),
   });
 }
 
@@ -1221,24 +1341,24 @@ const creep = (x, z) =>
 
 /** How boggy a spot is. Bogs lie on valley floors. */
 function bog(x, z) {
-  const { valley, fromTown, wild } = look(x, z);
-  if (valley < 0.5 || fromTown < 330 || x > 3500 || x < -1150) return 0;
-  const wet = smoothstep(lerp(0.58, 0.47, wild), lerp(0.72, 0.63, wild), valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
+  const { valley, fromTown, fromCity, wild, plan } = look(x, z);
+  const floor = lerp(0.5, 0.2, plan.wet);
+  if (valley < floor || fromTown < 330 || fromCity < 330 || x > 3500 || plan.sea > 0.1) return 0;
+  const dryer = lerp(0.19, -0.2, plan.wet) + 0.3 * smoothstep(3200, 3450, x);
+  const wet = smoothstep(lerp(0.58, 0.47, wild) + dryer, lerp(0.72, 0.63, wild) + dryer, valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
   if (!wet) return 0;
   let dry = smoothstep(1.05, 1.4, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius) * smoothstep(70, 170, riverDistance(x, z));
   for (const pad of LAND.pads) dry *= smoothstep(pad.radius * 1.5, pad.radius * 4, Math.hypot(x - pad.x, z - pad.z));
-  return wet * smoothstep(0.5, 0.9, valley) * dry;
+  return wet * smoothstep(floor, floor + 0.4, valley) * dry;
 }
 
-/**
- * How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. Toward
- * the mountains woods grow larger and deeper.
- */
+/** How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. */
 function woodland(x, z) {
-  const { wild, fromTown } = look(x, z);
+  const { fromTown, fromCity, plan } = look(x, z);
+  if (LAND.farms?.tilled(x, z)) return 0;
   const inCreepwood = 1 - smoothstep(0.8, 1.05, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
-  const edge = lerp(0.52, 0.36, wild);
-  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(90, 200, fromTown);
+  const edge = lerp(0.68, 0.14, plan.wood);
+  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(110, 230, fromTown) * smoothstep(CITY.radius + 20, CITY.radius + 130, fromCity);
   return Math.max(trees * (1 - 0.8 * bog(x, z)), inCreepwood);
 }
 
@@ -1267,7 +1387,7 @@ function knoll(x, z, salt) {
 /** The land before roads, levelled spots and the river. */
 function inland(x, z) {
   const { salt } = LAND;
-  const { wx, wz, wild, valley, fromTown } = look(x, z);
+  const { wx, wz, wild, valley } = look(x, z);
   const swell = 9 + valueNoise(wx / 950, wz / 950, salt + 4) * 30;
   const downs = smoothstep(0.3, 0.95, valueNoise(wx / 210, wz / 210, salt + 5)) * lerp(19, 40, wild);
   let h = swell + downs + knoll(wx, wz, salt) * (1 - 0.6 * valley) + (fbm(x / 62, z / 62, salt + 6, 2) - 0.5) * lerp(3, 8, wild);
@@ -1282,7 +1402,7 @@ function inland(x, z) {
 
   const wet = bog(x, z);
   if (wet > 0) h = lerp(h, 0.42 + (fbm(x / 11, z / 11, salt + 10, 2) - 0.5) * 2.4, smoothstep(0.15, 0.7, wet));
-  h = lerp(TOWN.height, h, smoothstep(TOWN.radius, TOWN.radius * 3.2, fromTown));
+  for (const place of SETTLED) h = lerp(place.height, h, smoothstep(place.radius, place.radius * 2.6, Math.hypot(x - place.x, z - place.z)));
 
   if (x > 3500) {
     const rise = smoothstep(3600, 5000, x);
@@ -1314,11 +1434,15 @@ function height(x, z) {
     if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
   }
 
-  const fromRiver = riverDistance(x, z);
-  const wide = riverWidth(z);
-  h = lerp(1.5, h, smoothstep(2 + 15 * wide, 150 + 15 * (wide - 1), fromRiver)) + cliff(x, z);
+  // Every river lies in a valley.
+  const { sill, wideSill, other } = nearWater(x, z);
+  let valley = smoothstep(2 + 15 * wideSill, 150 + 15 * (wideSill - 1), sill);
+  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2), other.gap);
+  h = lerp(1.5, h, valley) + cliff(x, z);
   const ford = Math.min(...FORDS.map((f) => Math.abs(z - f)));
-  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wide, 15 * wide, fromRiver));
+  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wideSill, 15 * wideSill, sill));
+  // Close to its spring you can wade through a stream.
+  if (other) h = lerp(lerp(-0.45, -2.6, smoothstep(0.36, 0.5, other.wide)), h, smoothstep(9 * other.wide, 15 * other.wide, other.gap));
 
   // The stream that runs from the foot of the falls to the river.
   if (x > FALLS.x + 1 && x < riverX(z) && Math.abs(z - FALLS.z) < 16) {
@@ -1326,9 +1450,14 @@ function height(x, z) {
     h = lerp(-0.6, h, smoothstep(2.2, 6, Math.min(Math.abs(z - FALLS.z), Math.max(pool, 0))));
   }
 
-  const coast = x + 1500 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 420;
+  const { sea } = look(x, z).plan;
+  if (!sea) return h;
+  const coast = (0.5 - sea) * 400 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 300 * Math.min(1, sea * 5);
   return lerp(-9, h, smoothstep(-130, 160, coast));
 }
+
+/** True in the open sea, and false in a river or a bog. */
+const isSea = (x, z) => look(x, z).plan.sea > 0.35 && height(x, z) < 0;
 
 /** Metres to the middle of the closest road, or Infinity if none is within about 40. */
 const roadDistance = (x, z) => LAND.roads?.near(x, z)?.gap ?? Infinity;
@@ -1340,13 +1469,14 @@ function roadEdge(x, z) {
 }
 
 function bridgeDeck(x, z) {
-  const dx = x - BRIDGE.x;
-  const dz = z - BRIDGE.z;
-  if (Math.abs(dx) > BRIDGE.halfLength + 3 || Math.abs(dz) > BRIDGE.halfLength + 3) return -Infinity;
-  const along = dx * Math.sin(BRIDGE.yaw) + dz * Math.cos(BRIDGE.yaw);
-  const across = dx * Math.cos(BRIDGE.yaw) - dz * Math.sin(BRIDGE.yaw);
-  if (Math.abs(along) > BRIDGE.halfLength || Math.abs(across) > BRIDGE.halfWidth) return -Infinity;
-  return 1.3 + 2.4 * (1 - (along / BRIDGE.halfLength) ** 2);
+  for (const bridge of BRIDGES) {
+    const [dx, dz] = [x - bridge.x, z - bridge.z];
+    if (Math.abs(dx) > bridge.halfLength + 3 || Math.abs(dz) > bridge.halfLength + 3) continue;
+    const { along, across } = alongCrossing(bridge, { x, z });
+    if (Math.abs(along) > bridge.halfLength || Math.abs(across) > bridge.halfWidth) continue;
+    return 1.3 + bridge.rise * (1 - (along / bridge.halfLength) ** 2);
+  }
+  return -Infinity;
 }
 
 /** The landing stages and the raft, wherever it is now. */
@@ -1364,7 +1494,7 @@ const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
 
 /** Height that someone stands at. */
 const ground = (x, z) => Math.max(height(x, z), deck(x, z));
-/** True on the bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
+/** True on a bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
 const onBridge = (x, z) => deck(x, z) > -Infinity;
 
 /** True where the water is too deep to wade. */
@@ -1381,13 +1511,15 @@ function keepInside(p) {
 }
 
 // ---- world/places.js
-/** Named places. Most move with the country of each journey: see src/world/country.js. */
+/** Named places. Most are put where they belong by src/world/country.js. */
 
 
 /** `yaw` is the way the front door looks. */
 const PLACES = [
   { id: 'town', name: 'Puddlewick', x: TOWN.x, z: TOWN.z, radius: TOWN.radius, icon: 'huts',
-    text: 'Home. Eleven chimneys, one well, and an opinion about everything.' },
+    text: 'Home. Twenty-seven chimneys, one well, and an opinion about everything.' },
+  { id: 'city', name: 'Lanthorn', x: CITY.x, z: CITY.z, radius: CITY.radius, icon: 'city',
+    text: 'The city. Four hundred lamps, three gates, and a queue at each of them.' },
   { id: 'bridge', name: 'Sill Bridge', radius: 34, icon: 'bridge',
     text: 'The quick dry way over the Sill. Straw riders do not like running water.' },
   { id: 'ferry', name: 'Dabble Ferry', radius: 30, icon: 'ferry',
@@ -1401,12 +1533,18 @@ const PLACES = [
   { id: 'creepwood', name: 'The Creepwood', x: CREEPWOOD.x, z: CREEPWOOD.z, radius: CREEPWOOD.radius * 0.8, icon: 'wood',
     text: 'The trees here move when nobody is looking.' },
   { id: 'camp', name: "Ha'penny Camp", radius: 22, icon: 'camp',
-    text: 'Three bandits, one pot, no manners.' },
+    text: 'Three bandits, one pot, no manners, and a bridge they say is theirs.' },
+  { id: 'gate', name: 'Mickle Gate', radius: 34, icon: 'gate',
+    text: 'The only proper bridge over the Mickle, with a gate on it. Everybody comes through here. Everybody.' },
+  { id: 'goblins', name: 'Gnawbone Hollow', radius: 26, icon: 'camp',
+    text: 'Goblins. They sleep all day, and they do not sleep deeply.' },
+  { id: 'fallen', name: 'The Long Oak', radius: 26, icon: 'log',
+    text: 'The tree was taller than the river is wide. That was lucky for somebody.' },
   { id: 'forge', name: 'Clinker Forge', radius: 28, icon: 'hut',
     text: 'You can hear the hammer before you see the smoke.' },
   { id: 'halfway', name: 'Halfway Hut', radius: 26, icon: 'hut',
     text: 'The last lit window before the mountains.' },
-  { id: 'bench', name: 'Gull Bench', x: -1425, z: 130, radius: 24, icon: 'bench',
+  { id: 'bench', name: 'Gull Bench', radius: 24, icon: 'bench',
     text: 'The sea, and somewhere to sit and look at it.' },
   { id: 'mine', name: "Tinker's Door", radius: 30, icon: 'mine',
     text: 'A small copper door in a very large mountain. The keyhole is shaped like a moth.' },
@@ -1432,6 +1570,8 @@ function beside({ x, z, yaw }, side, out) {
 /** Where your two friends wait for you, and where the ponies graze until then. */
 const WAITING = [{ name: 'brindle', x: 0, z: 0, yaw: 0 }, { name: 'fig', x: 0, z: 0, yaw: 0 }];
 const PADDOCK = { x: 0, z: 0 };
+/** Where trolls sleep. */
+const DENS = [];
 
 /** Your house: a round hut with a door gap that faces the well. */
 const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };
@@ -1445,19 +1585,22 @@ const BED = {
 const TOWN_HUTS = [
   [-30, -8, 1, 1.05], [-17, -27, 2, 1], [8, -33, 0, 1.15], [33, -22, 1, 0.95],
   [31, 21, 2, 1.1], [7, 33, 0, 1], [-22, 36, 1, 0.9], [-44, 14, 2, 1], [-2, 54, 1, 0.85], [48, 4, 0, 0.9],
+  [-53, -14, 0, 0.95], [-40, -40, 2, 1.05], [-22, -52, 1, 0.9], [14, -58, 2, 1], [36, -48, 0, 0.9], [58, -24, 2, 1.05], [68, 12, 1, 1], [54, 32, 2, 0.9],
+  [34, 50, 0, 1.05], [12, 66, 2, 0.95], [-28, 62, 0, 1], [-50, 42, 1, 1.05], [-70, 18, 0, 0.9], [-72, -18, 1, 1], [-6, 80, 0, 0.8], [18, -80, 1, 0.85],
 ];
-const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6]];
+const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6], [-10, -46], [64, -8], [-58, 8], [-15, 68], [24, 36], [-38, -24]];
 
 // ---- world/cover.js
 /** Thickets: undergrowth tall enough to hide in. Also pure functions of position. */
 
 
-const FROM_TOWN = 95;
-const open = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+/** Around the village and the city everything is trimmed this far out. */
+const TRIMMED = 30;
+const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 function thicket(x, z) {
-  if (Math.hypot(x - TOWN.x, z - TOWN.z) < FROM_TOWN || riverDistance(x, z) < 20 * riverWidth(z)) return 0;
+  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20 || LAND.farms?.tilled(x, z)) return 0;
   const road = roadEdge(x, z);
   const clear = smoothstep(2.4, 5, road);
   const verge = clear * (1 - smoothstep(30, 40, road));
@@ -2156,7 +2299,7 @@ class Target {
 }
 
 // ---- gfx/shaders.js
-/** All GLSL. The river formulas mirror src/world/land.js. */
+/** All GLSL. Where roads, rivers and fields are, the shaders read from two pictures: see `Renderer.setCountry`. */
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -2175,16 +2318,14 @@ float noise(vec2 p) {
 `;
 
 const COUNTRY = `
-uniform float uFerry; // where the ferry crosses, and the river is wide
 uniform sampler2D uRoads; // all roads seen from above: distance to the middle, half width
-uniform vec4 uRoadsAt; // west and north edge, width and height in metres
-float riverLine(float z) { return 560. + 85. * sin(z / 330.) + 34. * sin(z / 118. + 2.); }
-/** Distance to the middle of the river, as if it were equally wide everywhere. */
-float riverGap(vec2 p) {
-  float wide = 1. + 1.6 * exp(-pow((p.y - uFerry) / 110., 2.));
-  return abs(p.x - riverLine(p.y)) / length(vec2(1, (riverLine(p.y + 1.) - riverLine(p.y - 1.)) * .5)) / wide;
-}
-vec2 roadAt(vec2 p) { return texture(uRoads, (p - uRoadsAt.xy) / uRoadsAt.zw).rg * vec2(12, 4); }
+uniform sampler2D uWater; // all rivers and fields seen from above: see paintWater in rivers.js
+uniform vec4 uCountryAt; // west and north edge, width and height in metres
+uniform vec3 uCity; // middle and radius
+vec2 roadAt(vec2 p) { return texture(uRoads, (p - uCountryAt.xy) / uCountryAt.zw).rg * vec2(12, 4); }
+vec4 waterAt(vec2 p) { return texture(uWater, (p - uCountryAt.xy) / uCountryAt.zw); }
+/** Distance to the middle of the closest river, as if all were as wide as the Sill. */
+float riverGap(vec4 water) { return water.r * 60.; }
 `;
 
 const LIGHT = `
@@ -2345,15 +2486,23 @@ void main() {
   a = mix(a, vec3(.90, .93, .98), smoothstep(470., 560., w.y + patches * 120. + n.y * 90.) * smoothstep(.35, .6, n.y));
   if (w.y < 2.4) a = mix(a, mix(vec3(.74, .67, .47), vec3(.83, .76, .55), grain), (1. - smoothstep(1.3, 2.3, w.y + grain * .5)) * (1. - smoothstep(.05, .2, wet)));
   if (w.y < -.1) a = mix(a, mix(vec3(.25, .42, .42), vec3(.13, .13, .10), smoothstep(.1, .3, wet)), 1. - smoothstep(-2., -.1, w.y - wet * 1.4));
+  vec4 water = waterAt(p);
+  // Fields: bare earth, and ripe wheat on some
+  a = mix(a, mix(vec3(.43, .33, .23), vec3(.55, .43, .30), grain * .7 + patches * .3), smoothstep(.2, .34, water.a));
+  a = mix(a, mix(vec3(.78, .63, .30), vec3(.88, .74, .38), grain * .6 + patches * .4), smoothstep(.72, .84, water.a));
+  float inCity = 1. - smoothstep(uCity.z - 6., uCity.z - 1., length(w.xz - uCity.xy) + rough * 3.);
+  if (inCity > 0.) { // cobbles between the houses
+    vec2 stone = floor(p / .9 + vec2(floor(p.y / .9) * .5, 0));
+    a = mix(a, mix(vec3(.50, .48, .46), vec3(.66, .63, .58), hash(stone) * .75 + grain * .25), inCity);
+  }
   vec2 road = roadAt(p);
-  float square = length(w.xz) - 11.; // the trodden square around the well
-  if (square < road.x - road.y) road = vec2(square + 2.7, 2.7);
   float worn = 1. - smoothstep(road.y - .35, road.y + .35, road.x + rough * .9);
   // Carts leave two ruts with grass between them. Footpaths are patchy.
-  if (road.y > 2. && square > 3.) worn *= 1. - .75 * (1. - smoothstep(.35, .75, road.x + rough * .5));
+  if (road.y > 2. && inCity < .5) worn *= 1. - .75 * (1. - smoothstep(.35, .75, road.x + rough * .5));
   else if (road.y < 2.) worn *= smoothstep(.12, .34, patches + rough * .3);
   a = mix(a, mix(vec3(.60, .49, .34), vec3(.72, .61, .43), grain), worn);
-  if (far > 500. && riverGap(w.xz) < 13. && w.y < 9.) a = vec3(.36, .55, .62);
+  // From afar the land is too coarse for a stream.
+  if (far > 150. && riverGap(waterAt(w.xz)) < (far > 500. ? 13. : 10.) && w.y < 9.) a = vec3(.36, .55, .62);
   color = vec4(encode(fogged(lit(a, n, vRel, 0.), vRel)), 1);
 }`],
 
@@ -2368,10 +2517,14 @@ void main() {
   float far = length(vRel);
   float cell = .3 * exp2(floor(log2(max(far / 30., 1.))));
   vec2 p = floor(w.xz / cell) * cell;
-  float gap = riverGap(p);
-  bool pool = gap > 45. && p.x > -1150.; // standing water in a bog
-  vec2 flow = gap < 30. ? vec2(0, uTime * 1.6) : vec2(uTime * .5, uTime * .2);
-  float ripple = noise((p + flow) * vec2(.9, .35)) * .6 + noise((p - flow * .6) * .8) * .4;
+  vec4 water = waterAt(p);
+  float gap = riverGap(water);
+  bool pool = gap > 56.; // standing water in a bog
+  vec2 along = water.gb * 2. - 1.;
+  vec2 flow = gap < 30. ? -along * uTime * 1.6 : vec2(uTime * .5, uTime * .2);
+  // Ripples are drawn out along the current.
+  vec2 drift = gap < 30. ? vec2(dot(p + flow, vec2(along.y, -along.x)), dot(p + flow, along) * .4) : (p + flow) * vec2(1, .4);
+  float ripple = noise(drift * .9) * .6 + noise((p - flow * .6) * .8) * .4;
   vec3 a = mix(vec3(.16, .36, .44), vec3(.30, .53, .58), ripple);
   if (pool) a = mix(vec3(.15, .17, .13), vec3(.27, .31, .22), ripple);
   a = mix(a, vec3(.85, .93, .95), step(.72, ripple) * (pool ? .12 : .55));
@@ -2497,17 +2650,22 @@ class Renderer {
     return batch;
   }
 
-  /** @param {{data, width, height, west, north, metres}} roads from `Roads.paint` @param {number} ferryZ */
-  setCountry(roads, ferryZ) {
+  /**
+   * Gives the land shader its pictures of the country.
+   * @param {{roads:{data,width,height}, water:{data,width,height}, bounds:{west,east,north,south}, city:{x,z,radius}}} country
+   */
+  setCountry({ roads, water, bounds: { west, east, north, south }, city }) {
     const { gl } = this;
-    this.roads ??= gl.createTexture();
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.roads);
+    this.pictures ??= [gl.createTexture(), gl.createTexture()];
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, roads.width, roads.height, 0, gl.RG, gl.UNSIGNED_BYTE, roads.data);
-    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    [[gl.TEXTURE2, roads, gl.RG8, gl.RG], [gl.TEXTURE3, water, gl.RGBA8, gl.RGBA]].forEach(([unit, picture, kept, given], i) => {
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, this.pictures[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, kept, picture.width, picture.height, 0, given, gl.UNSIGNED_BYTE, picture.data);
+      for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    });
     gl.activeTexture(gl.TEXTURE0);
-    this.country = { uRoads: 2, uFerry: ferryZ, uRoadsAt: [roads.west, roads.north, roads.width * roads.metres, roads.height * roads.metres] };
+    this.country = { uRoads: 2, uWater: 3, uCountryAt: [west, north, east - west, south - north], uCity: [city.x, city.z, city.radius] };
   }
 
   setLines(lines) {
@@ -4155,7 +4313,8 @@ class Sound {
 
 /** Metres per second. A galloping pony does 13.5. */
 const RIDER_SPEED = { roam: 8.5, listen: 3.6, search: 7, seek: 12, chase: 16.5 };
-const TOWN_PEACE = 150;
+/** Riders stay this far away from the fence of Puddlewick and the walls of the city. */
+const PEACE = 70;
 const REACH = 2;
 /** How far a rider sees across open ground. */
 const SIGHT = { day: 95, night: 62 };
@@ -4188,9 +4347,11 @@ const QUIET_SECONDS = 50;
 /** How long one rider stays around if it finds nothing. */
 const PATROL_SECONDS = 80;
 
+const nearPeople = (spot, room = 0) => [TOWN, CITY].some((place) => distance(spot, place) < place.radius + PEACE + room);
+
 const passable = (x, z) =>
-  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18 * riverWidth(z)
-  && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN_PEACE && creep(x, z) < 0.15;
+  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverGap(x, z) > 18
+  && !nearPeople({ x, z }) && creep(x, z) < 0.15;
 
 /** How much rarer riders are where you stand: 1 near a big road. */
 function remoteness({ x, z }) {
@@ -4223,7 +4384,7 @@ class Threshers {
       if (Math.floor(rider.stride / Math.PI) !== beat && gap < HOOFBEATS) news.beats.push({ x: rider.x, z: rider.z, gap });
       if (gap < WARNING && !rider.heard) news.heard = rider.heard = true;
       if (rider.mood === 'chase') news.chasing = news.sighted = true;
-      if (rider.mood === 'balk' && gap < 60 && riverDistance(rider.x, rider.z) < 30 * riverWidth(rider.z)) {
+      if (rider.mood === 'balk' && gap < 60 && riverGap(rider.x, rider.z) < 30) {
         news.balked = true;
         this.rest = Math.max(this.rest, 60);
       }
@@ -4258,7 +4419,7 @@ class Threshers {
   }
 
   #spawn(dt, hero, sense) {
-    const abroad = Math.hypot(hero.x - TOWN.x, hero.z - TOWN.z) > TOWN_PEACE + 60 && !sense.safe;
+    const abroad = !nearPeople(hero, 50) && !sense.safe;
     const most = abroad ? (sense.beckons ? 3 : 1) : 0;
     this.rest -= dt * (sense.beckons ? 4 : 1);
     if (this.riders.length >= most || this.rest > 0) return;
@@ -4302,7 +4463,7 @@ class Threshers {
   }
 
   #canStart({ x, z }, hero) {
-    return passable(x, z) && riverBank(x, z) === riverBank(hero.x, hero.z);
+    return passable(x, z) && !waterBetween({ x, z }, hero);
   }
 
   /** How close a rider must be to see you. */
@@ -4613,7 +4774,7 @@ class Wolves {
   /** The best hidden spot among the trees, roughly where the howl came from. */
   #lair(hero) {
     return Array.from({ length: 14 }, () => around(hero, this.from + (Math.random() - 0.5) * 3, 50 + Math.random() * 12))
-      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && riverBank(at.x, at.z) === riverBank(hero.x, hero.z))
+      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && !waterBetween(at, hero))
       .sort((a, b) => screen(b, hero) - screen(a, hero))[0];
   }
 
@@ -5115,10 +5276,10 @@ class Menus {
  */
 
 
-const WEST = -1750;
+const WEST = -2950;
 const EAST = 5400;
-const NORTH = -1900;
-const SOUTH = 1900;
+const NORTH = -4200;
+const SOUTH = 2400;
 const SQUARE = 50;
 const COLUMNS = (EAST - WEST) / SQUARE;
 const ROWS = (SOUTH - NORTH) / SQUARE;
@@ -5159,7 +5320,7 @@ class WorldMap {
     this.reveal(0, 0, 330);
     for (const { points } of LAND.roads.list) {
       points.forEach(({ x, z }, i) => {
-        if (i % 6 === 0 && riverBank(x, z) === 'west') this.reveal(x, z, 130);
+        if (i % 6 === 0 && x < riverX(z)) this.reveal(x, z, 130);
       });
     }
     for (let z = -780; z <= FERRY.z + 260; z += 10) this.reveal(riverX(z), z, 0);
@@ -5259,9 +5420,10 @@ class WorldMap {
     this.#paper(g);
     g.lineCap = g.lineJoin = 'round';
     this.#coast(g);
-    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * riverWidth(z)]);
+    const river = rangeOf(NORTH, SOUTH, 10).map((z) => [riverX(z), z, 26 * sillWidth(z)]);
     stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
     this.#line(g, river, (path) => this.#river(g, path));
+    for (const { points } of LAND.rivers.list) this.#line(g, points.map(({ x, z, wide }) => [x, z, 26 * wide]), (path) => this.#river(g, path));
     for (const { points, size } of LAND.roads.list) {
       const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
       this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps), Math.min(6, points.length));
@@ -5654,7 +5816,7 @@ function compass(g, x, y) {
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
-const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
+const FURNITURE = [...HUTS, 'homeWalls', 'well', 'lamp', 'fence', 'bench', 'bridge', 'footbridge', 'logBridge', 'landingStage', 'ropePost', 'ferryHut', 'sitter', 'falls', 'campfire', 'tent', 'anvil', 'mineDoor'];
 const LAMP_LIGHT = [1.5, 0.95, 0.45];
 const FIRE_LIGHT = [2.6, 1.2, 0.4];
 
@@ -5695,16 +5857,15 @@ function furnish(batches) {
     put('lamp', x, z, x, 1, 0.2);
     light(x, z, 2.2, 11, LAMP_LIGHT);
   }
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU;
-    const [x, z] = [Math.sin(a) * 60, Math.cos(a) * 60];
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU;
+    const [x, z] = [Math.sin(a) * (TOWN.radius - 2), Math.cos(a) * (TOWN.radius - 2)];
     if (roadEdge(x, z) < 2.2) continue;
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
 
-  // The bridge
-  batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+  for (const { model = 'bridge', x, z, yaw } of BRIDGES) batches[model].add(placed(x, 0, z, yaw));
 
   // The ferry: a stage on each bank, and a shelter on this side
   for (const side of [-1, 1]) {
@@ -5771,30 +5932,122 @@ function furnish(batches) {
   return { solids, lights, chimneys, fires };
 }
 
-// ---- world/roads.js
-/**
- * Roads, big and small. A `Surveyor` looks for the easiest way between two points of the
- * bare land, so roads wind round hills and keep out of bogs. `Roads` holds the result.
- */
+// ---- world/city.js
+/** Lanthorn, the city: where its gates and streets are. */
 
 
-/** How far from its middle a road is known to `near`. */
-const ROAD_REACH = 44;
+/** Streets run from the square to three gates, and one goes round in a ring. Headings from the middle. */
+const GATE_HEADINGS = { south: 0, east: TAU / 4, west: -TAU / 4 };
+const CITY_SQUARE = 24;
+const RING_STREET = 62;
+const OUTSIDE = CITY.radius + 34;
+
+const fromMiddle = (heading, far) => ({ x: CITY.x + Math.sin(heading) * far, z: CITY.z + Math.cos(heading) * far });
+
+/** Where the road outside a gate begins. */
+const cityGate = (way) => fromMiddle(GATE_HEADINGS[way], OUTSIDE);
+
+const CITY_STREETS = [
+  ...Object.values(GATE_HEADINGS).map((heading) => ({ size: 'big', points: [CITY_SQUARE - 4, 60, 95, OUTSIDE].map((far) => fromMiddle(heading, far)) })),
+  { size: 'small', points: Array.from({ length: 33 }, (_, i) => fromMiddle((i / 32) * TAU, RING_STREET)) },
+];
+
+// ---- world/farms.js
+/** Farms: a house by the road, a barn, and a field or two. This file says where everything lies. */
+
+
+const DRAWER = 64;
+const CROPS = ['wheat', 'cabbage', 'wheat', 'beans'];
+/** Where a farm's parts are, as seen from its front door: metres to one side, and metres out. */
+const BARN = { side: 15, out: -3 };
+const PLANS = [
+  { side: 2, out: -33, halfWide: 24, halfDeep: 16 },
+  { side: -42, out: -12, halfWide: 15, halfDeep: 21 },
+];
+/** Nothing but the farm grows this close to its house and barn. */
+const YARD = 15;
+
+class Farms {
+  /** @type {{x,z,yaw, side:1|-1, barn:{x,z}, fields:object[]}[]} */
+  list = [];
+  fields = [];
+  squares = new Map();
+
+  /** @returns {object|null} a farm with its front door at a spot, if the ground suits it */
+  plan(at, side, suits) {
+    const barn = beside(at, side * BARN.side, BARN.out);
+    if (!suits(barn.x, barn.z)) return null;
+    const fields = PLANS.map((plan) => ({
+      ...beside(at, side * plan.side, plan.out), yaw: at.yaw, halfWide: plan.halfWide, halfDeep: plan.halfDeep,
+      far: Math.hypot(plan.halfWide, plan.halfDeep),
+    })).filter((field) => cornersOf(field).every(({ x, z }) => suits(x, z) && !this.at(x, z)));
+    return fields.length ? { ...at, side, barn, fields } : null;
+  }
+
+  add(farm) {
+    for (const field of farm.fields) {
+      field.crop = CROPS[this.fields.length % CROPS.length];
+      this.fields.push(field);
+      this.#note(field, field.far, field);
+    }
+    this.list.push(farm);
+    this.#note(farm, YARD * 2, farm);
+  }
+
+  #note({ x, z }, far, thing) {
+    for (let column = Math.floor((x - far) / DRAWER); column <= (x + far) / DRAWER; column++) {
+      for (let row = Math.floor((z - far) / DRAWER); row <= (z + far) / DRAWER; row++) {
+        const key = column * 4096 + row;
+        if (!this.squares.has(key)) this.squares.set(key, []);
+        this.squares.get(key).push(thing);
+      }
+    }
+  }
+
+  #here(x, z) {
+    return this.squares.get(Math.floor(x / DRAWER) * 4096 + Math.floor(z / DRAWER)) ?? [];
+  }
+
+  /** The field at a point, or null. */
+  at(x, z) {
+    return this.#here(x, z).find((thing) => thing.crop && isInField(thing, x, z)) ?? null;
+  }
+
+  /** True in a field or a farmyard: no tree and no bush grows there. */
+  tilled(x, z) {
+    return this.#here(x, z).some((thing) => (thing.crop ? isInField(thing, x, z, 2.5)
+      : Math.hypot(x - thing.x, z - thing.z) < YARD || Math.hypot(x - thing.barn.x, z - thing.barn.z) < YARD * 0.7));
+  }
+}
+
+/** Where a point lies in a field: metres along its width and its depth from the middle. */
+function inFieldOf({ x: fx, z: fz, yaw }, x, z) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { side: (x - fx) * c - (z - fz) * s, out: (x - fx) * s + (z - fz) * c };
+}
+
+function isInField(field, x, z, margin = 0) {
+  const { side, out } = inFieldOf(field, x, z);
+  return Math.abs(side) < field.halfWide + margin && Math.abs(out) < field.halfDeep + margin;
+}
+
+/** Nine points spread over a field, its corners among them. */
+function cornersOf(field) {
+  return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => beside(field, a * field.halfWide, b * field.halfDeep)));
+}
+
+// ---- world/lines.js
+/** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
+
+
 const BUCKET = 48;
 const SPACING = 8;
-/** Roads through a bog run on a low bank. */
-const DRY = 1.3;
-/** Half the width of a road, in metres. */
-const ROAD_HALF = { big: 2.7, small: 1.25 };
 
-class Roads {
-  /** @param {{west:number, east:number, north:number, south:number}} bounds */
-  constructor(bounds) {
-    this.bounds = bounds;
-    this.columns = Math.ceil((bounds.east - bounds.west) / BUCKET);
-    this.buckets = [];
-    /** @type {{size:'big'|'small', half:number, points:{x,z,y}[]}[]} */
-    this.list = [];
+/** Knows which pieces of which lines are close to a point. */
+class LineIndex {
+  /** @param {{west:number, east:number, north:number, south:number}} bounds @param {number} reach how far off a line is still found */
+  constructor(bounds, reach) {
+    Object.assign(this, { bounds, reach, columns: Math.ceil((bounds.east - bounds.west) / BUCKET), buckets: [] });
   }
 
   #bucket(x, z) {
@@ -5803,245 +6056,33 @@ class Roads {
     return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
   }
 
-  /** @param {{x,z,y}[]} points about `SPACING` metres apart */
-  add(points, size) {
-    const road = { size, half: ROAD_HALF[size], points };
-    this.list.push(road);
+  add(line, points) {
+    const { reach } = this;
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]];
-      const piece = { road, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
+      const piece = { line, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
       piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
-      for (let x = Math.min(a.x, b.x) - ROAD_REACH; x < Math.max(a.x, b.x) + ROAD_REACH + BUCKET; x += BUCKET) {
-        for (let z = Math.min(a.z, b.z) - ROAD_REACH; z < Math.max(a.z, b.z) + ROAD_REACH + BUCKET; z += BUCKET) {
+      for (let x = Math.min(a.x, b.x) - reach; x < Math.max(a.x, b.x) + reach + BUCKET; x += BUCKET) {
+        for (let z = Math.min(a.z, b.z) - reach; z < Math.max(a.z, b.z) + reach + BUCKET; z += BUCKET) {
           const at = this.#bucket(x, z);
           if (at >= 0) (this.buckets[at] ??= []).push(piece);
         }
       }
     }
-    return road;
   }
 
-  /**
-   * The closest road, if one is within reach.
-   * @returns {{gap:number, y:number, road:object, at:number}|null} `gap` is the distance to its
-   *   middle, `y` the height of the roads around here, `at` the position along `road.points`
-   */
-  near(x, z) {
-    const pieces = this.buckets[this.#bucket(x, z)];
-    if (!pieces) return null;
-    let [best, gap, at, road] = [Infinity, 0, 0, null];
-    let [sum, weight] = [0, 0];
-    for (const piece of pieces) {
-      const { a, b, dx, dz } = piece;
-      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / piece.long, 0, 1);
-      const off = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
-      if (off > ROAD_REACH) continue;
-      // Where roads meet, their heights blend, or there would be a step between them.
-      const w = 1 / (0.6 + off * off) ** 2;
-      sum += w * lerp(a.y, b.y, t);
-      weight += w;
-      if (off - piece.road.half >= best) continue;
-      [best, gap, at, road] = [off - piece.road.half, off, piece.i + t, piece.road];
-    }
-    return road && { gap, y: sum / weight, road, at };
+  remove(line) {
+    this.buckets = this.buckets.map((pieces) => pieces.filter((piece) => piece.line !== line));
   }
 
-  /** Other roads that touch this point: `{road, at}` for each. */
-  meeting(road, { x, z }) {
-    const found = new Map();
-    for (const { road: other, i, a, b } of this.buckets[this.#bucket(x, z)] ?? []) {
-      if (other === road || found.has(other)) continue;
-      const end = [a, b].findIndex((p) => Math.hypot(p.x - x, p.z - z) < SPACING * 0.75);
-      if (end >= 0) found.set(other, { road: other, at: i + end });
-    }
-    return [...found.values()];
-  }
-
-  /** True if two roads meet close to these points on them. */
-  touching(one, other) {
-    if (one.road === other.road) return true;
-    const from = Math.max(0, Math.round(one.at) - 6);
-    return one.road.points.slice(from, from + 13).some((point) => this.meeting(one.road, point).some(({ road }) => road === other.road));
-  }
-
-  /** The point at position `at` along a road. */
-  pointOn(road, at) {
-    const i = clamp(Math.floor(at), 0, road.points.length - 2);
-    const t = clamp(at - i, 0, 1);
-    const [a, b] = [road.points[i], road.points[i + 1]];
-    return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
-  }
-
-  /**
-   * Draws all roads into one picture for the land shader, `metres` per pixel.
-   * Red is the distance to the middle of the road (up to 12 m), green its half width (up to 4 m).
-   */
-  paint(metres) {
-    const { west, east, north, south } = this.bounds;
-    const width = Math.ceil((east - west) / metres);
-    const height = Math.ceil((south - north) / metres);
-    const data = new Uint8Array(width * height * 2);
-    for (let i = 0; i < data.length; i += 2) data[i] = 255;
-    const edge = 12;
-    for (const { points, half } of this.list) {
-      for (let i = 0; i + 1 < points.length; i++) {
-        const [a, b] = [points[i], points[i + 1]];
-        const [dx, dz] = [b.x - a.x, b.z - a.z];
-        const long = dx * dx + dz * dz || 1e-6;
-        const span = (from, to, start) => [Math.max(0, Math.floor((Math.min(from, to) - edge - start) / metres)), Math.ceil((Math.max(from, to) + edge - start) / metres)];
-        const [left, right] = span(a.x, b.x, west);
-        const [top, bottom] = span(a.z, b.z, north);
-        for (let row = top; row <= Math.min(bottom, height - 1); row++) {
-          for (let column = left; column <= Math.min(right, width - 1); column++) {
-            const [x, z] = [west + (column + 0.5) * metres, north + (row + 0.5) * metres];
-            const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
-            const gap = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
-            const pixel = (row * width + column) * 2;
-            if (gap > edge || gap - half >= (data[pixel] / 255) * edge - (data[pixel + 1] / 255) * 4) continue;
-            data[pixel] = Math.round((gap / edge) * 255);
-            data[pixel + 1] = Math.round((half / 4) * 255);
-          }
-        }
-      }
-    }
-    return { data, width, height, west, north, metres };
+  /** Every piece that may be within reach of a point. */
+  at(x, z) {
+    return this.buckets[this.#bucket(x, z)] ?? null;
   }
 }
 
-/** Finds ways over the land on a coarse grid. */
-class Surveyor {
-  /**
-   * @param {Roads} roads what is laid so far; new ways like to join it
-   * @param {(x:number, z:number) => {y:number, toil:number}} survey height, and how hard a spot is
-   *   to build on: 1 is easy, Infinity impossible
-   */
-  constructor(roads, survey, cell = 32) {
-    const { west, east, north, south } = roads.bounds;
-    Object.assign(this, { roads, cell, west, north });
-    this.columns = Math.floor((east - west) / cell);
-    this.rows = Math.floor((south - north) / cell);
-    const count = this.columns * this.rows;
-    this.y = new Float32Array(count);
-    this.toil = new Float32Array(count);
-    this.laid = new Uint8Array(count);
-    for (let i = 0; i < count; i++) {
-      const spot = survey(...this.#middle(i));
-      this.y[i] = spot.y;
-      this.toil[i] = spot.toil;
-    }
-  }
-
-  #middle(i) {
-    return [this.west + ((i % this.columns) + 0.5) * this.cell, this.north + (Math.floor(i / this.columns) + 0.5) * this.cell];
-  }
-
-  #index({ x, z }) {
-    const column = clamp(Math.floor((x - this.west) / this.cell), 0, this.columns - 1);
-    return clamp(Math.floor((z - this.north) / this.cell), 0, this.rows - 1) * this.columns + column;
-  }
-
-  /**
-   * Builds a road between two points, sharing what is already there.
-   * @param {(x:number, z:number) => number} levelAt height of the land
-   * @param {number} share what a step along an existing road costs; low values join roads early
-   * @returns {boolean} false if there is no way
-   */
-  connect(from, to, size, levelAt, share = 0.45) {
-    const cells = this.#search(this.#index(from), this.#index(to), share);
-    if (!cells) return false;
-    let run = [];
-    let before = null;
-    const flush = (last) => {
-      if (run.length > 1 || (run.length && last)) this.lay([...run, ...(last ? [last] : [])], size, levelAt);
-      run = [];
-    };
-    cells.forEach((cell, i) => {
-      const [x, z] = i === 0 ? [from.x, from.z] : i === cells.length - 1 ? [to.x, to.z] : this.#middle(cell);
-      const joint = this.laid[cell] ? this.roads.near(x, z) : null;
-      if (!joint) {
-        run.push({ x, z });
-        before = null;
-        return;
-      }
-      const point = this.roads.pointOn(joint.road, Math.round(joint.at));
-      if (run.length) flush(point);
-      // Two roads can pass close by without touching. Then a few steps of new road join them.
-      else if (before && !this.roads.touching(before.joint, joint)) this.lay([before.point, point], size, levelAt);
-      before = { joint, point };
-      // If the next square is new ground, the new road starts here.
-      run = this.laid[cells[i + 1]] ? [] : [point];
-    });
-    flush(null);
-    return true;
-  }
-
-  /** Lets no new road through a round area, whatever is there already. */
-  close({ x, z }, radius) {
-    for (let i = 0; i < this.toil.length; i++) {
-      const [cx, cz] = this.#middle(i);
-      if (Math.hypot(cx - x, cz - z) < radius) this.toil[i] = Infinity;
-    }
-  }
-
-  /** Builds a road along given points, rounded off and levelled. */
-  lay(corners, size, levelAt) {
-    const points = evenly(rounded(corners));
-    if (points.length < 2) return;
-    for (const point of points) point.y = Math.max(DRY, levelAt(point.x, point.z));
-    const ends = [points[0], points[points.length - 1]].map((end) => this.roads.near(end.x, end.z)).map((joint) => (joint && joint.gap < 2 ? joint.y : null));
-    for (let pass = 0; pass < 14; pass++) {
-      const old = points.map((point) => point.y);
-      points.forEach((point, i) => {
-        point.y = (old[Math.max(0, i - 1)] + 2 * old[i] + old[Math.min(old.length - 1, i + 1)]) / 4;
-      });
-    }
-    points.forEach((point, i) => {
-      if (ends[0] !== null) point.y = lerp(ends[0], point.y, clamp(i / 10, 0, 1));
-      if (ends[1] !== null) point.y = lerp(ends[1], point.y, clamp((points.length - 1 - i) / 10, 0, 1));
-      this.laid[this.#index(point)] = 1;
-    });
-    this.roads.add(points, size);
-  }
-
-  /** A* over the grid. Steep steps cost a lot, and walking an existing road very little. */
-  #search(start, goal, share) {
-    const { columns, cell, y, toil, laid } = this;
-    const cost = new Float32Array(this.y.length).fill(Infinity);
-    const before = new Int32Array(this.y.length).fill(-1);
-    const done = new Uint8Array(this.y.length);
-    const [gx, gz] = [goal % columns, Math.floor(goal / columns)];
-    const queue = new Queue();
-    cost[start] = 0;
-    queue.push(start, 0);
-    while (queue.size) {
-      const at = queue.pop();
-      if (done[at]) continue;
-      done[at] = 1;
-      if (at === goal) {
-        const way = [];
-        for (let i = goal; i !== -1; i = before[i]) way.push(i);
-        return way.reverse();
-      }
-      const column = at % columns;
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const next = at + dz * columns + dx;
-          if ((!dx && !dz) || column + dx < 0 || column + dx >= columns || next < 0 || next >= y.length) continue;
-          const hard = next === goal ? 1 : toil[next];
-          if (hard === Infinity) continue;
-          const long = Math.hypot(dx, dz);
-          const slope = (y[next] - y[at]) / (long * cell);
-          const step = long * (laid[next] ? share : hard + slope * slope * 120);
-          if (cost[at] + step >= cost[next]) continue;
-          cost[next] = cost[at] + step;
-          before[next] = at;
-          queue.push(next, cost[next] + Math.hypot((next % columns) - gx, Math.floor(next / columns) - gz) * Math.min(1, share));
-        }
-      }
-    }
-    return null;
-  }
-}
+/** How far along a piece the closest point lies, from 0 to 1. */
+const alongPiece = ({ a, dx, dz, long }, x, z) => clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
 
 /** Takes the edge off corners. The ends stay where they are. */
 function rounded(points) {
@@ -6118,157 +6159,890 @@ class Queue {
   }
 }
 
+// ---- world/rivers.js
+/**
+ * Every river except the Sill, which is a formula in src/world/land.js. The Mickle follows
+ * the plan. Streams start at springs that the seed picks, and run down the lowest ground to
+ * the sea or to a larger river.
+ */
+
+
+/** How far from its middle a river still shapes the land. */
+const RIVER_REACH = 190;
+/** Rivers go on this far past the edge of the world. */
+const PAST_EDGE = 640;
+/** Width at the spring and at the mouth, where the Sill is 1. */
+const STREAM_WIDE = { spring: 0.3, mouth: 0.6 };
+const STREAMS = { least: 1100, most: 3600, apart: 620 };
+const DIG_CELL = 48;
+/** The picture for the shaders says how far off the middle of a river is, up to this many metres. */
+const PAINTED = 60;
+const OPEN_SEA = 52;
+
+class Rivers {
+  constructor({ west, east, north, south }) {
+    this.bounds = { west, east, north, south };
+    this.index = new LineIndex({ west, east, north: north - PAST_EDGE, south: south + PAST_EDGE }, RIVER_REACH);
+    /** @type {{name:string, points:{x,z,wide:number}[]}[]} from spring to mouth */
+    this.list = [];
+  }
+
+  add(name, points) {
+    const river = { name, points };
+    this.list.push(river);
+    this.index.add(river, points);
+    return river;
+  }
+
+  /** The closest of these rivers: metres to its middle, and its width there. Null if none is near. */
+  near(x, z) {
+    const pieces = this.index.at(x, z);
+    if (!pieces) return null;
+    let [gap, wide, river, at] = [RIVER_REACH, 0, null, 0];
+    for (const piece of pieces) {
+      const t = alongPiece(piece, x, z);
+      const off = Math.hypot(piece.a.x + piece.dx * t - x, piece.a.z + piece.dz * t - z);
+      if (off < gap) [gap, wide, river, at] = [off, lerp(piece.a.wide, piece.b.wide, t), piece.line, piece.i + t];
+    }
+    return river && { gap, wide, river, at };
+  }
+}
+
+/** The Mickle, with bends of its own. */
+function digMickle(rivers, rng) {
+  const bends = MICKLE.through.map(([x, z], i) => ({ x: x + (i && i < MICKLE.through.length - 1 ? rng.range(-120, 120) : 0), z }));
+  const points = winding(evenly(rounded(bends)), 75, 230, 5);
+  return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
+}
+
+/**
+ * Lets streams run.
+ * @param {(x:number, z:number) => number} level height of the dry land
+ * @param {(x:number, z:number) => {x,z}|null} drain where the water has arrived: in the sea, or in a river
+ * @param {(x:number, z:number) => boolean} keepOff spots no stream may cross
+ */
+function digStreams(rivers, rng, { level, drain, keepOff }) {
+  const { west, east, north, south } = rivers.bounds;
+  const columns = Math.floor((east - west) / DIG_CELL);
+  const rows = Math.floor((south - north) / DIG_CELL);
+  const middle = (i) => [west + ((i % columns) + 0.5) * DIG_CELL, north + (Math.floor(i / columns) + 0.5) * DIG_CELL];
+  const count = columns * rows;
+  const toil = new Float32Array(count);
+  const ends = new Array(count);
+  for (let i = 0; i < count; i++) {
+    const [x, z] = middle(i);
+    ends[i] = drain(x, z);
+    const high = Math.max(0, level(x, z) - 6) / 11;
+    toil[i] = keepOff(x, z) ? Infinity : 0.4 + high * high + valueNoise(x / 130, z / 130, 77) * 2.4;
+  }
+
+  for (let tries = 0; rivers.list.length <= STREAM_NAMES.length && tries < 260; tries++) {
+    const start = Math.floor(rng.next() * rows) * columns + Math.floor(rng.next() * columns);
+    const [x, z] = middle(start);
+    const high = level(x, z);
+    if (toil[start] === Infinity || ends[start] || high < 7 || high > 34 || z < north + 250 || z > south - 250) continue;
+    const way = runDown(start, { toil, ends, columns, count });
+    if (!way || way.length * DIG_CELL < STREAMS.least || way.length * DIG_CELL > STREAMS.most) continue;
+    const line = way.map((i) => ({ x: middle(i)[0], z: middle(i)[1] }));
+    line.push(ends[way[way.length - 1]]);
+    const points = winding(evenly(rounded(line)), 9, 90, tries);
+    const last = points.length - 1;
+    rivers.add(STREAM_NAMES[rivers.list.length - 1], points.map((point, i) => ({ ...point, wide: lerp(STREAM_WIDE.spring, STREAM_WIDE.mouth, smoothstep(0, 1, i / last)) })));
+    // The next one keeps its distance.
+    for (let i = 0; i < count; i++) {
+      const [cx, cz] = middle(i);
+      if (toil[i] !== Infinity && line.some((p) => Math.abs(p.x - cx) < STREAMS.apart && Math.abs(p.z - cz) < STREAMS.apart && Math.hypot(p.x - cx, p.z - cz) < STREAMS.apart)) toil[i] = Infinity;
+    }
+  }
+}
+
+/** The easiest way from a spring to the first place that ends a stream. */
+function runDown(start, { toil, ends, columns, count }) {
+  const cost = new Float32Array(count).fill(Infinity);
+  const before = new Int32Array(count).fill(-1);
+  const queue = new Queue();
+  cost[start] = 0;
+  queue.push(start, 0);
+  while (queue.size) {
+    const at = queue.pop();
+    if (ends[at]) {
+      const way = [];
+      for (let i = at; i !== -1; i = before[i]) way.push(i);
+      return way.reverse();
+    }
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const next = at + dz * columns + dx;
+        const column = (at % columns) + dx;
+        if ((!dx && !dz) || column < 0 || column >= columns || next < 0 || next >= count) continue;
+        const price = cost[at] + toil[next] * Math.hypot(dx, dz);
+        if (price >= cost[next]) continue;
+        cost[next] = price;
+        before[next] = at;
+        queue.push(next, price);
+      }
+    }
+  }
+  return null;
+}
+
+/** Lets a line swing from side to side, `far` metres at most. Its ends stay. */
+function winding(points, far, long, seed) {
+  const last = points.length - 1;
+  return points.map((point, i) => {
+    const [a, b] = [points[Math.max(0, i - 2)], points[Math.min(last, i + 2)]];
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const calm = smoothstep(0, 12, Math.min(i, last - i));
+    const off = (valueNoise((i * SPACING) / long, seed, 78) * 2 - 1) * far * calm;
+    return { x: point.x - ((b.z - a.z) / length) * off, z: point.z + ((b.x - a.x) / length) * off };
+  });
+}
+
+/**
+ * All water and all fields as one picture for the shaders. Red is the distance to the middle
+ * of the closest river, as if every river were as wide as the Sill; the sea has a value of
+ * its own. Green and blue are the way the water flows. Alpha marks fields: see src/world/farms.js.
+ * @param {number} metres per pixel
+ * @param {{sill:(x:number, z:number) => number, sillX:(z:number) => number, sea:(x:number, z:number) => boolean, fields:object[], fieldAt:Function}} land
+ */
+function paintWater(rivers, metres, { sill, sillX, sea, fields, fieldAt }) {
+  const { west, east, north, south } = rivers.bounds;
+  const width = Math.ceil((east - west) / metres);
+  const height = Math.ceil((south - north) / metres);
+  const data = new Uint8Array(width * height * 4);
+  const wet = new Uint32Array(data.buffer);
+  const [land, ocean] = [[255, 128, 128, 0], [Math.round((OPEN_SEA / PAINTED) * 255), 190, 150, 0]].map((bytes) => new Uint32Array(new Uint8Array(bytes).buffer)[0]);
+  const coarse = 8;
+  for (let row = 0; row < height; row += coarse) {
+    for (let column = 0; column < width; column += coarse) {
+      const color = sea(west + (column + coarse / 2) * metres, north + (row + coarse / 2) * metres) ? ocean : land;
+      for (let r = row; r < Math.min(height, row + coarse); r++) wet.fill(color, r * width + column, r * width + Math.min(width, column + coarse));
+    }
+  }
+  const mark = (column, row, gap, fx, fz) => {
+    const pixel = (row * width + column) * 4;
+    const red = (gap / PAINTED) * 255;
+    if (gap > OPEN_SEA - 2 || red >= data[pixel]) return;
+    data[pixel] = red;
+    data[pixel + 1] = 128 + fx * 127;
+    data[pixel + 2] = 128 + fz * 127;
+  };
+  for (let row = 0; row < height; row++) {
+    const z = north + (row + 0.5) * metres;
+    const from = Math.max(0, Math.floor((sillX(z) - 190 - west) / metres));
+    for (let column = from; column < from + 380 / metres; column++) mark(column, row, sill(west + (column + 0.5) * metres, z), 0, 1);
+  }
+  const span = (a, b, edge, start, most) => [Math.max(0, Math.floor((Math.min(a, b) - edge - start) / metres)), Math.min(most - 1, Math.ceil((Math.max(a, b) + edge - start) / metres))];
+  for (const { points } of rivers.list) {
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const piece = { a, dx, dz, long: dx * dx + dz * dz || 1e-6 };
+      const length = Math.sqrt(piece.long);
+      const edge = PAINTED * Math.max(a.wide, b.wide);
+      const [left, right] = span(a.x, b.x, edge, west, width);
+      const [top, bottom] = span(a.z, b.z, edge, north, height);
+      for (let row = top; row <= bottom; row++) {
+        for (let column = left; column <= right; column++) {
+          const [x, z] = [west + (column + 0.5) * metres, north + (row + 0.5) * metres];
+          const t = alongPiece(piece, x, z);
+          mark(column, row, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) / lerp(a.wide, b.wide, t), dx / length, dz / length);
+        }
+      }
+    }
+  }
+  for (const field of fields) {
+    const [left, right] = span(field.x, field.x, field.far, west, width);
+    const [top, bottom] = span(field.z, field.z, field.far, north, height);
+    for (let row = top; row <= bottom; row++) {
+      for (let column = left; column <= right; column++) {
+        if (fieldAt(west + (column + 0.5) * metres, north + (row + 0.5) * metres) === field) data[(row * width + column) * 4 + 3] = field.crop === 'wheat' ? 255 : 128;
+      }
+    }
+  }
+  return { data, width, height };
+}
+
+/** Good spots for a bridge or a ford along a river: gentle banks, and some way apart. */
+function crossingsOf(river, { every, landing, rough }) {
+  const found = [];
+  const { points } = river;
+  const window = Math.round(every / SPACING);
+  for (let from = 10; from + 10 < points.length - 14; from += window) {
+    let [best, least] = [null, Infinity];
+    for (let i = from; i < Math.min(from + window * 0.7, points.length - 14); i += 2) {
+      const spot = acrossRiver(points, i);
+      const bad = rough(spot, landing);
+      if (bad < least) [best, least] = [spot, bad];
+    }
+    if (best && least < 14) found.push(best);
+  }
+  return found;
+}
+
+/** A crossing at point `i`, with `yaw` square to the water. */
+function acrossRiver(points, i) {
+  const [a, b] = [points[Math.max(0, i - 2)], points[Math.min(points.length - 1, i + 2)]];
+  return { x: points[i].x, z: points[i].z, wide: points[i].wide, at: i, yaw: Math.atan2(b.x - a.x, b.z - a.z) + TAU / 4 };
+}
+
+// ---- world/roads.js
+/**
+ * Roads, big and small. A `Surveyor` looks for the easiest way between two points of the
+ * bare land, so roads wind round hills and keep out of bogs. `Roads` holds the result.
+ */
+
+
+/** How far from its middle a road is known to `near`. */
+const ROAD_REACH = 44;
+/** Roads through a bog run on a low bank. */
+const DRY = 1.3;
+/** Half the width of a road, in metres. */
+const ROAD_HALF = { big: 2.7, small: 1.25 };
+
+class Roads {
+  /** @param {{west:number, east:number, north:number, south:number}} bounds */
+  constructor(bounds) {
+    this.bounds = bounds;
+    this.index = new LineIndex(bounds, ROAD_REACH);
+    /** @type {{size:'big'|'small', half:number, points:{x,z,y}[]}[]} */
+    this.list = [];
+  }
+
+  /** @param {{x,z,y}[]} points about `SPACING` metres apart */
+  add(points, size) {
+    const road = { size, half: ROAD_HALF[size], points };
+    this.list.push(road);
+    this.index.add(road, points);
+    return road;
+  }
+
+  /** Takes a road away again. */
+  drop(road) {
+    this.list = this.list.filter((other) => other !== road);
+    this.index.remove(road);
+  }
+
+  /**
+   * The closest road, if one is within reach.
+   * @returns {{gap:number, y:number, road:object, at:number}|null} `gap` is the distance to its
+   *   middle, `y` the height of the roads around here, `at` the position along `road.points`
+   */
+  near(x, z) {
+    const pieces = this.index.at(x, z);
+    if (!pieces) return null;
+    let [best, gap, at, road] = [Infinity, 0, 0, null];
+    let [sum, weight] = [0, 0];
+    for (const piece of pieces) {
+      const { a, b, dx, dz } = piece;
+      const t = alongPiece(piece, x, z);
+      const off = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+      if (off > ROAD_REACH) continue;
+      // Where roads meet, their heights blend, or there would be a step between them.
+      const w = 1 / (0.6 + off * off) ** 2;
+      sum += w * lerp(a.y, b.y, t);
+      weight += w;
+      if (off - piece.line.half >= best) continue;
+      [best, gap, at, road] = [off - piece.line.half, off, piece.i + t, piece.line];
+    }
+    return road && { gap, y: sum / weight, road, at };
+  }
+
+  /** Other roads that touch this point: `{road, at}` for each. */
+  meeting(road, { x, z }) {
+    const found = new Map();
+    for (const { line: other, i, a, b } of this.index.at(x, z) ?? []) {
+      if (other === road || found.has(other)) continue;
+      const end = [a, b].findIndex((p) => Math.hypot(p.x - x, p.z - z) < SPACING * 0.75);
+      if (end >= 0) found.set(other, { road: other, at: i + end });
+    }
+    return [...found.values()];
+  }
+
+  /** True if two roads meet close to these points on them. */
+  touching(one, other) {
+    if (one.road === other.road) return true;
+    const from = Math.max(0, Math.round(one.at) - 6);
+    return one.road.points.slice(from, from + 13).some((point) => this.meeting(one.road, point).some(({ road }) => road === other.road));
+  }
+
+  /** The point at position `at` along a road. */
+  pointOn(road, at) {
+    const i = clamp(Math.floor(at), 0, road.points.length - 2);
+    const t = clamp(at - i, 0, 1);
+    const [a, b] = [road.points[i], road.points[i + 1]];
+    return { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
+  }
+
+  /**
+   * Draws all roads into one picture for the land shader, `metres` per pixel.
+   * Red is the distance to the middle of the road (up to 12 m), green its half width (up to 4 m).
+   * @param {{x,z,radius}[]} squares round places that are trodden all over
+   */
+  paint(metres, squares) {
+    const { west, east, north, south } = this.bounds;
+    const width = Math.ceil((east - west) / metres);
+    const height = Math.ceil((south - north) / metres);
+    const data = new Uint8Array(width * height * 2);
+    for (let i = 0; i < data.length; i += 2) data[i] = 255;
+    const edge = 12;
+    for (const { points, half } of this.list) {
+      for (let i = 0; i + 1 < points.length; i++) {
+        const [a, b] = [points[i], points[i + 1]];
+        const [dx, dz] = [b.x - a.x, b.z - a.z];
+        const long = dx * dx + dz * dz || 1e-6;
+        const span = (from, to, start) => [Math.max(0, Math.floor((Math.min(from, to) - edge - start) / metres)), Math.ceil((Math.max(from, to) + edge - start) / metres)];
+        const [left, right] = span(a.x, b.x, west);
+        const [top, bottom] = span(a.z, b.z, north);
+        for (let row = top; row <= Math.min(bottom, height - 1); row++) {
+          for (let column = left; column <= Math.min(right, width - 1); column++) {
+            const [x, z] = [west + (column + 0.5) * metres, north + (row + 0.5) * metres];
+            const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
+            const gap = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+            const pixel = (row * width + column) * 2;
+            if (gap > edge || gap - half >= (data[pixel] / 255) * edge - (data[pixel + 1] / 255) * 4) continue;
+            data[pixel] = Math.round((gap / edge) * 255);
+            data[pixel + 1] = Math.round((half / 4) * 255);
+          }
+        }
+      }
+    }
+    for (const { x, z, radius } of squares) {
+      for (let row = Math.floor((z - radius - north) / metres); row <= (z + radius - north) / metres; row++) {
+        for (let column = Math.floor((x - radius - west) / metres); column <= (x + radius - west) / metres; column++) {
+          const inside = radius - Math.hypot(west + (column + 0.5) * metres - x, north + (row + 0.5) * metres - z);
+          if (inside < 0) continue;
+          const pixel = (row * width + column) * 2;
+          data[pixel] = Math.round((Math.max(1.2, 2.7 - inside) / edge) * 255);
+          data[pixel + 1] = Math.round((2.7 / 4) * 255);
+        }
+      }
+    }
+    return { data, width, height, west, north, metres };
+  }
+}
+
+/** Finds ways over the land on a coarse grid. */
+class Surveyor {
+  /**
+   * @param {Roads} roads what is laid so far; new ways like to join it
+   * @param {(x:number, z:number) => {y:number, toil:number}} survey height, and how hard a spot is
+   *   to build on: 1 is easy, Infinity impossible
+   */
+  constructor(roads, survey, cell = 32) {
+    const { west, east, north, south } = roads.bounds;
+    Object.assign(this, { roads, cell, west, north });
+    this.columns = Math.floor((east - west) / cell);
+    this.rows = Math.floor((south - north) / cell);
+    const count = this.columns * this.rows;
+    this.y = new Float32Array(count);
+    this.toil = new Float32Array(count);
+    this.laid = new Uint8Array(count);
+    /** Ways over water: from a square to the square on the other bank, and what the step costs. */
+    this.links = new Map();
+    for (let i = 0; i < count; i++) {
+      const spot = survey(...this.#middle(i));
+      this.y[i] = spot.y;
+      this.toil[i] = spot.toil;
+    }
+  }
+
+  #middle(i) {
+    return [this.west + ((i % this.columns) + 0.5) * this.cell, this.north + (Math.floor(i / this.columns) + 0.5) * this.cell];
+  }
+
+  #index({ x, z }) {
+    const column = clamp(Math.floor((x - this.west) / this.cell), 0, this.columns - 1);
+    return clamp(Math.floor((z - this.north) / this.cell), 0, this.rows - 1) * this.columns + column;
+  }
+
+  /**
+   * Builds a road between two points, sharing what is already there.
+   * @param {(x:number, z:number) => number} levelAt height of the land
+   * @param {number} share what a step along an existing road costs; low values join roads early
+   * @returns {boolean} false if there is no way
+   */
+  connect(from, to, size, levelAt, share = 0.45) {
+    const cells = this.#search(this.#index(from), this.#index(to), share);
+    if (!cells) return false;
+    let run = [];
+    let before = null;
+    const flush = (last) => {
+      if (run.length > 1 || (run.length && last)) this.lay([...run, ...(last ? [last] : [])], size, levelAt);
+      run = [];
+    };
+    cells.forEach((cell, i) => {
+      const [x, z] = i === 0 ? [from.x, from.z] : i === cells.length - 1 ? [to.x, to.z] : this.#middle(cell);
+      const joint = this.laid[cell] ? this.roads.near(x, z) : null;
+      if (!joint) {
+        run.push({ x, z });
+        before = null;
+        return;
+      }
+      const point = this.roads.pointOn(joint.road, Math.round(joint.at));
+      if (run.length) flush(point);
+      // Two roads can pass close by without touching. Then a few steps of new road join them.
+      else if (before && this.links.get(cells[i - 1])?.to !== cell && !this.roads.touching(before.joint, joint)) this.lay([before.point, point], size, levelAt);
+      before = { joint, point };
+      // If the next square is new ground, the new road starts here.
+      run = this.laid[cells[i + 1]] ? [] : [point];
+    });
+    flush(null);
+    return true;
+  }
+
+  /** Says that a road that is already there leads from `a` to `b` over ground nobody can build on. */
+  link(a, b) {
+    const ends = [a, b].map((end) => this.#index(end));
+    const cost = Math.hypot(a.x - b.x, a.z - b.z) / this.cell + 3;
+    ends.forEach((end, i) => {
+      this.toil[end] = 1;
+      this.links.set(end, { to: ends[1 - i], cost });
+    });
+  }
+
+  /** Lets no new road through a round area, whatever is there already. */
+  close({ x, z }, radius) {
+    for (let i = 0; i < this.toil.length; i++) {
+      const [cx, cz] = this.#middle(i);
+      if (Math.hypot(cx - x, cz - z) < radius) this.toil[i] = Infinity;
+    }
+  }
+
+  /** Builds a road along given points, rounded off and levelled. */
+  lay(corners, size, levelAt) {
+    const points = evenly(rounded(corners));
+    if (points.length < 2) return;
+    for (const point of points) point.y = Math.max(DRY, levelAt(point.x, point.z));
+    const ends = [points[0], points[points.length - 1]].map((end) => this.roads.near(end.x, end.z)).map((joint) => (joint && joint.gap < 2 ? joint.y : null));
+    for (let pass = 0; pass < 14; pass++) {
+      const old = points.map((point) => point.y);
+      points.forEach((point, i) => {
+        point.y = (old[Math.max(0, i - 1)] + 2 * old[i] + old[Math.min(old.length - 1, i + 1)]) / 4;
+      });
+    }
+    points.forEach((point, i) => {
+      if (ends[0] !== null) point.y = lerp(ends[0], point.y, clamp(i / 10, 0, 1));
+      if (ends[1] !== null) point.y = lerp(ends[1], point.y, clamp((points.length - 1 - i) / 10, 0, 1));
+      this.laid[this.#index(point)] = 1;
+    });
+    this.roads.add(points, size);
+  }
+
+  /** A* over the grid. Steep steps cost a lot, and walking an existing road very little. */
+  #search(start, goal, share) {
+    const { columns, cell, y, toil, laid } = this;
+    const cost = new Float32Array(this.y.length).fill(Infinity);
+    const before = new Int32Array(this.y.length).fill(-1);
+    const done = new Uint8Array(this.y.length);
+    const [gx, gz] = [goal % columns, Math.floor(goal / columns)];
+    const queue = new Queue();
+    const reach = (next, from, price) => {
+      if (price >= cost[next]) return;
+      cost[next] = price;
+      before[next] = from;
+      queue.push(next, price + Math.hypot((next % columns) - gx, Math.floor(next / columns) - gz) * Math.min(1, share));
+    };
+    cost[start] = 0;
+    queue.push(start, 0);
+    while (queue.size) {
+      const at = queue.pop();
+      if (done[at]) continue;
+      done[at] = 1;
+      if (at === goal) {
+        const way = [];
+        for (let i = goal; i !== -1; i = before[i]) way.push(i);
+        return way.reverse();
+      }
+      const link = this.links.get(at);
+      if (link) reach(link.to, at, cost[at] + link.cost);
+      const column = at % columns;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const next = at + dz * columns + dx;
+          if ((!dx && !dz) || column + dx < 0 || column + dx >= columns || next < 0 || next >= y.length) continue;
+          const hard = next === goal ? 1 : toil[next];
+          if (hard === Infinity) continue;
+          const long = Math.hypot(dx, dz);
+          const slope = (y[next] - y[at]) / (long * cell);
+          reach(next, at, cost[at] + long * (laid[next] ? share : hard + slope * slope * 120));
+        }
+      }
+    }
+    return null;
+  }
+}
+
 // ---- world/country.js
 /**
- * Lays out the country of one journey from its seed: where the river is crossed, how the
- * roads run, and where people live along them.
+ * Lays out the country on the plan: streams, crossings, roads, and where people live.
  *
- * Four roads leave Puddlewick. The main one crosses the bridge and swings north and south
- * on its way to the mountains. Smaller ones link up with it or just end somewhere.
+ * Four roads leave Puddlewick. One goes north-west to the city. The main one crosses the
+ * Sill and swings north and south on its way to the mountains, which lie behind a second
+ * great river, the Mickle. There are only four ways over that one.
  */
 
 
 /** For a road that should go on rather than turn back along itself. */
 const ONWARD = 1.6;
+/** From the middle of a river to where its bridge meets the road. */
+const LANDING = { sill: 56, ferry: 78, mickle: 56, stream: 50 };
 
 /** The first steps out of Puddlewick, between the houses. */
 const GATES = {
-  east: [[12, 0], [30, -2], [48, -4], [66, -4], [92, -4]],
-  north: [[0, -12], [-4, -30], [-5, -62], [-5, -92]],
-  west: [[-12, 0], [-30, 3], [-46, 4], [-66, 4], [-92, 4]],
-  south: [[1, 12], [-1, 26], [-6, 40], [-10, 54], [-10, 66], [-10, 92]],
+  east: [[12, 0], [30, -2], [48, -4], [66, -4], [96, -4], [124, -4]],
+  north: [[0, -12], [-4, -30], [-5, -62], [-5, -96], [-5, -124]],
+  west: [[-12, 0], [-30, 3], [-46, 4], [-66, 4], [-96, 4], [-124, 4]],
+  south: [[1, 12], [-1, 26], [-6, 40], [-10, 54], [-10, 66], [-10, 96], [-10, 124]],
 };
 
+/** What goes over each kind of water: a model, half its length and width, and how high it arches. */
+const SPANS = {
+  gate: { model: 'bridge', halfLength: 23, halfWidth: 2.3, rise: 2.4 },
+  stream: { model: 'footbridge', halfLength: 12, halfWidth: 1.5, rise: 1 },
+  wood: { model: 'logBridge', halfLength: 19, halfWidth: 0.95, rise: 0.5 },
+};
+SPANS.bandits = SPANS.goblins = SPANS.gate;
+/** Streams narrower than this are waded, not bridged. */
+const WADED = 0.4;
+
 const mineAt = () => ({ x: MINE_X, z: passZ(MINE_X) });
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function createCountry(seed) {
   const rng = createRng(Math.imul(seed, 7919) + 13);
-  Object.assign(LAND, { salt: seed * 101, roads: null, pads: [], pass: { z: rng.range(-420, 420), phase: rng.range(0, TAU) } });
+  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [], pass: { z: rng.range(-420, 420), phase: rng.range(0, TAU) } });
+  BRIDGES.length = 1;
   spanRiver(BRIDGE, rng.range(-130, 130));
   spanRiver(FERRY, rng.range(500, 640));
+  LAND.rivers = digRivers(rng);
 
-  const roads = new Roads(BOUNDS);
-  const surveyor = new Surveyor(roads, surveyed);
-  const level = (x, z) => inland(x, z);
-  const lay = (points, size) => surveyor.lay(points, size, level);
-  const connect = (from, to, size, share) => surveyor.connect(from, to, size, level, share);
-  const near = (x, z, reach = 90) => levelSpot({ x, z }, reach, rng);
-  /** A spot for a house. No road may run over it or round its back. */
-  const site = (x, z) => {
-    const place = near(x, z, 85);
-    surveyor.close(place, 46);
-    return place;
+  const layout = new Layout(rng);
+  const gates = layout.leaveTown();
+  const home = layout.homeCountry(gates);
+  layout.cityRoads(gates, home);
+  const ways = layout.overMickle();
+  const east = layout.towardMountains(ways);
+  layout.tidy();
+  LAND.roads = layout.roads;
+
+  settlePeople(rng, home, ways, east);
+  LAND.farms = layFarms(rng);
+  digDens(rng);
+}
+
+function digRivers(rng) {
+  const rivers = new Rivers(BOUNDS);
+  const mickle = digMickle(rivers, rng);
+  LAND.rivers = rivers;
+  const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
+  const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
+  const mouthOf = (x, z) => {
+    if (isSea(x, z)) return { x, z };
+    if (Math.abs(x - riverX(z)) < 40) return { x: riverX(z), z };
+    const other = rivers.near(x, z);
+    return other?.river === mickle && other.gap < 40 ? { ...mickle.points[Math.round(other.at)] } : null;
   };
+  digStreams(rivers, rng, {
+    level: inland,
+    drain: (x, z) => {
+      const mouth = mouthOf(x, z);
+      return mouth && { x: mouth.x, z: mouth.z };
+    },
+    keepOff: (x, z) => crossed(x, z) || closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z) || x > 3420,
+  });
+  return rivers;
+}
+
+/** Builds the roads, one stretch after the other. */
+class Layout {
+  constructor(rng) {
+    this.rng = rng;
+    this.roads = new Roads(BOUNDS);
+    this.surveyor = new Surveyor(this.roads, surveyed);
+    /** Roads that only lead over a stream. */
+    this.stubs = [];
+    for (const river of LAND.rivers.list.slice(1)) this.#bridgeStream(river);
+  }
+
+  lay(points, size) {
+    this.surveyor.lay(points, size, inland);
+  }
+
+  connect(from, to, size, share) {
+    return this.surveyor.connect(from, to, size, inland, share);
+  }
+
+  near(x, z, reach = 90) {
+    return levelSpot({ x, z }, reach, this.rng);
+  }
+
+  /** A spot for a house. No road may run over it or round its back. */
+  site(x, z) {
+    const place = this.near(x, z, 85);
+    this.surveyor.close(place, 46);
+    return place;
+  }
+
   /** A track that ends at the door of such a house. */
-  const approach = (from, place, door) => {
+  approach(from, place, door) {
     place.yaw = Math.atan2(from.x - place.x, from.z - place.z);
     const end = beside(place, 0, 52);
-    lay([beside(place, 0, door), end], 'small');
-    connect(from, end, 'small');
-  };
-  /** Where a crossing meets the road on its west (-1) or east (1) side. */
-  const landing = (crossing, side) => onCrossing(crossing, side * crossing.landing);
-
-  // Out of the village, and over the river
-  const gate = {};
-  for (const [way, points] of Object.entries(GATES)) {
-    const corners = points.map(([x, z]) => ({ x, z }));
-    lay(corners, way === 'east' || way === 'south' ? 'big' : 'small');
-    gate[way] = corners[corners.length - 1];
-  }
-  surveyor.close(TOWN, TOWN.radius + 14);
-  BRIDGE.landing = 56;
-  FERRY.landing = 78;
-  const ford = { x: riverX(FORDS[0]), z: FORDS[0], yaw: TAU / 4, landing: 56 };
-  lay([landing(BRIDGE, -1), onCrossing(BRIDGE, 0), landing(BRIDGE, 1)], 'big');
-  for (const side of [-1, 1]) {
-    lay([landing(FERRY, side), onCrossing(FERRY, side * FERRY.halfLength)], 'big');
-    lay([landing(ford, side), onCrossing(ford, side * 20)], 'small');
+    this.lay([beside(place, 0, door), end], 'small');
+    this.connect(from, end, 'small');
   }
 
-  // This side of the river: everything here is on the map from the start
-  const east = near(rng.range(260, 340), rng.range(-70, 90), 50);
-  const north = near(rng.range(-60, 130), rng.range(-460, -380));
-  const south = near(rng.range(90, 230), rng.range(360, 440));
-  const west = near(rng.range(-680, -520), rng.range(-170, 190));
-  const sitters = site(rng.range(60, 300), rng.range(640, 730));
-  connect(gate.east, east, 'big');
-  connect(east, landing(BRIDGE, -1), 'big');
-  connect(gate.south, south, 'big');
-  connect(south, landing(FERRY, -1), 'big');
-  connect(gate.north, north, 'small');
-  connect(north, landing(ford, -1), 'small');
-  connect(gate.west, west, 'small');
-  connect(west, { x: -1408, z: 130 }, 'small');
-  approach(south, sitters, 11);
-  connect(east, rng.chance(0.5) ? south : north, 'small');
-  connect(west, rng.chance(0.5) ? south : north, 'small');
-  connect(north, near(rng.range(-500, 100), rng.range(-1500, -1150), 200), 'small');
-  connect(north, { x: FALLS.x - 50, z: FALLS.z + 40 }, 'small');
-
-  // Over the river: the main road swings from side to side on its way to the mountains
-  const forge = site(rng.range(1080, 1240), rng.range(660, 820));
-  const first = near(rng.range(790, 850), BRIDGE.z + rng.range(-70, 70), 60);
-  const turn = rng.chance(0.5) ? 1 : -1;
-  const swing = [[1290, 260, 400], [1860, 320, 760], [2460, 340, 800], [3060, 260, 620]];
-  const stops = swing.map(([x, least, most], i) => near(x + rng.range(-90, 90), turn * (i % 2 ? -1 : 1) * rng.range(least, most)));
-  const mouth = { x: 3580, z: passZ(3580) };
-  const main = [landing(BRIDGE, 1), first, ...stops, mouth];
-  for (let i = 0; i + 1 < main.length; i++) connect(main[i], main[i + 1], 'big', ONWARD);
-  lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
-
-  // From the ferry: a quieter way, further south
-  const ferryside = near(rng.range(830, 930), FERRY.z + rng.range(-60, 60), 60);
-  const lower = [[1560, 800, 1050], [2250, 800, 1250], [2900, 750, 1150]].map(([x, a, b]) => near(x + rng.range(-110, 110), rng.range(a, b)));
-  connect(landing(FERRY, 1), ferryside, 'big');
-  connect(ferryside, first, 'big');
-  connect(ferryside, lower[0], 'small');
-  connect(lower[0], lower[1], 'small');
-  connect(lower[1], lower[2], 'small');
-  connect(lower[2], stops[3], 'small');
-  approach(ferryside, forge, 15);
-
-  // And one in the north, round the Creepwood
-  const upper = [[1800, -1250, -950], [2450, -1300, -850], [3000, -1150, -700]].map(([x, a, b]) => near(x + rng.range(-110, 110), rng.range(a, b)));
-  connect(landing(ford, 1), first, 'small');
-  connect(stops[1], upper[0], 'small');
-  connect(upper[0], upper[1], 'small');
-  connect(upper[1], upper[2], 'small');
-  connect(upper[2], stops[3], 'small');
-  for (const [a, b] of [[stops[0], lower[0]], [stops[2], lower[1]], [stops[2], upper[1]], [stops[1], lower[0]]]) if (rng.chance(0.6)) connect(a, b, 'small');
-  // Tracks that lead nowhere in particular
-  for (let i = 0; i < 4; i++) {
-    const from = rng.pick([...stops, ...lower, ...upper]);
-    connect(from, near(from.x + rng.range(-420, 420), from.z + rng.range(-420, 420), 120), 'small');
+  /** The road over a crossing. Later roads may use it. */
+  #span(crossing, landing, size) {
+    const ends = [-1, 1].map((side) => onCrossing(crossing, side * landing));
+    this.lay([ends[0], onCrossing(crossing, 0), ends[1]], size);
+    this.surveyor.link(...ends);
+    return { west: ends[0], east: ends[1] };
   }
-  LAND.roads = roads;
 
-  // People, and what they built
+  #bridgeStream(river) {
+    for (const crossing of crossingsOf(river, { every: 430, landing: LANDING.stream, rough: roughCrossing })) {
+      this.#span(crossing, LANDING.stream, 'small');
+      const road = this.roads.list[this.roads.list.length - 1];
+      const bridge = crossing.wide > WADED ? { ...crossing, ...SPANS.stream } : null;
+      if (bridge) BRIDGES.push(bridge);
+      this.stubs.push({ road, bridge });
+    }
+  }
+
+  /** Takes away the bridges that no road came to use. */
+  tidy() {
+    for (const { road, bridge } of this.stubs) {
+      const ends = [road.points[0], road.points[road.points.length - 1]];
+      const half = Math.floor(road.points.length / 2);
+      const used = [[0, half - 1], [half + 1, road.points.length - 1]].every(([from, to]) => road.points.slice(from, to + 1).some((point) => this.roads.meeting(road, point).length));
+      if (used && ends.length) continue;
+      this.roads.drop(road);
+      if (bridge) BRIDGES.splice(BRIDGES.indexOf(bridge), 1);
+    }
+  }
+
+  // ---- out of the village, and over the Sill
+
+  leaveTown() {
+    const gates = {};
+    for (const [way, points] of Object.entries(GATES)) {
+      const corners = points.map(([x, z]) => ({ x, z }));
+      this.lay(corners, way === 'west' ? 'small' : 'big');
+      gates[way] = corners[corners.length - 1];
+    }
+    this.surveyor.close(TOWN, TOWN.radius + 16);
+    gates.bridge = this.#span(BRIDGE, LANDING.sill, 'big');
+    const ends = [-1, 1].map((side) => onCrossing(FERRY, side * LANDING.ferry));
+    ends.forEach((end, i) => this.lay([end, onCrossing(FERRY, (i * 2 - 1) * FERRY.halfLength)], 'big'));
+    gates.ferry = { west: ends[0], east: ends[1] };
+    const fords = FORDS.map((z) => ({ x: riverX(z), z, yaw: TAU / 4 }));
+    [gates.farFord, gates.ford] = fords.slice(0, 2).map((ford) => this.#span(ford, LANDING.sill, 'small'));
+    return gates;
+  }
+
+  /** This side of the Sill, and on to the house where your friends are. */
+  homeCountry(gates) {
+    const { rng } = this;
+    const east = this.near(rng.range(260, 340), rng.range(-70, 90), 50);
+    const north = this.near(rng.range(-130, 60), rng.range(-460, -380));
+    const south = this.near(rng.range(90, 230), rng.range(360, 440));
+    const west = this.near(rng.range(-680, -520), rng.range(-170, 190));
+    const sitters = this.site(rng.range(60, 300), rng.range(640, 730));
+    const bench = coastAt(130);
+    this.connect(gates.east, east, 'big');
+    this.connect(east, gates.bridge.west, 'big');
+    this.connect(gates.south, south, 'big', ONWARD);
+    this.connect(south, gates.ferry.west, 'big');
+    this.connect(gates.north, north, 'big');
+    this.connect(north, gates.ford.west, 'small');
+    this.connect(gates.west, west, 'small');
+    this.connect(west, { x: bench.x + 17, z: bench.z }, 'small');
+    this.approach(south, sitters, 11);
+    this.connect(east, rng.chance(0.5) ? south : north, 'small');
+    this.connect(west, rng.chance(0.5) ? south : north, 'small');
+    this.connect(north, { x: FALLS.x - 50, z: FALLS.z + 40 }, 'small');
+    this.connect(west, this.near(rng.range(-1250, -900), rng.range(700, 1300), 160), 'small');
+
+    const first = this.near(rng.range(790, 850), BRIDGE.z + rng.range(-70, 70), 60);
+    const ferryside = this.near(rng.range(830, 930), FERRY.z + rng.range(-60, 60), 60);
+    this.connect(gates.bridge.east, first, 'big', ONWARD);
+    this.connect(gates.ferry.east, ferryside, 'big');
+    this.connect(ferryside, first, 'big');
+    this.connect(gates.ford.east, first, 'small');
+    this.home = { north, west, first, ferryside, sitters, bench, bridge: gates.bridge };
+    return this.home;
+  }
+
+  /** The road to the city, and ways on from there. */
+  cityRoads(gates, { north, west }) {
+    const { rng } = this;
+    for (const { points, size } of CITY_STREETS) this.lay(points, size);
+    this.surveyor.close(CITY, CITY.radius + 16);
+    const stops = [[0.3, 160], [0.68, 160]].map(([t, aside]) => this.near(lerp(north.x, CITY.x, t) + rng.range(-aside, aside), lerp(north.z, CITY.z, t) + rng.range(-aside, aside)));
+    const line = [north, ...stops, cityGate('south')];
+    for (let i = 0; i + 1 < line.length; i++) this.connect(line[i], line[i + 1], 'big', ONWARD);
+    const moorside = this.near(rng.range(-500, -200), rng.range(-2900, -2500), 140);
+    this.connect(cityGate('east'), moorside, 'small');
+    this.connect(moorside, gates.farFord.west, 'small');
+    const shore = coastAt(CITY.z + rng.range(-120, 120));
+    this.connect(cityGate('west'), { x: shore.x + 25, z: shore.z }, 'small');
+    this.connect(west, stops[0], 'small');
+    this.farFord = gates.farFord.east;
+  }
+
+  // ---- over the Mickle
+
+  /** The four ways over, each as `{kind, crossing, west, east}`. */
+  overMickle() {
+    const mickle = LAND.rivers.list[0];
+    return Object.fromEntries(MICKLE_WAYS.map(({ kind, z }) => {
+      const spots = mickle.points.map((_, i) => i).filter((i) => Math.abs(mickle.points[i].z - z) < 130).map((i) => acrossRiver(mickle.points, i));
+      const rough = (spot) => roughCrossing(spot, LANDING.mickle);
+      const best = spots.reduce((a, b) => (rough(a) < rough(b) ? a : b));
+      const crossing = { ...best, ...SPANS[kind], kind };
+      BRIDGES.push(crossing);
+      // Nobody ever made a path to the fallen tree.
+      const ends = kind === 'wood' ? {} : this.#span(crossing, LANDING.mickle, kind === 'gate' ? 'big' : 'small');
+      return [kind, { kind, crossing, ...ends }];
+    }));
+  }
+
+  /** The main road swings from side to side on its way to the mountains, and quieter ways run north and south of it. */
+  towardMountains({ bandits, gate, goblins }) {
+    const { rng } = this;
+    const { first, ferryside } = this.home;
+    const forge = this.site(rng.range(1080, 1240), rng.range(660, 820));
+    const turn = rng.chance(0.5) ? 1 : -1;
+    const swing = [[1290, 260, 400], [1740, 200, 420], [2520, 240, 620], [3060, 260, 620]];
+    const stops = swing.map(([x, least, most], i) => this.near(x + rng.range(-60, 60), turn * (i % 2 ? -1 : 1) * rng.range(least, most)));
+    const mouth = { x: 3580, z: passZ(3580) };
+    const main = [[first, stops[0]], [stops[0], stops[1]], [stops[1], gate.west], [gate.east, stops[2]], [stops[2], stops[3]], [stops[3], mouth]];
+    for (const [from, to] of main) this.connect(from, to, 'big', ONWARD);
+    this.lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
+
+    const [low, lowFar, lowLast] = [[1540, 800, 1050], [2520, 900, 1250], [2950, 750, 1150]].map(([x, a, b]) => this.near(x + rng.range(-70, 70), rng.range(a, b)));
+    this.connect(ferryside, low, 'small');
+    this.connect(low, goblins.west, 'small');
+    this.connect(goblins.east, lowFar, 'small');
+    this.connect(lowFar, lowLast, 'small');
+    this.connect(lowLast, stops[3], 'small');
+    this.approach(ferryside, forge, 15);
+
+    const [high, highFar, highLast] = [[1780, -1000, -760], [2560, -1100, -700], [3000, -1150, -700]].map(([x, a, b]) => this.near(x + rng.range(-60, 60), rng.range(a, b)));
+    const moor = this.near(rng.range(1250, 1500), rng.range(-2300, -1900), 140);
+    this.connect(stops[1], high, 'small');
+    this.connect(high, bandits.west, 'small');
+    this.connect(bandits.east, highFar, 'small');
+    this.connect(highFar, highLast, 'small');
+    this.connect(highLast, stops[3], 'small');
+    this.connect(high, moor, 'small');
+    this.connect(moor, this.farFord, 'small');
+    for (const [a, b] of [[stops[0], low], [stops[2], lowFar], [stops[2], highFar], [stops[1], low]]) if (rng.chance(0.6)) this.connect(a, b, 'small');
+    // Tracks that lead nowhere in particular
+    for (let i = 0; i < 5; i++) {
+      const from = rng.pick([...stops, low, lowFar, lowLast, high, highFar, highLast, moor]);
+      this.connect(from, this.near(from.x + rng.range(-420, 420), from.z + rng.range(-420, 420), 120), 'small');
+    }
+    return { stops, forge, main };
+  }
+}
+
+/** Where people live, and what they built. */
+function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, gate, goblins }, { stops, forge }) {
   const pad = (at, radius) => LAND.pads.push({ x: at.x, z: at.z, radius, y: Math.max(3, height(at.x, at.z)) });
-  const cottage = roadside(rng, main[0], first, 0.35, 0.9, 30);
-  const camp = roadside(rng, stops[0], stops[1], 0.25, 0.7, 15);
+  const cottage = roadside(rng, bridge.east, first, 0.35, 0.9, 30);
   const halfway = roadside(rng, stops[2], stops[3], 0.3, 0.8, 18);
+  // Both camps are on your side of the water, where everyone has to pass.
+  const camp = { ...onCrossing(bandits.crossing, -LANDING.mickle - 8, 13), yaw: bandits.crossing.yaw };
+  const hollow = { ...onCrossing(goblins.crossing, -LANDING.mickle - 12, 17), yaw: goblins.crossing.yaw };
   settle('bridge', BRIDGE);
   settle('ferry', onCrossing(FERRY, -FERRY.halfLength - 6));
   settle('mine', mineAt());
-  settle('sitters', sitters);
-  settle('forge', forge);
-  settle('cottage', cottage);
-  settle('camp', camp);
-  settle('halfway', halfway);
-  for (const [at, radius] of [[sitters, 11], [forge, 12], [cottage, 12], [camp, 9], [halfway, 11]]) pad(at, radius);
-
+  settle('bench', bench);
+  settle('gate', gate.crossing);
+  settle('fallen', wood.crossing);
+  for (const [id, at, radius] of [['sitters', sitters, 11], ['forge', forge, 12], ['cottage', cottage, 12], ['camp', camp, 9], ['goblins', hollow, 13], ['halfway', halfway, 11]]) {
+    settle(id, at);
+    pad(at, radius);
+  }
   Object.assign(WAITING[0], beside(cottage, 2.2, 5.2), { yaw: cottage.yaw + 0.5 });
   Object.assign(WAITING[1], beside(cottage, 4.4, 4.2), { yaw: cottage.yaw - 0.9 });
   Object.assign(PADDOCK, beside(cottage, 14, 4));
 }
 
+/** Farms line the roads around Puddlewick as far as Kettle Cottage, and the last mile to the city. */
+function layFarms(rng) {
+  const farms = new Farms();
+  const cottage = placeById('cottage');
+  const points = LAND.roads.list.filter(({ size }) => size === 'big').flatMap((road) => road.points.map((point, i) => ({ ...point, road, i })));
+  const suits = (x, z) => roadEdge(x, z) > 3.2 && riverGap(x, z) > 30 && riverDistance(x, z) > 26 && bog(x, z) < 0.05 && height(x, z) > 2.5
+    && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN.radius + 10 && Math.hypot(x - CITY.x, z - CITY.z) > CITY.radius + 12 && gap({ x, z }, cottage) > 34 && gap({ x, z }, placeById('sitters')) > 40;
+  const plots = [
+    [TOWN, 105, 330, 7], [BRIDGE, 60, 260, 4], [FERRY, 70, 300, 4], [TOWN, 330, 800, 4], [CITY, 150, 700, 6],
+  ];
+  for (const [middle, least, most, many] of plots) {
+    const along = points.filter((point) => gap(point, middle) > least && gap(point, middle) < most);
+    for (let n = 0; n < many && along.length; n++) {
+      let [best, lowest] = [null, 9];
+      for (let i = 0; i < 70; i++) {
+        const { road, i: at, x, z } = rng.pick(along);
+        const [a, b] = [road.points[Math.max(0, at - 1)], road.points[Math.min(road.points.length - 1, at + 1)]];
+        const out = Math.atan2(b.x - a.x, b.z - a.z) + (rng.chance(0.5) ? 1 : -1) * TAU / 4;
+        const spot = { x: x + Math.sin(out) * 19, z: z + Math.cos(out) * 19, yaw: out + TAU / 2 };
+        const side = rng.chance(0.5) ? 1 : -1;
+        if (!suits(spot.x, spot.z) || farms.list.some((farm) => gap(farm, spot) < 75)) continue;
+        const farm = farms.plan(spot, side, suits);
+        if (!farm) continue;
+        const bad = farm.fields.reduce((sum, field) => sum + unevenness(field.x, field.z, field.halfDeep), 0) / farm.fields.length + unevenness(spot.x, spot.z, 6) - farm.fields.length * 2;
+        if (bad < lowest) [best, lowest] = [farm, bad];
+      }
+      if (!best) continue;
+      farms.add(best);
+      LAND.pads.push({ x: best.x, z: best.z, radius: 7, y: Math.max(3, height(best.x, best.z)) });
+    }
+  }
+  return farms;
+}
+
+/** Trolls sleep in the wild country, away from houses, and now and then close to a road. */
+function digDens(rng) {
+  DENS.length = 0;
+  for (let i = 0; i < 900 && DENS.length < 7; i++) {
+    const den = { x: rng.range(700, 3450), z: rng.range(-3600, 2100), yaw: rng.range(0, TAU) };
+    if (i % 3 === 0) Object.assign(den, { x: rng.range(-900, 500), z: rng.range(-3300, -1100) });
+    const { x, z } = den;
+    const road = roadEdge(x, z);
+    const fits = wilds(x, z) > 0.45 && road > 24 && (DENS.length % 2 || road < 44) && riverDistance(x, z) > 55 && creep(x, z) === 0 && !nearCreepwood(x, z) && bog(x, z) < 0.05
+      && height(x, z) > 4 && height(x, z) < 150 && unevenness(x, z, 9) < 5 && DENS.every((other) => gap(other, den) > 650) && LAND.pads.every((other) => gap(other, den) > 240);
+    if (fits) DENS.push(den);
+  }
+}
+
+/** How steep and high the banks of a crossing are. */
+function roughCrossing(crossing, landing) {
+  const at = [-1, -0.6, 0.6, 1].map((t) => onCrossing(crossing, t * landing));
+  const ups = at.map(({ x, z }) => height(x, z));
+  const blocked = at.some(({ x, z }, i) => (i % 3 === 0 && riverDistance(x, z) < landing * 0.8) || nearCreepwood(x, z) || isSea(x, z));
+  return Math.max(...ups) - Math.min(...ups) + Math.max(0, Math.max(...ups) - 12) + (blocked ? 100 : 0);
+}
+
+/** Dry land just above the beach. */
+function coastAt(z) {
+  let x = -1300;
+  while (x > BOUNDS.west && height(x, z) > 1) x -= 6;
+  return { x: x + 24, z };
+}
+
 const nearCreepwood = (x, z) => Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius + 40;
+
+/** How close to the middle of the closest river nobody can build. */
+const waterside = (x, z) => 24 + 15 * (riverDistance(x, z) / Math.max(riverGap(x, z), 0.01));
 
 /** What the surveyor asks about a spot. */
 function surveyed(x, z) {
   const y = height(x, z);
-  const blocked = riverDistance(x, z) < 15 * riverWidth(z) + 24 || y < -1.5 || y > 300 || nearCreepwood(x, z);
+  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z);
   // A little whim, so that no road is quite the shortest.
   const whim = valueNoise(x / 190, z / 190, LAND.salt + 61) * 1.6;
   return { y, toil: blocked ? Infinity : 1 + whim + bog(x, z) * 14 + woodland(x, z) * 1.2 };
@@ -7100,20 +7874,32 @@ function well() {
     .tube(0, 2, 0, 1.4, 0, 0.9, 4, '#a5543c', { yaw: TAU / 8 }).box(0, 1.7, 0, 1.8, 0.1, 0.1, BARK);
 }
 
-function bridge(length) {
+/** Its shape follows `BRIDGES` in src/world/land.js: half its length and width, and how high it arches. */
+function bridge(length, wide, rise, planks) {
   const s = new Shape();
-  const planks = 30;
   for (let i = 0; i < planks; i++) {
     const t = ((i + 0.5) / planks) * 2 - 1;
-    const y = 1.3 + 2.4 * (1 - t * t);
-    const pitch = Math.atan((4.8 * t) / length);
-    s.box(0, y - 0.1, t * length, 4.6, 0.2, (length * 2) / planks - 0.12, i % 3 ? '#8d6a4a' : '#7c5c40', { pitch });
-    for (const side of [-2.2, 2.2]) {
+    const y = 1.3 + rise * (1 - t * t);
+    const pitch = Math.atan((2 * rise * t) / length);
+    s.box(0, y - 0.1, t * length, wide * 2, 0.2, (length * 2) / planks - 0.12, i % 3 ? '#8d6a4a' : '#7c5c40', { pitch });
+    for (const side of [0.1 - wide, wide - 0.1]) {
       if (i % 3 === 0) s.box(side, y + 0.45, t * length, 0.18, 1, 0.18, '#6b4c36');
       s.box(side, y + 0.85, t * length, 0.12, 0.12, (length * 2) / planks, '#7c5c40', { pitch });
     }
-    if (i % 6 === 3) s.box(0, y - 2.6, t * length, 4, 4.8, 0.5, '#7f7a78');
+    if (i % 6 === 3) s.box(0, y - 2.6, t * length, wide * 1.75, 4.8, 0.5, '#7f7a78');
   }
+  return s;
+}
+
+/** An oak that fell across the Mickle long ago. */
+function logBridge(length) {
+  const s = new Shape().limb(Array.from({ length: 9 }, (_, i) => {
+    const t = i / 4 - 1;
+    return [Math.sin(i * 1.3) * 0.12, 0.5 + 0.5 * (1 - t * t), t * (length + 1), 0.95 - 0.12 * t];
+  }), 9, [0.42, 0.33, 0.26]);
+  for (let i = 0; i < 7; i++) s.limb([[Math.cos(i * 2.1) * 0.8, 1.2, length - i * 1.1, 0.14], [Math.cos(i * 2.1) * 2, 1.9 + (i % 3) * 0.5, length - i * 0.8, 0.02]], 4, [0.38, 0.3, 0.24]);
+  for (let i = 0; i < 9; i++) s.puff([Math.sin(i * 2.4) * 0.7, 1.15, i * 4 - length + 2], [0.5, 0.2, 0.8], i + 5, [0.36, 0.46, 0.24]);
+  for (let i = 0; i < 6; i++) s.limb([[0, 0.7, -length, 0.3], [Math.sin(i * 1.05) * 2.1, 0.7 + Math.cos(i * 1.05) * 1.6, -length - 1.4, 0.03]], 4, [0.34, 0.27, 0.22]);
   return s;
 }
 
@@ -7189,7 +7975,7 @@ const SCENERY = {
   rock1: new Shape().ball(-0.2, 0.3, 0, 0.75, 1.15, 0.6, '#837e84', { lump: 0.45, rows: 4, sides: 6, roll: 0.35 }).ball(0.6, 0.1, 0.3, 0.55, 0.5, 0.5, '#8f8a8a', { lump: 0.5, rows: 3, sides: 6 }),
   sitter: new Shape().ball(0, 1.3, 0, 0.9, 2.1, 0.75, '#85808a', { lump: 0.35, rows: 5, sides: 7, pitch: 0.3 }).ball(0.1, 2.5, 0.75, 0.25, 0.1, 0.1, '#6e8a4c', { rows: 3 }),
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
-  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23),
+  homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
   falls: waterfall(25), ...FERRY_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
@@ -7312,7 +8098,7 @@ const SOLID = { oak: 0.42, birch: 0.24, apple: 0.3, fir: 0.32, old: 0.95, willow
 /** What you can take from a tree. Nobody touches the trees of the Creepwood. */
 const KINDS = { apple: 'apple', dead: 'dead', creep: null };
 
-const clearings = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+const clearings = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /**
  * @typedef {object} Item something that grows, or lies there
@@ -7522,7 +8308,7 @@ function growSites(cx, cz, out) {
     const at = (Math.floor(i / SITES) + 1) * row + (i % SITES) + 1;
     const { x, z, rank } = sites[at];
     const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
-    if (fromTown < TOWN.radius + 4) continue;
+    if (fromTown < TOWN.radius + 4 || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius + 6 || LAND.farms.tilled(x, z)) continue;
     const crowded = [-row - 1, -row, -row + 1, -1, 1, row - 1, row, row + 1].some((step) => {
       const other = sites[at + step];
       return other.rank > rank && Math.hypot(other.x - x, other.z - z) < (other.rank > GIANT ? GIANT_ROOM : ROOM);
@@ -7532,7 +8318,7 @@ function growSites(cx, cz, out) {
     const roll = rng.next();
     const tree = !crowded && roll < treeChance(spot);
     if (!tree && roll > 0.3) continue;
-    if (roadEdge(x, z) < 2.4 || riverDistance(x, z) < 19 * riverWidth(z)) continue;
+    if (roadEdge(x, z) < 2.4 || riverGap(x, z) < 19) continue;
     if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
     spot.y = height(x, z);
     if (spot.y < (spot.wet > 0.1 ? 0.05 : 2) || spot.y > 420) continue;
@@ -7567,7 +8353,7 @@ function chooseSpecies(spot, roll) {
   const edge = 1 - Math.min(1, Math.abs(woods - 0.35) / 0.4);
   const high = smoothstep(70, 170, y);
   const dry = 1 - smoothstep(0.1, 0.45, wet);
-  const shore = 1 - smoothstep(24, 60, riverDistance(x, z) / riverWidth(z));
+  const shore = 1 - smoothstep(24, 60, riverGap(x, z));
   const likes = {
     apple: orchard(spot) * 7,
     oak: stand(0) * (1 - 0.72 * wild) * (1 - 0.35 * smoothstep(0.6, 1, woods)) * (1 - high) * dry,
@@ -7689,7 +8475,7 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick, hue] = [rng.next(), rng.next() * TAU, rng.next(), rng.next()];
-    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
+    if (Math.hypot(x, z) < 15 || LAND.farms.at(x, z) || Math.hypot(x - CITY.x, z - CITY.z) < CITY.radius || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0) continue;
     const spot = { x, z, pick, hue, woods: woodland(x, z), wild: wilds(x, z), wet: bog(x, z), gloom: creep(x, z) };
     const y = ground(x, z);
     if (y < (spot.wet > 0.1 ? -0.4 : 2.2) || y > 230) continue;
@@ -7963,10 +8749,9 @@ const SWING_TIME = 0.5;
 const SHEATHE = 4;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
-/** Metres per pixel in the picture of all roads that the land shader reads. */
-const ROAD_PIXEL = 2;
-
-const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
+/** Metres per pixel in the pictures of the country that the land shader reads. */
+const ROAD_PIXEL = 2.5;
+const WATER_PIXEL = 5;
 
 function newHunch() {
   const a = Math.random() * TAU;
@@ -8002,14 +8787,14 @@ class Game {
     this.#makeBatches();
     this.scatter = new Scatter(this.batches);
     this.terrain = new Terrain(this.renderer.gl);
-    this.grow(loadJourney()?.seed ?? newSeed());
+    this.grow(SEED);
     this.party = new Party((x, z) => this.#solidsNear(x, z));
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
-      onNew: () => this.#setOut(), onContinue: () => this.begin(loadJourney()),
+      onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       onSettings: (change) => this.#applySettings(change),
     });
@@ -8022,27 +8807,19 @@ class Game {
     addEventListener('pagehide', () => this.save());
   }
 
-  /** Lays out the country of one journey. The land itself is built by `load`. */
+  /** Lays out the country. The land itself is built by `load`. Other seeds are only for testing. */
   grow(seed) {
     this.seed = seed;
     this.ready = false;
     createCountry(seed);
-    this.renderer.setCountry(LAND.roads.paint(ROAD_PIXEL), FERRY.z);
+    const { roads, rivers, farms } = LAND;
+    this.renderer.setCountry({
+      roads: roads.paint(ROAD_PIXEL, SQUARES), bounds: BOUNDS, city: CITY,
+      water: paintWater(rivers, WATER_PIXEL, { sill: sillGap, sillX: riverX, sea: isSea, fields: farms.fields, fieldAt: (x, z) => farms.at(x, z) }),
+    });
     this.fixtures = furnish(this.batches);
     this.terrain.clear();
     this.scatter.clear();
-  }
-
-  /** A new journey. It gets a country of its own if the one on the title screen is taken. */
-  #setOut() {
-    if (loadJourney()?.seed !== this.seed) {
-      this.begin(null);
-      return;
-    }
-    this.menus.loading('Growing another country', false);
-    this.grow(newSeed());
-    this.#reset();
-    this.whenReady = () => this.begin(null);
   }
 
   /** Builds land for a moment. Returns true when the first view is complete. */
@@ -8054,8 +8831,6 @@ class Game {
     this.ready = ready;
     if (!ready) return false;
     this.menus.title(true, Boolean(loadJourney()));
-    this.whenReady?.();
-    this.whenReady = null;
     return true;
   }
 
@@ -8713,14 +9488,14 @@ class Game {
       if (first && at.id !== 'town') this.sound.found();
     }
     this.at = at?.id ?? null;
-    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || Math.abs(hero.z) > BOUNDS.south - 1;
+    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
     if (edge && !this.atEdge) this.hud.remark('tansy', "The map stops here, and so do my feet. Let's turn round.");
     this.atEdge = edge;
   }
 
   #isSafe() {
     const { hero } = this.party;
-    return ['town', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
+    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
   }
 
   #folk() {
@@ -8866,8 +9641,8 @@ class Game {
     this.hunger = new Hunger(journey.hunger);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
-    // Journeys from before every country was different go on at home, in a new one.
-    if (!journey.seed) {
+    // Journeys from an older country go on at home, in this one.
+    if (journey.seed !== this.seed) {
       this.party.moveTo(this.party.hero.x, this.party.hero.z, HOME.door);
       if (flags.together) this.party.herd.settle(HOME_PADDOCK);
       return;

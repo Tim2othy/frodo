@@ -36,17 +36,22 @@ export class Renderer {
     return batch;
   }
 
-  /** @param {{data, width, height, west, north, metres}} roads from `Roads.paint` @param {number} ferryZ */
-  setCountry(roads, ferryZ) {
+  /**
+   * Gives the land shader its pictures of the country.
+   * @param {{roads:{data,width,height}, water:{data,width,height}, bounds:{west,east,north,south}, city:{x,z,radius}}} country
+   */
+  setCountry({ roads, water, bounds: { west, east, north, south }, city }) {
     const { gl } = this;
-    this.roads ??= gl.createTexture();
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.roads);
+    this.pictures ??= [gl.createTexture(), gl.createTexture()];
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, roads.width, roads.height, 0, gl.RG, gl.UNSIGNED_BYTE, roads.data);
-    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    [[gl.TEXTURE2, roads, gl.RG8, gl.RG], [gl.TEXTURE3, water, gl.RGBA8, gl.RGBA]].forEach(([unit, picture, kept, given], i) => {
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, this.pictures[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, kept, picture.width, picture.height, 0, given, gl.UNSIGNED_BYTE, picture.data);
+      for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    });
     gl.activeTexture(gl.TEXTURE0);
-    this.country = { uRoads: 2, uFerry: ferryZ, uRoadsAt: [roads.west, roads.north, roads.width * roads.metres, roads.height * roads.metres] };
+    this.country = { uRoads: 2, uWater: 3, uCountryAt: [west, north, east - west, south - north], uCity: [city.x, city.z, city.radius] };
   }
 
   setLines(lines) {
