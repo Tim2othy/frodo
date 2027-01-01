@@ -212,6 +212,7 @@ export function height(x, z) {
   const way = LAND.roads?.near(x, z);
   if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + 24, way.gap));
   for (const pad of LAND.pads) {
+    if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
     const gap = Math.hypot(x - pad.x, z - pad.z);
     if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
   }

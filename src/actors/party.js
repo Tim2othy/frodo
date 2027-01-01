@@ -219,8 +219,9 @@ export class Party {
   #pushOut(next) {
     keepInside(next);
     const radius = this.riding ? 0.55 : RADIUS;
-    for (const { x, z, solid } of this.solidsNear(next.x, next.z)) {
-      if (!solid) continue;
+    for (const { x, z, solid, low } of this.solidsNear(next.x, next.z)) {
+      // You can jump over a fence.
+      if (!solid || (low && !this.hero.grounded)) continue;
       const gap = Math.hypot(next.x - x, next.z - z);
       if (gap >= solid + radius || gap < 0.001) continue;
       next.x = x + ((next.x - x) / gap) * (solid + radius);

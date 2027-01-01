@@ -6,11 +6,15 @@
 
 import { CITY_NAMES } from './city.js';
 import { TROUBLE_REMARKS, TROUBLE_SCENES, TROUBLE_TALK } from './trouble.js';
+import { HANDS } from './farm.js';
+import { ROAD_NAMES } from './road.js';
+import { VILLAGE_NAMES } from './village.js';
 
 export const NAMES = {
   ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
+  ...Object.fromEntries(HANDS.map((name, i) => [`hand${i}`, name])), ...ROAD_NAMES, ...VILLAGE_NAMES,
 };
 
 export const INTRO = {
@@ -41,7 +45,7 @@ export const VILLAGERS = [
     { lines: [['wilma', 'Apples grow wild all round here. Shake the trees with red in them. It is not stealing if the tree lets go.']] },
     { lines: [['wilma', 'Watch for grubkins after dark. They look like potatoes. They eat like goats. Jump on them, they hate it.']] },
   ] },
-  { id: 'orrin', look: 'villagerB', x: 26, z: -3, yaw: -1.5, talk: [
+  { id: 'orrin', look: 'villagerB', x: 26, z: -7, yaw: -0.9, talk: [
     { when: (c) => c.flags.pruned, lines: [['orrin', 'You met the Pruner? And kept all your fingers? Well. Sit down. No, I will sit down.']] },
     { lines: [['orrin', "North-east, past the river, that's the Creepwood. The trees shuffle. Keep looking at them and they keep still. Mostly."]] },
     { when: (c) => !c.flags.goodMap, lines: [['orrin', 'If you want to know what is out there, ask Ottoline Quire. She draws maps, in Lanthorn, in a house by the square. She never goes out. She knows more roads than I have socks.']] },

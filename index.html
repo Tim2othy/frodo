@@ -567,6 +567,55 @@ const RIVER_REMARKS = {
   ],
 };
 
+// ---- content/village.js
+/** More people of Puddlewick, in the style of `VILLAGERS` in talk.js, and what the signposts say. */
+
+const NEIGHBOURS = [
+  { id: 'dill', look: 'neighbourA', x: -35, z: 3.2, yaw: 0.9, talk: [
+    { lines: [['dill', 'There are farms all the way to the river now, and a good few beyond it. If it rains on you, go and stand in a barn. Nobody locks one. The hay is glad of the company.']] },
+    { lines: [['dill', 'I grow flowers in front and cabbages behind. Life is mostly that.']] },
+    { lines: [['dill', 'Ripe wheat hides you as well as any bush. My brother hid in some for a whole afternoon. Nobody was looking for him, but he was very well hidden.']] },
+  ] },
+  { id: 'quince', look: 'neighbourB', x: 6.4, z: -6.6, yaw: 2.6, talk: [
+    { when: (c) => c.night, lines: [['quince', 'Cannot sleep either? I count the lamps. Twelve. Then I count them again, in case one of them has gone for a walk.']] },
+    { lines: [['quince', 'I have sat on this bench for sixty years. Well, next to it. I like to leave room for somebody interesting.']] },
+    { lines: [['quince', "Your aunt went over the Mickle once, by the only bridge that has a gate. She said the gate was not the trouble. The trouble was who stands there counting who goes through."]], learn: ['gate'] },
+    { lines: [['quince', "People with a cloak and a pack always know something. Ask them. They want to be asked. It is a lonely thing, to know where a waterfall is."]] },
+  ] },
+  { id: 'corin', look: 'neighbourC', talk: [
+    { lines: [['corin', 'Nine buckets a day. I could dig a ditch and let the water walk by itself. But then who would talk to the well?']] },
+    { lines: [['corin', 'It is the best water in the county. Nobody has checked. Nobody has needed to.']] },
+    { lines: [['corin', 'I heard something big snoring, out past the last farm in the east. It stopped when I ran. So do not run. Tread softly, and let it snore.']] },
+  ] },
+];
+
+const CHILDREN = [
+  { id: 'midge', look: 'childA', talk: [
+    { lines: [['midge', 'We are playing riders. Otto is the rider. He is not scary, but he is very pleased about it.']] },
+    { lines: [['midge', 'You cannot catch me, not between the huts. Nobody can. I have stopped counting.']] },
+  ] },
+  { id: 'otto', look: 'childB', talk: [
+    { lines: [['otto', "I'm the straw rider and you're all supposed to go in a bush! Tansy! In a bush!"], ['tansy', 'Later, Otto. I am on a journey.'], ['otto', 'That is what they ALL say.']] },
+    { lines: [['otto', 'The hens have names. That one is Hen. That one is also Hen.']] },
+  ] },
+  { id: 'wren', look: 'childC', talk: [
+    { lines: [['wren', 'I saw a moth as big as my hand. It was going your way. They are all going your way.']] },
+    { lines: [['wren', 'If you jump off the fence you can nearly fly. I did it four times. Then I had to sit down.']] },
+  ] },
+];
+
+/** Read at the four ways out of the village. */
+const SIGNS = {
+  east: [['signpost', 'EAST. Sill Bridge, and Kettle Cottage on the far side. The mountains: keep going until the road gives up.'], ['signpost', 'Somebody has scratched underneath: and mind the horses made of straw.']],
+  north: [['signpost', 'NORTH. Lanthorn, the city: two miles and a bit. A smaller board says: falls, follow the river, bring a towel.']],
+  west: [['signpost', 'WEST. Gull Bench, and the sea. The last word has been painted over and then painted back.']],
+  south: [['signpost', 'SOUTH. Dabble Ferry, for those who can pull. The Five Sitters, for those who would like to sit.']],
+};
+/** Signs that put something on your map. */
+const SIGNED = { north: ['city', 'falls'], west: ['bench'], south: ['ferry', 'sitters'], east: ['bridge'] };
+
+const VILLAGE_NAMES = { dill: 'Dill Hobday', quince: 'Old Quince', corin: 'Corin Ladle', midge: 'Midge', otto: 'Otto', wren: 'Wren', signpost: 'The signpost' };
+
 // ---- content/city.js
 /**
  * What people in Lanthorn say. Scripts work as in talk.js. Where somebody walks is given as
@@ -776,6 +825,227 @@ const TROUBLE_REMARKS = {
   tookBack: [['tansy', 'Ours, ours, and that is ours. Leave the boots.'], ['brindle', 'There it all is. A little licked.'], ['fig', 'I found our things. I also found a spoon, but it was not ours. I put it back.']],
 };
 
+// ---- content/farm.js
+/**
+ * What people say who work on the farms. `hand` is whoever you talk to. Lines can be a function
+ * of the context: `c.way('city')` says which way a place lies from here, `c.far('city')` how far.
+ * Nobody tells you about a place you are standing in: the first one in `learn`, or `about`, counts.
+ */
+
+/** One for each worker, farm by farm. They speak as `hand0`, `hand1` and so on. */
+const HANDS = [
+  'Nettie', 'Barnaby', 'Clemmy', 'Osk', 'Tilda', 'Wim', 'Hesper', 'Dunstan', 'Marl', 'Prue', 'Jory', 'Bettan', 'Cobb', 'Lisbet', 'Ansel', 'Mab',
+  'Rufus', 'Ivy', 'Garrick', 'Nan', 'Tobit', 'Elsie', 'Perrin Oats', 'Posy', 'Alder', 'Winnow', 'Gil', 'Hanna', 'Thom', 'Merrily', 'Bodkin', 'Agnes', 'Corm', 'Dot',
+  'Ebbert', 'Fenna', 'Grist', 'Hyssop', 'Ike', 'Juniper', 'Kett', 'Lark', 'Moll', 'Ned', 'Ottoline', 'Pask', 'Quenby', 'Roly', 'Sorrel', 'Tam',
+  'Una', 'Verity', 'Wat', 'Yarrow', 'Zeb', 'Bramwell', 'Cicely', 'Dorrit', 'Emmet', 'Flax', 'Goody', 'Hale', 'Isolde', 'Jem', 'Kit', 'Lob',
+  'Maudie', 'Nib Farthing', 'Orla', 'Patience', 'Rook', 'Sukey',
+];
+
+/** Said by somebody who gives you a little something, once a day. */
+const FARM_GIFTS = [
+  { gift: { apple: 2 }, lines: [['hand', 'Here. Two apples. They fell on my head, so they are yours with my compliments.']] },
+  { gift: { cheese: 1 }, lines: [['hand', "Take a cheese. We hide them in the barn and then forget how many. That's how we stay generous."]] },
+  { gift: { apple: 3 }, lines: [['hand', 'You look like somebody with a long road under them. Three apples. Eat the spotty one first.']] },
+  { gift: { bread: 1 }, lines: [['hand', "That's half my lunch. No, take it. I married somebody who cooks for eight, and there are two of us."]] },
+];
+
+const FARM_TALK = [
+  { crop: 'wheat', lines: [['hand', "Mind the wheat. Well, walk in it if you have to. It's taller than you are, and I'd rather have a path in it than a neighbour on a rake."]] },
+  { crop: 'wheat', lines: [['hand', 'Two went into that wheat last week when a straw rider came by. It stopped, it looked, it went. Like calls to like, I suppose, but it did not call very hard.']] },
+  { crop: 'cabbage', lines: [['hand', 'Cabbages. You plant them, you hoe them, they sit there. It is like having a hundred quiet guests.']] },
+  { crop: 'cabbage', lines: [['hand', "The red ones are no different from the green ones. They only think they are."]] },
+  { crop: 'beans', lines: [['hand', 'Beans climb. Nobody tells them where the top is. I find that hopeful.']] },
+  { lines: [['hand', 'If the wind comes from the sea it will rain. If it does not come from the sea it will also rain, but later.']] },
+  { lines: [['hand', 'Warm for it, this. My knee says it will hold until the evening. My other knee says nothing. It never has.']] },
+  { lines: [['hand', 'One of those riders came down the road before dawn. Straw horse, straw everything. The dog went under the bed, and I had to ask the dog to move over.']] },
+  { lines: [['hand', 'They keep to the road, the straw ones. And they only look where they have heard something. If I were you I would be a turnip until it has gone.']] },
+  { lines: [['hand', 'That is a scarecrow, over there. He is ours and he is harmless. He has a flower in his hat. If it has a rake and no flower, run.']] },
+  { lines: [['hand', 'Something large took two cheeses out of the barn and left a footprint I could sit in. Trolls. They will do anything for a cheese, except ask.']] },
+  { lines: [['hand', "If a troll wakes up at you, throw it a cheese. It costs you a cheese. I think that's fair."]] },
+  { lines: [['hand', 'My cousin sat down on a boulder to eat his lunch. The boulder asked what kind of cheese it was. He told it, left the cheese, and now he eats at home.']] },
+  { about: 'cottage', when: (c) => !c.flags.together, lines: (c) => [['hand', `Kettle Cottage? ${c.way('cottage')}, by the big road on the far side of the Sill. You will smell soup before you see it.`]] },
+  { when: (c) => !c.flags.together, lines: [['hand', 'The one with the pots was asking after you. And the one with the mushroom hat was asking after lunch.'], ['tansy', 'Yes. That is both of them.']] },
+  { about: 'ferry', lines: (c) => [['hand', `The ferry is ${c.way('ferry', true)} of here. You pull it yourself. My aunt went over on it in a storm and came back with two more aunts.`]] },
+  { lines: [['hand', "The raft takes the ponies too, if they stand close. They don't enjoy it. They look at the sky until it is over."]] },
+  { learn: ['city'], lines: (c) => [['hand', `The city? Lanthorn. ${c.way('city')}, ${c.far('city')}. Take the big road north out of Puddlewick and do not let it talk you into a turning.`]] },
+  { learn: ['city'], lines: [['hand', "I sold a cart of cabbages in Lanthorn once. Four hundred lamps, and not one of them over the cabbage stall. There's a mapmaker by the square, if you like to know where you are."]] },
+  { lines: [['hand', 'There are people on the road again. Tinkers, letter carriers, all sorts. Stop and talk to them. They have been places, and most of it is true.']] },
+  { lines: [['hand', 'You want the barn? Go in, it is open. Mind the hay, it is counted.']] },
+  { lines: [['hand', "You can jump the fence. Everybody does. I put it up to keep the cows out, and then we didn't get cows."]] },
+  { lines: [['hand', 'I am not resting. I am checking that the hoe is straight.'], ['fig', 'Is it?'], ['hand', 'I will need a little longer.']] },
+  { when: (c) => c.hour > 17, lines: [['hand', 'One more row, and then indoors. We bar the door at dark. Not because of anything. Because of everything.']] },
+  { when: (c) => c.hour < 9, lines: [['hand', 'Morning. The dew gets into your boots, and then it stays for the day, like a relative.']] },
+];
+
+// ---- content/road.js
+/**
+ * People you meet on the roads. Each has a first talk (`hello`), a line for when you meet again
+ * (`again`), stories that are true and may put a place on your map (`learn`), what is left to say
+ * after that (`idle`), and what they shout when a straw rider comes (`flee`).
+ * As in farm.js, lines can be a function: `c.way(place)` and `c.far(place)` start from here.
+ * `tool` is what they carry: see src/actors/chores.js. `night` is for those who also walk after
+ * dark, with a lantern. `pace` is in metres per second.
+ */
+
+const TRAVELLERS = [
+  {
+    id: 'tinker', name: 'the tinker', look: 'tinker', tool: 'staff', pace: 1.5,
+    hello: [['tinker', 'Pots! Pans! Opinions! Sadie Solder, mender of anything with a hole in it. You have no holes? Give it time.']],
+    again: [['tinker', 'You again! And still no holes. Well, I am pleased for you.']],
+    stories: [
+      { learn: ['forge'], lines: (c) => [['tinker', `If it is iron you want, I am the wrong person. There is a smith, Clinker. His forge lies ${c.way('forge', true)} of here, ${c.far('forge')}.`], ['tinker', 'He will lend you a sword if you ask him about geese. Give me that map, I will put a cross on it.']] },
+      { learn: ['gate'], lines: (c) => [['tinker', `The Mickle is the big river, ${c.far('gate')} to the ${c.way('gate', true)}. There is one honest bridge, and it has a gate on it. Everybody goes through there.`], ['tinker', 'So that is where the riders stand and wait. I mend pots, and even I can see the hole in that.']] },
+      { lines: [['tinker', 'I sold a troll a saucepan once. It wore it. I still think about how well it suited him.']] },
+    ],
+    idle: [[['tinker', 'If it rattles, it is mine. If it rattles and it follows you, it is not mine.']]],
+    flee: 'Hooves! Under the pots, Sadie, under the pots!',
+  },
+  {
+    id: 'singer', name: 'the singer', look: 'singer', tool: null, pace: 1.35,
+    hello: [
+      ['singer', 'Oh the miller had a daughter and the daughter had a goose, and the goose it had a secret, and...'], ['pell', 'And?'],
+      ['singer', 'And that is all there is. I bought half a song in Lanthorn. The other half went to a man with a beard. I have been looking for him since spring.'],
+    ],
+    again: [['singer', 'And the goose it had a secret, and... No. Still no beard. Good to see you, though.']],
+    stories: [
+      { learn: ['city'], lines: (c) => [['singer', `Lanthorn? ${c.way('city')}, ${c.far('city')}. Three gates and a square in the middle. By the square there is a mapmaker who has drawn places that do not exist yet.`]] },
+      { learn: ['falls'], lines: (c) => [['singer', `I practise by the Tattercurtain. Falls, to the ${c.way('falls', true)}, ${c.far('falls')}. Nobody can hear you there. That is why I am so good.`]] },
+      { learn: ['sitters'], lines: (c) => [['singer', `I slept between the Five Sitters, ${c.way('sitters', true)} of here. Five rocks, leaning in. I sang them my half. I am nearly sure that one of them hummed.`]] },
+    ],
+    idle: [[['singer', 'What rhymes with secret? Do not say regret. Everybody says regret.']], [['singer', 'If you meet a beard that hums, send it after me.']]],
+    flee: 'That is no goose! Into the green, quick!',
+  },
+  {
+    id: 'stringSeller', name: 'the string seller', look: 'stringSeller', tool: 'staff', pace: 1.2,
+    hello: [['stringSeller', 'String. I have thick string, thin string, and one that I do not sell to just anybody. Hank Twine is the name. Yes. I know.']],
+    again: [['stringSeller', 'Back for the string? No? It is a long life. You will be.']],
+    stories: [
+      { learn: ['ferry'], lines: [['stringSeller', 'You have been over on Dabble Ferry? That rope is mine. Sixty metres, and not one knot. People walk past a rope like that and say nothing. It hurts, a little.']] },
+      { learn: ['fallen'], lines: (c) => [['stringSeller', `I will tell you a thing for nothing. Far up in the old forest, ${c.way('fallen', true)} of here, an oak lies right across the Mickle. You can walk over on it. No gate, no toll, no riders.`], ['stringSeller', 'There is no path to it either. And wolves. A piece of string would not help you, and I say that as a professional.']] },
+      { lines: [['stringSeller', 'The straw riders are held together with twine. Poor twine. Water gets in and it all lets go. I could do them something much better, but I shall not.']] },
+    ],
+    idle: [[['stringSeller', 'The beginning of a string is easy to find. It is the one you have just lost.']]],
+    flee: 'That is MY kind of twine and I want none of it! Hide!',
+  },
+  {
+    id: 'courier', name: 'the letter carrier', look: 'courier', tool: null, pace: 2.1,
+    hello: [
+      ['courier', 'Letters for the cottage, letters for the farms, and one for somebody called To Whom It May Concern. Does it concern you?'], ['pell', 'I do not think so.'],
+      ['courier', 'Nobody ever does. I have carried that one for six years. Florrie Post. I walk, I do not run. Running creases them.'],
+    ],
+    again: [['courier', 'Still nothing for you. I did look. Twice, because I like you.']],
+    stories: [
+      { learn: ['halfway'], lines: (c) => [['courier', `The last house on my round is Halfway Hut, past the Mickle, ${c.way('halfway', true)} of here. A hermit called Quill. Never gets a letter. I bring the envelopes anyway.`], ['courier', 'You can sleep there. It is the last place where I would.']] },
+      { learn: ['bench'], lines: (c) => [['courier', `There is a bench by the sea, ${c.way('bench', true)}, ${c.far('bench')}. I finish my round there even when it is not on my round. Do not tell anyone.`]] },
+      { learn: ['camp'], lines: (c) => [['courier', `Don't take the bridge ${c.way('camp', true)} of here, the one north of the gate. Three bandits live on it. They took my bag, read everything, and gave it back with the spelling corrected.`], ['courier', 'They wanted three apples. It is the apples they live on. It shows.']] },
+    ],
+    idle: [[['courier', 'If you write to somebody, write large. The rain gets the small ones first.']]],
+    flee: 'Not the letters! Not the LETTERS!',
+  },
+  {
+    id: 'sisterA', name: 'the two sisters', look: 'sisterA', tool: 'staff', pace: 1.4, pair: { id: 'sisterB', look: 'sisterB' },
+    hello: [
+      ['sisterA', 'Good day. We are going to the sea.'], ['sisterB', 'Good day. We are going to the mountains.'],
+      ['sisterA', 'She is holding the map upside down.'], ['sisterB', 'She is holding the world upside down. The map is fine.'],
+    ],
+    again: [['sisterA', 'Oh look, it is them. I said we would meet them again.'], ['sisterB', 'You said we would never see them again. I said it.']],
+    stories: [
+      { learn: ['goblins'], lines: (c) => [['sisterA', `There is a bridge over the Mickle in the south, ${c.way('goblins', true)} of here. Goblins live beside it. We went at night.`], ['sisterB', 'We went at night ONCE. They sleep in the daytime. You go by day, on soft feet, and they never turn over.'], ['sisterA', 'I said that.'], ['sisterB', 'You said it afterwards.']] },
+      { learn: ['bench'], lines: (c) => [['sisterB', `The sea is ${c.way('bench', true)}. With a bench. I do know that. I only did not want to say so.`], ['sisterA', 'Could you repeat that? More slowly?']] },
+      { learn: ['creepwood'], lines: (c) => [['sisterA', `That dark wood, ${c.way('creepwood', true)} of here. The trees in it walk.`], ['sisterB', 'They shuffle.'], ['sisterA', 'We both agree that you should not go in.'], ['sisterB', 'We do. Write down the date.']] },
+    ],
+    idle: [[['sisterA', 'We have been walking for nine days.'], ['sisterB', 'Ten.'], ['sisterA', 'She counts the day we packed.']], [['sisterB', 'We agree about lunch. It is what keeps the family together.']]],
+    flee: 'Left! Into the bushes! No, the OTHER left!',
+  },
+  {
+    id: 'surveyor', name: 'the surveyor', look: 'surveyor', tool: 'staff', pace: 1.6,
+    hello: [
+      ['surveyor', 'Do not move. Thank you. You are exactly as tall as a fence post. That is useful to me.'],
+      ['surveyor', 'Ambrose Link. I measure the country for the mapmaker in Lanthorn. It is large. That is my finding so far.'],
+    ],
+    again: [['surveyor', 'Ah, my fence post. I have you in the book on page nine.']],
+    stories: [
+      { learn: ['gate', 'camp', 'goblins', 'fallen'], lines: (c) => [
+        ['surveyor', `I have walked the Mickle from top to bottom. It is ${c.far('gate')} to the ${c.way('gate', true)}, and there are four ways over it. Hold out your map.`],
+        ['surveyor', 'In the middle the gate, which the riders watch. North of that a bridge with bandits on it. South of the gate another, with goblins, who sleep all day.'],
+        ['surveyor', 'And far up in the northern forest a fallen oak, which nobody watches at all. That is because nobody can find it. I have marked it a little to the left of where it is. Professional habit.'],
+      ] },
+      { learn: ['city'], lines: (c) => [['surveyor', `My employer sits by the square in Lanthorn, ${c.way('city', true)} of here. He sells good maps. He has never been further than the baker.`]] },
+      { learn: ['mine'], lines: (c) => [['surveyor', `There is a small copper door in the mountain, far to the ${c.way('mine', true)}, at the end of a valley. I measured it. Then it was warm, so I stopped measuring it.`]] },
+    ],
+    idle: [[['surveyor', 'The distance from here to there is the same as from there to here. I checked. My feet do not agree.']]],
+    flee: 'Forty paces to that bush! Thirty! I am not counting any more!',
+  },
+  {
+    id: 'shaken', name: 'the shaken traveller', look: 'shaken', tool: null, pace: 1.9,
+    hello: [
+      ['shaken', 'It was a ROCK. I sat on it. I ate half a sandwich on it. And then it yawned.'], ['tansy', 'A troll?'],
+      ['shaken', 'I did not ask! I left! It took the sandwich, and I think it said thank you, and that is what I cannot get over.'],
+    ],
+    again: [['shaken', 'I only sit on grass now. Grass does not yawn. I have checked this grass.']],
+    stories: [
+      { lines: [['shaken', 'By day they lie there like boulders, and if you tread softly they go on lying there. Run past one and it gets up.'], ['shaken', 'But they are slow. I did not know I was fast until Tuesday.']] },
+      { lines: [['shaken', "It was the cheese it wanted. The cheese in the sandwich. If you carry one cheese too many, carry it where there are trolls. It's the best thing it will ever do for you."]] },
+      { learn: ['forge'], lines: (c) => [['shaken', `I am never going out again without a sword. There is a smith who lends them out, ${c.way('forge', true)} of here. Not that it would help with a rock. It would help with me.`]] },
+    ],
+    idle: [[['shaken', 'Did that stone move? It did not. Good. Did it?']]],
+    flee: 'No. No no no. Not today. BUSH!',
+  },
+  {
+    id: 'cheesemonger', name: 'the cheese seller', look: 'cheesemonger', tool: 'handcart', pace: 1.15,
+    hello: [['cheesemonger', 'Mind the cart, it only turns left. Berta Rind. Nine cheeses when I set out this morning. Seven now, and I have not sold one.'], ['brindle', 'Who took them?'], ['cheesemonger', 'Something with a very large hand. It was polite about it.']],
+    again: [['cheesemonger', 'There you are! Still seven. No. Six. Oh, for pity\'s sake.']],
+    stories: [
+      { gift: { cheese: 1 }, lines: [['cheesemonger', 'Here, take one. I would rather give it to a face than to a hand from behind a hill. And if you meet the hand, give it the cheese. It goes home after that.']] },
+      { learn: ['cottage', 'halfway'], lines: (c) => [['cheesemonger', `I deliver to two doors with soup behind them. Kettle Cottage, and Halfway Hut, which is ${c.way('halfway', true)} and over the Mickle. Good soup at the first. At the second you get the conversation.`]] },
+      { learn: ['city'], lines: (c) => [['cheesemonger', `Market day in Lanthorn is every day. ${c.way('city')}, ${c.far('city')}. Queue at the south gate, and say you are with the cheese.`]] },
+    ],
+    idle: [[['cheesemonger', 'A good cheese is like a good friend. Hard outside, and it does not mind the rain.']]],
+    flee: 'Leave the cart! No! Bring the cart! Oh, just RUN!',
+  },
+  {
+    id: 'lampwright', name: 'the lamp mender', look: 'lampwright', tool: 'lantern', night: true, pace: 1.5,
+    hello: [['lampwright', 'Evening, whatever the sun says. I mend lamps. They only break at night, or people only notice at night. So I keep late hours.'], ['lampwright', 'Your moths and mine should meet.']],
+    again: [['lampwright', 'I knew it was you. The moths all turned round.']],
+    stories: [
+      { learn: ['city'], lines: (c) => [['lampwright', `Four hundred lamps in Lanthorn, ${c.way('city', true)} of here, and I know each one by its cough. The straw riders will not come near the place. Too much light to hide in.`]] },
+      { learn: ['gate'], lines: (c) => [['lampwright', `There are two lanterns on the Mickle Gate, ${c.far('gate')} to the ${c.way('gate', true)}. I trim them on the first of the month. I do it quickly. The ones who wait there have lights of their own, and they are in their heads.`]] },
+      { lines: [['lampwright', 'It is one rider on a quiet night. When there are moths about, three. Put the necklace away, if you have that sort of necklace. I am only talking about lamps, of course.']] },
+    ],
+    idle: [[['lampwright', 'Darkness is only a lamp that has not been asked yet.']]],
+    flee: 'Lamp out! Down! Quiet!',
+  },
+  {
+    id: 'pilgrim', name: 'the old walker', look: 'pilgrim', tool: 'staff', pace: 1.05, night: true,
+    hello: [['pilgrim', 'I set out to walk round the world when I was seventy. I have been as far as here. It has been very good so far.']],
+    again: [['pilgrim', 'We meet again. That makes it a small world, and I am nearly round it.']],
+    stories: [
+      { learn: ['sitters'], lines: (c) => [['pilgrim', `If you need a night without dreams, sleep at the Five Sitters, ${c.way('sitters', true)} of here, ${c.far('sitters')}. Nothing comes near. I think it would feel stared at.`]] },
+      { learn: ['falls', 'bench'], lines: (c) => [['pilgrim', `Two things worth sore feet. The falls, ${c.way('falls', true)}. And the bench by the sea, ${c.way('bench', true)}. One is loud and one is long.`]] },
+      { learn: ['fallen'], lines: (c) => [['pilgrim', `I crossed the Mickle as a boy, on a fallen oak in the northern forest. It is still there, ${c.way('fallen', true)} of here. Go four together, and do not run. The wolves like it when you run.`]] },
+    ],
+    idle: [[['pilgrim', 'People ask me if I am lost. I tell them that I would have to be going somewhere first.']]],
+    flee: 'I am too old to run. I shall be a shrub.',
+  },
+  {
+    id: 'beekeeper', name: 'the beekeeper', look: 'beekeeper', tool: 'basket', pace: 1.4,
+    hello: [['beekeeper', 'Hush a moment. I am walking a queen to her new house. She is in the basket. She has never liked singing.'], ['fig', 'Can I say hello to her?'], ['beekeeper', 'Quietly. And use her title.']],
+    again: [['beekeeper', 'The queen remembers you. She was told about it, anyway.']],
+    stories: [
+      { gift: { apple: 2 }, lines: [['beekeeper', 'No honey to spare, but every orchard I lend a hive to gives me apples. I am more apple than man by now. Take two.']] },
+      { learn: ['creepwood'], lines: (c) => [['beekeeper', `My bees will not fly ${c.way('creepwood', true)}. There is a wood there that closes. Bees know a shut door when they see one. Turn back while you can still see the edge.`]] },
+      { learn: ['forge'], lines: (c) => [['beekeeper', `The smith's garden has the best thyme in the county. Clinker Forge, ${c.way('forge', true)}, ${c.far('forge')}. He does not know it is thyme. He thinks it is moss. Do not tell him.`]] },
+    ],
+    idle: [[['beekeeper', 'A bee makes one spoon of honey in her life. I think of that when somebody asks me to hurry.']]],
+    flee: 'Mind the queen! Under the hedge, Your Majesty!',
+  },
+];
+
+const ROAD_NAMES = {
+  tinker: 'Sadie Solder', singer: 'Half-a-Song Merrit', stringSeller: 'Hank Twine', courier: 'Florrie Post', sisterA: 'Agatha', sisterB: 'Tabitha',
+  surveyor: 'Ambrose Link', shaken: 'Somebody Shaken', cheesemonger: 'Berta Rind', lampwright: 'Orsolo Wick', pilgrim: 'Old Fennimore', beekeeper: 'Hob Comfrey',
+};
+
 // ---- content/talk.js
 /**
  * Everything anyone says. A script is `{ lines, choices? }`. A line is `[who, text]`.
@@ -788,6 +1058,7 @@ const NAMES = {
   ...CITY_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
+  ...Object.fromEntries(HANDS.map((name, i) => [`hand${i}`, name])), ...ROAD_NAMES, ...VILLAGE_NAMES,
 };
 
 const INTRO = {
@@ -818,7 +1089,7 @@ const VILLAGERS = [
     { lines: [['wilma', 'Apples grow wild all round here. Shake the trees with red in them. It is not stealing if the tree lets go.']] },
     { lines: [['wilma', 'Watch for grubkins after dark. They look like potatoes. They eat like goats. Jump on them, they hate it.']] },
   ] },
-  { id: 'orrin', look: 'villagerB', x: 26, z: -3, yaw: -1.5, talk: [
+  { id: 'orrin', look: 'villagerB', x: 26, z: -7, yaw: -0.9, talk: [
     { when: (c) => c.flags.pruned, lines: [['orrin', 'You met the Pruner? And kept all your fingers? Well. Sit down. No, I will sit down.']] },
     { lines: [['orrin', "North-east, past the river, that's the Creepwood. The trees shuffle. Keep looking at them and they keep still. Mostly."]] },
     { when: (c) => !c.flags.goodMap, lines: [['orrin', 'If you want to know what is out there, ask Ottoline Quire. She draws maps, in Lanthorn, in a house by the square. She never goes out. She knows more roads than I have socks.']] },
@@ -1400,6 +1671,68 @@ function poseTroll(batches, { x, y, z, yaw, stride, swing, size, curl, sit, rais
   }
 }
 
+// ---- actors/looks.js
+/**
+ * How farm workers, neighbours and travellers look. Each is a list of colours for `smallFolk` in
+ * figures.js; `wear` names extra pieces from this file, and `height` makes somebody tall or short.
+ */
+
+const folkOf = (coat, trim, skin, hair, hat, hatColor, more = {}) => ({ coat, trim, skin, hair, hat, hatColor, ...more });
+
+const LOOKS = {
+  // On the farms
+  farmerA: folkOf('#6f8a9c', '#d9c7a8', '#c98f68', '#6b4030', 'straw', '#dcb866', { wear: ['braces'] }),
+  farmerB: folkOf('#a8683c', '#f2ead8', '#8f5f44', '#2f2328', 'kerchief', '#d8806a', { wear: ['apron'] }),
+  farmerC: folkOf('#7d8a4c', '#e8d4a8', '#e3b48e', '#c98a4a', 'straw', '#c9a24c', { wear: ['apron'] }),
+  farmerD: folkOf('#8c5a6a', '#d9c7a8', '#7d5240', '#8f8a86', 'straw', '#e6c98a', { wear: ['braces'] }),
+  // In the village
+  neighbourA: folkOf('#5c7f6a', '#f2ead8', '#e8bd98', '#a5543c', 'kerchief', '#f4f0e0', { wear: ['apron'] }),
+  neighbourB: folkOf('#8a6a9c', '#e8c987', '#9c6b4c', '#d9d4cc', 'none', null, { wear: ['shawl'], shawl: '#c9854a' }),
+  neighbourC: folkOf('#4f6f8f', '#e8d4a8', '#d9a27a', '#3a2c2c', 'none', null, { wear: ['braces'] }),
+  childA: folkOf('#d8806a', '#f2ead8', '#dca882', '#c98a4a', 'none', null),
+  childB: folkOf('#5c9a8c', '#e8c987', '#8f5f44', '#2f2328', 'petals', '#e8c23f'),
+  childC: folkOf('#c9a24c', '#7c4a30', '#e8bd98', '#6b4030', 'acorn', '#7d8a4c'),
+  // On the road
+  tinker: folkOf('#7c5c40', '#d8a24c', '#b98058', '#4a3a32', 'kerchief', '#a5543c', { wear: ['pots'], pack: '#5d6068' }),
+  singer: folkOf('#a5383c', '#e0b84a', '#8f5f44', '#1f1a20', 'none', null, { wear: ['feather', 'cloak'], cloak: '#3f6f78' }),
+  stringSeller: folkOf('#8a8f6a', '#e8d4a8', '#e3b48e', '#d9d4cc', 'straw', '#e6d3b0', { wear: ['string'], height: 0.95 }),
+  courier: folkOf('#3f5f8c', '#e0b84a', '#c98f68', '#3a2c2c', 'none', null, { wear: ['cap', 'satchel'], cap: '#3f5f8c' }),
+  sisterA: folkOf('#5d7a44', '#f2ead8', '#dca882', '#b5622f', 'kerchief', '#e0b84a', { wear: ['cloak'], cloak: '#48603a', height: 1.1 }),
+  sisterB: folkOf('#b5622f', '#f2ead8', '#dca882', '#b5622f', 'kerchief', '#5d7a44', { wear: ['cloak'], cloak: '#8c4a2c', height: 0.94 }),
+  surveyor: folkOf('#55606a', '#d9c7a8', '#7d5240', '#2f2328', 'none', null, { wear: ['tallHat', 'rolls'], tallHat: '#2f3a42', height: 1.12 }),
+  shaken: folkOf('#9a8a4c', '#4a5a34', '#e8bd98', '#e0c070', 'toadstool', '#7d6aa0', { pack: '#7c5c40' }),
+  cheesemonger: folkOf('#e0c070', '#a5543c', '#c98f68', '#6b4030', 'none', null, { wear: ['apron', 'cap'], cap: '#f4f0e0' }),
+  lampwright: folkOf('#463f5c', '#e0b84a', '#b98058', '#8f8a86', 'none', null, { wear: ['cloak', 'hood'], cloak: '#35304a', hood: '#35304a' }),
+  pilgrim: folkOf('#c9705a', '#f2ead8', '#9c6b4c', '#e6e0d8', 'petals', '#e6c4d8', { wear: ['shawl'], shawl: '#5c9a8c', pack: '#7d8a4c', height: 0.96 }),
+  beekeeper: folkOf('#e8dcb8', '#8a6a3c', '#dca882', '#8f8a86', 'straw', '#e6d3b0', { wear: ['veil'], pack: '#dcb866' }),
+};
+
+/** What can be added to a body, given the shape and the look. */
+const PIECES = {
+  braces: (s) => s.box(-0.09, 0.6, 0.17, 0.05, 0.3, 0.05, '#4a3a32', { pitch: -0.2 }).box(0.09, 0.6, 0.17, 0.05, 0.3, 0.05, '#4a3a32', { pitch: -0.2 }),
+  apron: (s) => s.box(0, 0.44, 0.235, 0.3, 0.34, 0.04, '#f2ead8', { pitch: -0.26 }).tube(0, 0.58, 0, 0.215, 0.21, 0.05, 8, '#f2ead8'),
+  shawl: (s, { shawl }) => s.tube(0, 0.58, 0, 0.27, 0.15, 0.2, 7, shawl).box(0.04, 0.5, 0.2, 0.1, 0.2, 0.04, shawl, { roll: 0.3 }),
+  cloak: (s, { cloak }) => s.tube(0, 0.22, -0.06, 0.34, 0.16, 0.55, 7, cloak).ball(0, 0.72, 0.17, 0.045, 0.045, 0.03, '#e0b84a', { rows: 3, sides: 5 }).tube(0, 0.3, 0.17, 0.13, 0.08, 0.34, 4, '#d9c7a8'),
+  hood: (s, { hood }) => s.ball(0, 0.99, -0.05, 0.255, 0.25, 0.225, hood, { rows: 5, sides: 8 }).tube(0, 1, -0.2, 0.12, 0, 0.3, 5, hood, { pitch: -2.2 }),
+  pots: (s) => s.ball(0.25, 0.62, -0.3, 0.12, 0.12, 0.12, '#b9683e', { rows: 4, sides: 7 }).ball(-0.25, 0.5, -0.32, 0.1, 0.1, 0.1, '#8a8f94', { rows: 4, sides: 7 }).tube(0, 0.88, -0.28, 0.16, 0.19, 0.16, 8, '#8a8f94').tube(-0.27, 0.74, -0.26, 0.015, 0.015, 0.3, 4, '#3a2c2c', { roll: 0.3 }),
+  feather: (s) => s.tube(0, 1.04, -0.01, 0.3, 0.26, 0.06, 8, '#3f6f78').tube(0, 1.08, -0.01, 0.2, 0.12, 0.12, 8, '#3f6f78').tube(0.17, 1.1, -0.06, 0.05, 0, 0.42, 4, '#f4f0e0', { roll: -0.5, pitch: -0.5 }),
+  string: (s) => {
+    for (const [x, y, z, hex] of [[-0.16, 0.7, -0.27, '#d9c7a8'], [0.16, 0.68, -0.27, '#c2704a'], [0, 0.88, -0.27, '#7f9a5a'], [-0.14, 0.48, -0.3, '#5d7f9c'], [0.14, 0.46, -0.3, '#e0b84a']]) s.ball(x, y, z, 0.14, 0.13, 0.13, hex, { rows: 4, sides: 7 });
+    return s;
+  },
+  satchel: (s) => s.box(0.27, 0.42, 0.05, 0.14, 0.26, 0.34, '#8a5a3c').box(0.35, 0.47, 0.05, 0.03, 0.15, 0.36, '#6b4030').box(0, 0.6, 0.18, 0.44, 0.06, 0.04, '#6b4030', { roll: -0.65, pitch: -0.2 }).box(0.27, 0.58, 0.02, 0.1, 0.1, 0.2, '#f4f0e0'),
+  cap: (s, { cap }) => s.tube(0, 1.04, -0.02, 0.23, 0.22, 0.1, 8, cap).box(0, 1.05, 0.2, 0.26, 0.03, 0.14, cap, { pitch: 0.15 }),
+  tallHat: (s, { tallHat }) => s.tube(0, 1.04, 0, 0.32, 0.31, 0.035, 9, tallHat).tube(0, 1.06, 0, 0.19, 0.21, 0.34, 8, tallHat).tube(0, 1.07, 0, 0.2, 0.2, 0.06, 8, '#e0b84a'),
+  rolls: (s) => s.tube(-0.32, 0.66, -0.22, 0.055, 0.055, 0.62, 6, '#f0e4c4', { roll: -1.4 }).tube(-0.3, 0.55, -0.24, 0.05, 0.05, 0.6, 6, '#d9c19a', { roll: -1.6 }).tube(0.1, 0.5, -0.28, 0.03, 0.03, 0.8, 4, '#d8583f', { roll: 0.1 }),
+  veil: (s) => s.tube(0, 0.74, 0, 0.3, 0.34, 0.3, 8, '#d9d4cc').box(0, 0.93, 0.31, 0.3, 0.16, 0.02, '#4a4448'),
+};
+
+/** Puts the extra pieces on a body. @param {{body:import('../gfx/shapes.js').Shape}} figure */
+function dressed(figure, look) {
+  for (const piece of look.wear ?? []) PIECES[piece](figure.body, look);
+  return { ...figure, height: look.height ?? 1 };
+}
+
 // ---- actors/figures.js
 /** People and creatures: a body plus swinging arms and legs, posed by code. */
 
@@ -1539,6 +1872,20 @@ function wolf() {
   };
 }
 
+/** A hen. Made white, for its coat. */
+function hen() {
+  return {
+    body: new Shape().ball(0, 0.27, 0, 0.13, 0.13, 0.19, '#ffffff', { rows: 4, sides: 7 }).tube(0, 0.29, -0.13, 0.1, 0.03, 0.2, 5, '#e2dcd2', { pitch: -0.75 })
+      .ball(0.12, 0.28, -0.02, 0.03, 0.08, 0.12, '#e2dcd2', { rows: 3, sides: 5 }).ball(-0.12, 0.28, -0.02, 0.03, 0.08, 0.12, '#e2dcd2', { rows: 3, sides: 5 })
+      .tube(0, 0.3, 0.13, 0.075, 0.05, 0.17, 6, '#ffffff', { pitch: 0.35 }).ball(0, 0.5, 0.2, 0.06, 0.065, 0.065, '#ffffff', { rows: 4, sides: 6 }),
+    head: new Shape().box(0, 0.575, 0.2, 0.025, 0.07, 0.09, '#d8402f').tube(0, 0.5, 0.25, 0.022, 0, 0.07, 4, '#e0a03a', { pitch: 1.57 }).box(0, 0.445, 0.25, 0.03, 0.05, 0.025, '#d8402f')
+      .box(0.055, 0.515, 0.225, 0.012, 0.022, 0.022, EYE).box(-0.055, 0.515, 0.225, 0.012, 0.022, 0.022, EYE),
+    leg: new Shape().tube(0, -0.17, 0, 0.014, 0.014, 0.18, 4, '#e0a03a').box(0, -0.165, 0.03, 0.07, 0.015, 0.09, '#e0a03a'),
+  };
+}
+
+const HEN_COATS = [[0.96, 0.92, 0.84], [0.72, 0.42, 0.24], [0.42, 0.36, 0.36]];
+
 const WOLF_COATS = [[1, 1, 1], [0.74, 0.62, 0.55]];
 
 const folk = (coat, trim, skin, hair, hat, hatColor, pack) => smallFolk({ coat, trim, skin, hair, hat, hatColor, pack });
@@ -1559,31 +1906,37 @@ const FIGURES = {
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
   thresher: thresher(), wolf: wolf(),
   ...GOBLINS, troll: TROLL,
+  hen: hen(),
+  ...Object.fromEntries(Object.entries(LOOKS).map(([name, look]) => [name, dressed(smallFolk(look), look)])),
 };
 
 /**
  * Adds a walking figure to its batches.
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
- *   `strike` runs from 1 to 0 during one blow.
+ *   `strike` runs from 1 to 0 during one blow. `arms` are two pitches, for hands that hold something:
+ *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
+ * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0 }) {
+function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
+  size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
   const root = placed(x, y + bob, z, yaw, size);
-  const body = jointed(root, 0, 0, 0, swing * 0.1, Math.sin(stride) * 0.05 * swing);
+  const body = jointed(root, 0, 0, 0, swing * 0.1 + bow, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;
   const [sx, sy] = figure.shoulder;
   for (const side of [-1, 1]) {
     batches[`${name}.leg`].add(jointed(root, side * figure.stance, figure.hip, 0, seated ? -1.1 : side * step, seated ? side * 0.45 : 0), 1, 1, 1, alpha);
     const armed = side > 0 && weapon && drawn;
-    const lift = armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
-    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * 0.22);
+    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
+    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * spread);
     batches[`${name}.arm`].add(arm, 1, 1, 1, alpha);
     if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, 1.25), 1, 1, 1, alpha);
   }
   if (weapon && !drawn) batches[weapon].add(jointed(body, 0.16, 0.86, -0.24, 0, 2.55), 1, 1, 1, alpha);
+  return { root, body };
 }
 
 /** Adds a pony or a Thresher, which both trot on four legs. */
@@ -1595,6 +1948,16 @@ function poseMount(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 
   for (const [side, end, phase] of [[-1, 1, 0], [1, 1, Math.PI], [-1, -1, Math.PI * 1.15], [1, -1, 0.15]]) {
     batches[`${name}.leg`].add(jointed(root, side * wide, hip, end * long, Math.sin(stride + phase) * 0.75 * swing), 1, 1, 1, alpha);
   }
+}
+
+/** Adds a hen. `peck` is 1 with the beak on the ground. */
+function poseHen(batches, { x, y, z, yaw, stride, swing, size, peck, coat }) {
+  const root = placed(x, y, z, yaw, size);
+  const body = jointed(placed(x, y + 0.17 * size, z, yaw, size), 0, 0, 0, peck * 0.95 + Math.sin(stride * 2) * 0.12 * swing);
+  const low = jointed(body, 0, -0.17, 0);
+  batches['hen.body'].add(low, ...HEN_COATS[coat]);
+  batches['hen.head'].add(low);
+  for (const side of [-1, 1]) batches['hen.leg'].add(jointed(root, side * 0.05, 0.17, 0, Math.sin(stride * 1.6) * side * swing * 0.8));
 }
 
 /**
@@ -1922,6 +2285,7 @@ function height(x, z) {
   const way = LAND.roads?.near(x, z);
   if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + 24, way.gap));
   for (const pad of LAND.pads) {
+    if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
     const gap = Math.hypot(x - pad.x, z - pad.z);
     if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
   }
@@ -2077,9 +2441,9 @@ const BED = {
 /** Other huts in town: x, z, model, size. They face the well. */
 const TOWN_HUTS = [
   [-30, -8, 1, 1.05], [-17, -27, 2, 1], [8, -33, 0, 1.15], [33, -22, 1, 0.95],
-  [31, 21, 2, 1.1], [7, 33, 0, 1], [-22, 36, 1, 0.9], [-44, 14, 2, 1], [-2, 54, 1, 0.85], [48, 4, 0, 0.9],
+  [31, 21, 2, 1.1], [7, 33, 0, 1], [-22, 36, 1, 0.9], [-44, 14, 2, 1], [3, 53, 1, 0.85], [48, 8, 0, 0.9],
   [-53, -14, 0, 0.95], [-40, -40, 2, 1.05], [-22, -52, 1, 0.9], [14, -58, 2, 1], [36, -48, 0, 0.9], [58, -24, 2, 1.05], [68, 12, 1, 1], [54, 32, 2, 0.9],
-  [34, 50, 0, 1.05], [12, 66, 2, 0.95], [-28, 62, 0, 1], [-50, 42, 1, 1.05], [-70, 18, 0, 0.9], [-72, -18, 1, 1], [-6, 80, 0, 0.8], [18, -80, 1, 0.85],
+  [34, 50, 0, 1.05], [12, 66, 2, 0.95], [-28, 62, 0, 1], [-50, 42, 1, 1.05], [-70, 18, 0, 0.9], [-72, -18, 1, 1], [3, 80, 0, 0.8], [18, -80, 1, 0.85],
 ];
 const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6], [-10, -46], [64, -8], [-58, 8], [-15, 68], [24, 36], [-38, -24]];
 
@@ -2089,11 +2453,14 @@ const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6], [-10, 
 
 /** Around the village and the city everything is trimmed this far out. */
 const TRIMMED = 30;
+/** Ripe wheat hides you like a thicket does. */
+const STANDING_WHEAT = 0.85;
 const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id));
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 function thicket(x, z) {
-  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20 || LAND.farms?.tilled(x, z)) return 0;
+  if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20) return 0;
+  if (LAND.farms?.tilled(x, z)) return LAND.farms.ripe(x, z) ? STANDING_WHEAT : 0;
   const road = roadEdge(x, z);
   const clear = smoothstep(2.4, 5, road);
   const verge = clear * (1 - smoothstep(30, 40, road));
@@ -2818,8 +3185,9 @@ class Party {
   #pushOut(next) {
     keepInside(next);
     const radius = this.riding ? 0.55 : RADIUS;
-    for (const { x, z, solid } of this.solidsNear(next.x, next.z)) {
-      if (!solid) continue;
+    for (const { x, z, solid, low } of this.solidsNear(next.x, next.z)) {
+      // You can jump over a fence.
+      if (!solid || (low && !this.hero.grounded)) continue;
       const gap = Math.hypot(next.x - x, next.z - z);
       if (gap >= solid + radius || gap < 0.001) continue;
       next.x = x + ((next.x - x) / gap) * (solid + radius);
@@ -4102,6 +4470,965 @@ class Creepwood {
     this.trees = [];
     this.inside = 0;
   }
+}
+
+// ---- actors/chores.js
+/** Tools, and how people hold them while they work, walk and rest. */
+
+
+const SHAFT = '#8d6a4a';
+const HOE_IRON = '#8a8f94';
+
+/** Each is held at the origin, and its handle points up. */
+const TOOLS = {
+  hoe: new Shape().tube(0, -0.5, 0, 0.028, 0.03, 1.25, 5, SHAFT).box(0, 0.72, 0.09, 0.2, 0.05, 0.24, HOE_IRON, { pitch: 0.35 }),
+  scythe: new Shape().tube(0, -0.45, 0, 0.028, 0.03, 1.35, 5, SHAFT).tube(0, 0.15, 0, 0.022, 0.022, 0.18, 4, SHAFT, { pitch: -1.3 })
+    .box(-0.24, 0.88, 0, 0.5, 0.11, 0.035, '#c9d0d4', { roll: 0.06 }).box(-0.6, 0.83, 0, 0.32, 0.08, 0.03, '#c9d0d4', { roll: 0.32 }),
+  basket: new Shape().tube(0, -0.12, 0, 0.2, 0.27, 0.24, 8, '#b08d50').tube(0, 0.1, 0, 0.29, 0.28, 0.05, 8, '#8a6a3c'),
+  harvest: new Shape().ball(-0.09, 0.15, 0.05, 0.13, 0.12, 0.13, '#8fb06a', { rows: 4, sides: 6 }).ball(0.11, 0.15, 0.04, 0.12, 0.11, 0.12, '#a9c488', { rows: 4, sides: 6 }).ball(0, 0.16, -0.11, 0.12, 0.11, 0.12, '#a5708f', { rows: 4, sides: 6 }),
+  bucket: new Shape().tube(0, -0.42, 0, 0.11, 0.15, 0.22, 8, '#8d6a4a').tube(0, -0.24, 0, 0.13, 0.13, 0.01, 8, '#5f9aa8').box(0, -0.1, 0, 0.02, 0.2, 0.02, '#4a4448'),
+  staff: new Shape().tube(0, -0.42, 0, 0.026, 0.032, 1.02, 5, SHAFT, { bendX: 0.04 }).ball(0.04, 0.62, 0, 0.05, 0.05, 0.05, '#6b4c36', { rows: 3, sides: 5 }),
+  lantern: new Shape().box(0, -0.06, 0, 0.02, 0.12, 0.02, '#4a4448').box(0, -0.22, 0, 0.15, 0.2, 0.15, '#ffd98a', { glow: 1.2 }).tube(0, -0.13, 0, 0.13, 0.03, 0.08, 4, '#4d4440').box(0, -0.33, 0, 0.18, 0.04, 0.18, '#4d4440'),
+  handcart: handcart(),
+};
+
+/** Pulled along behind: two wheels, two shafts, and cheeses under a cloth. */
+function handcart() {
+  const s = new Shape().box(0, 0.52, -1.15, 0.8, 0.1, 1.15, SHAFT);
+  for (const side of [-1, 1]) {
+    s.box(side * 0.4, 0.66, -1.15, 0.06, 0.26, 1.15, '#9a7650').tube(side * 0.34, 0.5, -0.6, 0.03, 0.03, 0.8, 4, '#6b4c36', { pitch: 1.5 })
+      .tube(side * 0.46, 0.36, -1.2, 0.36, 0.36, 0.08, 9, '#6b4c36', { roll: -side * Math.PI / 2 }).tube(side * 0.5, 0.36, -1.2, 0.24, 0.24, 0.07, 9, '#b08d60', { roll: -side * Math.PI / 2 });
+  }
+  return s.tube(-0.17, 0.56, -0.85, 0.2, 0.2, 0.16, 9, '#e6c25a').tube(0.18, 0.56, -1, 0.19, 0.19, 0.15, 9, '#e0b04a').tube(-0.1, 0.72, -1, 0.18, 0.18, 0.14, 9, '#edd07a').ball(0, 0.62, -1.5, 0.36, 0.22, 0.24, '#d8806a', { lump: 0.2 });
+}
+
+const WALK = [-1.2, 0.25];
+
+/**
+ * Adds a figure that holds a tool.
+ * @param {object} pose as for `poseFigure`
+ * @param {{tool?:string, task?:'walk'|'rest'|'work', beat?:number, full?:boolean}} chore `beat` is the phase of
+ *   the work: one blow of a hoe or one stroke of a scythe takes a full turn. `full` is for a basket.
+ */
+function poseChore(batches, look, pose, { tool = null, task = 'walk', beat = 0, full = false }) {
+  const give = (name, matrix) => batches[name].add(matrix);
+  const size = pose.size ?? 1;
+  const step = Math.sin(pose.stride ?? 0) * (pose.swing ?? 0);
+  const working = task === 'work';
+  if (tool === 'hoe' && working) {
+    // Up slowly, and down at once
+    const t = (beat / (Math.PI * 2)) % 1;
+    const up = t < 0.65 ? Math.sin((t / 0.65) * Math.PI / 2) : Math.max(0, 1 - ((t - 0.65) / 0.14) ** 2);
+    const { body } = poseFigure(batches, look, { ...pose, bow: 0.3 - up * 0.28, arms: [-0.75 - up * 0.95, -0.95 - up * 0.95], spread: -0.3 });
+    give('hoe', jointed(body, 0, 0.5 + up * 0.16, 0.3, 2.12 - up * 1.25));
+  } else if (tool === 'scythe' && working) {
+    const swing = Math.sin(beat) * 0.72;
+    const { body } = poseFigure(batches, look, { ...pose, yaw: pose.yaw + swing, bow: 0.16, arms: [-0.95, -0.7], spread: -0.25 });
+    give('scythe', jointed(body, 0.02, 0.48, 0.26, 2.28));
+  } else if (tool === 'basket') {
+    const bent = working ? 0.5 + Math.sin(beat) * 0.12 : 0.05;
+    const { body } = poseFigure(batches, look, { ...pose, bow: bent, arms: [-1.1, -1.1], spread: -0.12 });
+    const hold = jointed(body, 0, 0.5, 0.38, -bent);
+    give('basket', hold);
+    if (full) give('harvest', hold);
+  } else if (tool === 'hoe' || tool === 'scythe') {
+    if (task === 'rest') {
+      const { root } = poseFigure(batches, look, { ...pose, bow: 0.1, arms: [-1.35, -1.25], spread: -0.2 });
+      give(tool, jointed(root, 0.05, 0.5, 0.33, 0.06));
+      return;
+    }
+    const { body } = poseFigure(batches, look, { ...pose, arms: [step * 0.75, -1.9], spread: 0.1 });
+    give(tool, jointed(body, 0.2, 0.72, 0.02, -0.75));
+  } else if (tool === 'staff') {
+    const { root } = poseFigure(batches, look, { ...pose, arms: [step * 0.75, WALK[0] + step * WALK[1]], spread: 0.15 });
+    give('staff', jointed(root, 0.3, 0.42, 0.28 - step * 0.1, step * 0.3));
+  } else if (tool === 'lantern' || tool === 'bucket') {
+    const lift = tool === 'lantern' ? -1.15 : -0.1;
+    const { root } = poseFigure(batches, look, { ...pose, arms: [step * 0.75, lift], spread: 0.15 });
+    give(tool, tool === 'lantern' ? jointed(root, 0.27, 0.55, 0.3, 0, step * 0.15) : jointed(root, 0.27, 0.42, 0.04, step * 0.1));
+  } else if (tool === 'handcart') {
+    poseFigure(batches, look, { ...pose, arms: [0.35, 0.35], spread: 0.3 });
+    give('handcart', placed(pose.x, pose.y, pose.z, pose.yaw, size));
+  } else poseFigure(batches, look, pose);
+}
+
+// ---- actors/stroll.js
+/** Walking for people who mind their own business. */
+
+
+const ELBOW = 0.3;
+
+/** Somebody who can be given to `stroll`. */
+const walker = (x, z, yaw = 0) => ({ x, z, yaw, stride: 0, swing: 0 });
+
+/**
+ * Takes a step toward a point, round whatever is solid.
+ * @param {(x:number, z:number) => Iterable<{x,z,solid}>} [solidsNear]
+ * @returns {number} metres still to go
+ */
+function stroll(who, to, pace, dt, solidsNear = null) {
+  const gap = distance(who, to);
+  const step = Math.min(pace * dt, gap);
+  let moved = 0;
+  if (gap > 0.03) {
+    const next = { x: who.x + ((to.x - who.x) / gap) * step, z: who.z + ((to.z - who.z) / gap) * step };
+    if (solidsNear) makeWay(who, next, solidsNear);
+    if (!deepWater(next.x, next.z)) {
+      moved = distance(who, next);
+      if (moved > step * 0.2) who.yaw = dampAngle(who.yaw, Math.atan2(next.x - who.x, next.z - who.z), 8, dt);
+      Object.assign(who, next);
+    }
+  }
+  who.stride += moved / STRIDE.folk;
+  who.swing = damp(who.swing, clamp(moved / Math.max(dt, 0.001) / 3.4, 0, 1.1), 9, dt);
+  return gap - step;
+}
+
+/** Stands still, turned toward something. */
+function standFacing(who, { x, z }, dt) {
+  who.yaw = dampAngle(who.yaw, Math.atan2(x - who.x, z - who.z), 6, dt);
+  who.swing = damp(who.swing, 0, 9, dt);
+}
+
+function makeWay(who, next, solidsNear) {
+  for (const { x, z, solid } of solidsNear(next.x, next.z)) {
+    const room = solid + ELBOW;
+    const gap = Math.hypot(next.x - x, next.z - z);
+    // A gap of nothing at all is the walker's own place in the list.
+    if (!solid || gap >= room || Math.hypot(who.x - x, who.z - z) < 0.01 || gap < 0.001) continue;
+    next.x = x + ((next.x - x) / gap) * room;
+    next.z = z + ((next.z - z) / gap) * room;
+  }
+}
+
+// ---- world/farms.js
+/** Farms: a house by the road, a barn, and a field or two. This file says where everything lies. */
+
+
+const DRAWER = 64;
+const CROPS = ['wheat', 'cabbage', 'wheat', 'beans'];
+/** Where a farm's parts are, as seen from its front door: metres to one side, and metres out. */
+const BARN = { side: 15, out: -3 };
+const PLANS = [
+  { side: 2, out: -33, halfWide: 24, halfDeep: 16 },
+  { side: -42, out: -12, halfWide: 15, halfDeep: 21 },
+];
+/** Nothing but the farm grows this close to its house and barn. */
+const YARD = 15;
+/** Fields keep this far apart, so that a fence fits round each of them. */
+const BALK = 2;
+/** Half the width of the smallest field worth ploughing. */
+const SMALLEST_FIELD = 9;
+/** How wide a strip of a wheat field is cut already, in metres. Every third field still stands. */
+const MOWN = [9, 13, 0];
+
+class Farms {
+  /**
+   * `solids` are walls and what stands in the yard: see src/world/farmyard.js.
+   * @type {{x,z,yaw, side:1|-1, barn:{x,z}, fields:object[], solids:{x,z,solid}[]}[]}
+   */
+  list = [];
+  fields = [];
+  squares = new Map();
+
+  /** @returns {object|null} a farm with its front door at a spot, if the ground suits it */
+  plan(at, side, suits) {
+    const barn = beside(at, side * BARN.side, BARN.out);
+    if (!suits(barn.x, barn.z)) return null;
+    const fields = PLANS.map((plan, place) => ({
+      ...beside(at, side * plan.side, plan.out), yaw: at.yaw, place, mown: 0, halfWide: plan.halfWide, halfDeep: plan.halfDeep,
+      far: Math.hypot(plan.halfWide, plan.halfDeep),
+    })).filter((field) => cornersOf(field).every(({ x, z }) => suits(x, z) && !this.at(x, z)));
+    return fields.length ? { ...at, side, barn, fields, solids: [] } : null;
+  }
+
+  add(farm) {
+    for (const field of farm.fields) {
+      field.crop = CROPS[this.fields.length % CROPS.length];
+      if (field.crop === 'wheat') field.mown = MOWN[this.list.length % MOWN.length];
+      this.fields.push(field);
+      this.#note(field, field.far, field);
+    }
+    this.list.push(farm);
+    this.#note(farm, YARD * 2, farm);
+  }
+
+  /**
+   * Makes fields smaller that lie across a path or reach into another field. What is then too
+   * small is given up.
+   * @param {(x:number, z:number) => boolean} suits
+   */
+  trim(suits) {
+    const isFree = (field) => samplesOf(field).every(({ x, z }) => suits(x, z) && !this.fields.some((other) => other !== field && isInField(other, x, z, BALK)));
+    for (const farm of this.list) {
+      for (const field of farm.fields) {
+        while (field.halfWide >= SMALLEST_FIELD && !isFree(field)) {
+          field.halfWide -= 1.5;
+          field.halfDeep -= 1;
+        }
+        if (field.halfWide < SMALLEST_FIELD) this.fields.splice(this.fields.indexOf(field), 1);
+      }
+      farm.fields = farm.fields.filter((field) => this.fields.includes(field));
+    }
+    for (const [key, things] of this.squares) this.squares.set(key, things.filter((thing) => !thing.crop || this.fields.includes(thing)));
+  }
+
+  /** Walls, carts and troughs close to a point. */
+  *solidsNear(x, z) {
+    for (const thing of this.#here(x, z)) if (thing.solids) yield* thing.solids;
+  }
+
+  #note({ x, z }, far, thing) {
+    for (let column = Math.floor((x - far) / DRAWER); column <= (x + far) / DRAWER; column++) {
+      for (let row = Math.floor((z - far) / DRAWER); row <= (z + far) / DRAWER; row++) {
+        const key = column * 4096 + row;
+        if (!this.squares.has(key)) this.squares.set(key, []);
+        this.squares.get(key).push(thing);
+      }
+    }
+  }
+
+  #here(x, z) {
+    return this.squares.get(Math.floor(x / DRAWER) * 4096 + Math.floor(z / DRAWER)) ?? [];
+  }
+
+  /** The field at a point, or null. */
+  at(x, z) {
+    return this.#here(x, z).find((thing) => thing.crop && isInField(thing, x, z)) ?? null;
+  }
+
+  /** True in wheat that still stands, which is taller than you are. */
+  ripe(x, z) {
+    const field = this.at(x, z);
+    return field?.crop === 'wheat' && !isMown(field, inFieldOf(field, x, z).side);
+  }
+
+  /** True in a field or a farmyard: no tree and no bush grows there. */
+  tilled(x, z) {
+    return this.#here(x, z).some((thing) => (thing.crop ? isInField(thing, x, z, 2.5)
+      : Math.hypot(x - thing.x, z - thing.z) < YARD || Math.hypot(x - thing.barn.x, z - thing.barn.z) < YARD * 0.7));
+  }
+}
+
+/** Where a point lies in a field: metres along its width and its depth from the middle. */
+function inFieldOf({ x: fx, z: fz, yaw }, x, z) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { side: (x - fx) * c - (z - fz) * s, out: (x - fx) * s + (z - fz) * c };
+}
+
+/** True in the strip of a wheat field that is cut. */
+const isMown = (field, side) => side < field.mown - field.halfWide;
+
+function isInField(field, x, z, margin = 0) {
+  const { side, out } = inFieldOf(field, x, z);
+  return Math.abs(side) < field.halfWide + margin && Math.abs(out) < field.halfDeep + margin;
+}
+
+/** Nine points spread over a field, its corners among them. */
+function cornersOf(field) {
+  return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => beside(field, a * field.halfWide, b * field.halfDeep)));
+}
+
+/** Points all over a field, three metres apart. */
+function samplesOf(field) {
+  const spread = (half) => Array.from({ length: Math.ceil((half * 2) / 3) + 1 }, (_, i) => Math.min(half, i * 3 - half));
+  return spread(field.halfWide).flatMap((side) => spread(field.halfDeep).map((out) => beside(field, side, out)));
+}
+
+// ---- world/crops.js
+/** What grows in the fields, in rows, and the fences and hedges round them. Where fields lie is in farms.js. */
+
+
+/** `sway` of grass: see `BLADE` in undergrowth.js. */
+const STRAW = 2;
+/** How far apart rows are, and how long a piece of a row is, in metres. */
+const FURROWS = { wheat: { apart: 0.9, long: 1.6 }, cabbage: { apart: 1.1, long: 2.55 }, beans: { apart: 2.1, long: 2.4 } };
+/** Rows end this far from the edge of a field. */
+const HEADLAND = 0.8;
+const PANEL = 2.1;
+/** How far outside the crops the fence stands, and half the width of the gap in the middle of each side. */
+const FENCE_OUT = 1.3;
+const GATEWAY = 2.7;
+/** The ground is measured on a grid as fine as that of the land tiles, so that rows lie on what you see. */
+const LATTICE = 2;
+
+const WHEAT = [[0.88, 0.69, 0.32], [0.83, 0.62, 0.27], [0.92, 0.74, 0.38]];
+const CABBAGE = [[0.52, 0.68, 0.46], [0.60, 0.72, 0.44], [0.62, 0.42, 0.56]];
+const BEANS = [[0.46, 0.62, 0.30], [0.40, 0.58, 0.30]];
+const HEDGE = [[0.38, 0.53, 0.28], [0.44, 0.57, 0.29], [0.34, 0.49, 0.30]];
+
+// ---- shapes, each made along z and nearly white, for the tint
+
+/** Stalks with heavy ears that lean the same way. */
+function wheatRow() {
+  const rng = createRng(301);
+  const s = new Shape();
+  for (let i = 0; i < 24; i++) {
+    const [x, z] = [rng.range(-0.45, 0.45), (i / 24 - 0.5) * FURROWS.wheat.long + rng.range(-0.05, 0.05)];
+    const high = rng.range(0.95, 1.22);
+    const a = rng.range(0, TAU);
+    const [dx, dz] = [Math.cos(a) * 0.03, Math.sin(a) * 0.03];
+    const neck = [x + 0.08, high, z + 0.05, STRAW];
+    const light = rng.range(0.56, 0.78);
+    s.leaf([x - dx, -0.15, z - dz, 0], [x + dx, -0.15, z + dz, 0], neck, [light * 0.9, light, light * 0.8]);
+    const bright = rng.range(0.88, 1);
+    for (const turn of [a, a + TAU / 4]) {
+      const [ex, ez] = [Math.cos(turn) * 0.055, Math.sin(turn) * 0.055];
+      s.leaf([x + 0.06 - ex, high - 0.06, z + 0.03 - ez, STRAW], [x + 0.06 + ex, high - 0.06, z + 0.03 + ez, STRAW], [x + 0.18, high + 0.2, z + 0.1, STRAW], [bright, bright, bright * 0.92]);
+    }
+  }
+  return s;
+}
+
+/** The same from further off: broad spikes. */
+function wheatPlain() {
+  const rng = createRng(302);
+  const s = new Shape();
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = [((i % 3) - 1) * 0.3, (i / 9 - 0.44) * FURROWS.wheat.long];
+    const a = rng.range(0, TAU);
+    const [dx, dz] = [Math.cos(a) * 0.17, Math.sin(a) * 0.17];
+    s.leaf([x - dx, -0.15, z - dz, 0], [x + dx, -0.15, z + dz, 0], [x + 0.05, 0.9, z, STRAW], [0.7, 0.74, 0.6]);
+    s.leaf([x - dx * 0.8, 0.62, z - dz * 0.8, STRAW], [x + dx * 0.8, 0.62, z + dz * 0.8, STRAW], [x + 0.1, rng.range(1.15, 1.35), z, STRAW], [0.96, 0.97, 0.9]);
+  }
+  return s;
+}
+
+/** A plain block with a roof, lit like grass: what a stretch of crop looks like from a hill. */
+function swath(wide, tall, long, top, side, peak = 1) {
+  const s = new Shape();
+  const [w, l] = [wide / 2, long / 2];
+  const at = (x, y, z) => [x, y, z, STRAW];
+  for (const e of [-1, 1]) {
+    const [a, b, c, d] = [at(w * e, -0.2, -l * e), at(w * e, -0.2, l * e), at(w * e * peak, tall, l * e), at(w * e * peak, tall, -l * e)];
+    s.triangle(a, c, b, side).triangle(a, d, c, side);
+    const [p, q, r, t] = [at(-w * e, -0.2, l * e), at(w * e, -0.2, l * e), at(w * e * peak, tall, l * e), at(-w * e * peak, tall, l * e)];
+    s.triangle(p, q, r, side).triangle(p, r, t, side);
+  }
+  if (peak > 0) s.triangle(at(-w * peak, tall, -l), at(w * peak, tall, l), at(w * peak, tall, -l), top).triangle(at(-w * peak, tall, -l), at(-w * peak, tall, l), at(w * peak, tall, l), top);
+  return s;
+}
+
+/** Short stalks left by the scythe. */
+function stubble() {
+  const rng = createRng(303);
+  const s = new Shape();
+  for (let i = 0; i < 12; i++) {
+    const [x, z] = [((i % 2) - 0.5) * 0.45 + rng.range(-0.06, 0.06), (i / 12 - 0.46) * FURROWS.wheat.long];
+    s.leaf([x - 0.05, -0.1, z, 0], [x + 0.05, -0.1, z, 0], [x + rng.range(-0.04, 0.04), rng.range(0.14, 0.24), z, STRAW], [0.9, 0.88, 0.76]);
+  }
+  return s;
+}
+
+/** Sheaves that lean together to dry. */
+function stook() {
+  const s = new Shape();
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU;
+    const [dx, dz] = [Math.sin(a), Math.cos(a)];
+    s.limb([[dx * 0.55, -0.1, dz * 0.55, 0.22], [dx * 0.24, 0.62, dz * 0.24, 0.13], [dx * 0.2, 0.98, dz * 0.2, 0.25], [dx * 0.16, 1.16, dz * 0.16, 0]], 5, ([, y]) => (y > 0.75 ? [1, 1, 0.9] : [0.86, 0.84, 0.74]));
+  }
+  return s.limb([[0, 0.56, 0, 0.36], [0, 0.66, 0, 0.36]], 6, [0.55, 0.38, 0.24], OWN);
+}
+
+/** Round heads in a ring of big leaves. */
+function cabbageRow() {
+  const rng = createRng(304);
+  const s = new Shape();
+  for (const z of [-0.85, 0, 0.85]) {
+    const r = rng.range(0.17, 0.22);
+    s.puff([0, r * 0.95, z], [r, r * 0.95, r], Math.round(z * 10) + 20, (_, up) => [0.84, 0.9, 0.8].map((v) => v + up * 0.13), { rough: 0.12 });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + z;
+      const on = (turn, far, y) => [Math.sin(a + turn) * far, y, z + Math.cos(a + turn) * far];
+      const light = i % 2 ? 0.72 : 0.84;
+      const [l, rr, tip] = [on(-0.5, 0.34, 0.2), on(0.5, 0.34, 0.2), on(0, 0.47, 0.13)];
+      s.leaf(on(0, 0.08, 0.02), l, rr, [light, light * 1.05, light]).leaf(l, tip, rr, [light * 0.88, light * 0.94, light * 0.88]);
+    }
+  }
+  return s;
+}
+
+function cabbagePlain() {
+  const s = new Shape();
+  for (const z of [-0.85, 0, 0.85]) s.limb([[0, -0.05, z, 0.2], [0, 0.2, z, 0.38], [0, 0.34, z, 0]], 5, ([, y]) => (y > 0.18 ? [0.92, 0.95, 0.88] : [0.62, 0.68, 0.62]));
+  return s;
+}
+
+/** Poles that lean against each other, with a bar along the top and beans all the way up. */
+function beanRow() {
+  const rng = createRng(305);
+  const s = new Shape();
+  const pole = [0.56, 0.42, 0.30];
+  s.limb([[0, 1.62, -1.2, 0.03], [0, 1.66, 0, 0.03], [0, 1.62, 1.2, 0.03]], 4, pole, OWN);
+  for (const z of [-0.6, 0.6]) {
+    for (const side of [-1, 1]) {
+      s.limb([[side * 0.5, -0.2, z, 0.035], [side * -0.09, 1.95, z + 0.05, 0.02]], 4, pole, OWN);
+      const on = (t) => [side * lerp(0.5, -0.02, t), t * 1.72];
+      for (let i = 0; i < 4; i++) {
+        const t = (i + 0.55) / 4;
+        const [x, y] = on(t);
+        const r = rng.range(0.24, 0.33) * (1.15 - t * 0.35);
+        s.puff([x, y, z + rng.range(-0.1, 0.1)], [r, r * 1.05, r * 1.15], i * 7 + side + z * 10, (_, up) => [0.66, 0.66, 0.58].map((v) => v + t * 0.2 + up * 0.14), { rough: 0.45, sway: 0.3 });
+        s.bead([x + side * r * 0.85, y + 0.06, z + rng.range(-0.2, 0.2)], 0.06, i % 2 ? [0.86, 0.30, 0.22] : [0.95, 0.90, 0.80], 0.3);
+      }
+      for (let i = 0; i < 6; i++) {
+        const t = (i + 0.5) / 6;
+        const a = i * 2.3 + z * 3;
+        const [x, y] = on(t);
+        const leaf = (turn, far, drop) => [x + Math.sin(a + turn) * far, y + 0.12 - drop, z + Math.cos(a + turn) * far, 0.5];
+        const light = 0.72 + t * 0.26;
+        s.leaf(leaf(-0.5, 0.26, 0), leaf(0.5, 0.26, 0), leaf(0, 0.5, 0.16), [light, light, light * 0.86]);
+      }
+    }
+  }
+  return s;
+}
+
+function beanPlain() {
+  const s = new Shape();
+  for (const z of [-0.8, 0, 0.8]) s.puff([0, 0.72, z], [0.48, 0.95, 0.46], Math.round(z * 10) + 40, ([, y], up) => [0.62, 0.62, 0.56].map((v) => v + y * 0.16 + up * 0.1), { rough: 0.3 });
+  return s;
+}
+
+/** A piece of fence, along x. The post has room to stand lower than the ground beside it. */
+function rail() {
+  const s = new Shape().box(-PANEL / 2, 0.3, 0, 0.15, 1.3, 0.15, '#7c5c40');
+  for (const [y, hex] of [[0.72, '#9a7650'], [0.38, '#8d6a4a']]) s.box(0, y, 0.02, PANEL + 0.1, 0.12, 0.07, hex, { roll: y === 0.38 ? 0.03 : -0.02 });
+  return s;
+}
+
+const leafy = ([, y], up) => [1, 1, 0.92].map((v) => v * Math.min(1, 0.55 + y * 0.28 + up * 0.12));
+
+const CROP_SHAPES = {
+  wheat: wheatRow(), wheatPlain: wheatPlain(), wheatFar: swath(1.85, 1.08, 3.3, [0.97, 0.97, 0.9], [0.68, 0.68, 0.56]),
+  stubble: stubble(), stook: stook(), stookFar: new Shape().limb([[0, -0.1, 0, 0.7], [0, 1.1, 0, 0.2]], 5, [0.92, 0.9, 0.78]),
+  cabbage: cabbageRow(), cabbagePlain: cabbagePlain(), cabbageFar: swath(1.2, 0.3, 2.6, [0.86, 0.9, 0.82], [0.66, 0.72, 0.66], 0.4),
+  beans: beanRow(), beansPlain: beanPlain(), beansFar: swath(1.1, 1.65, 2.5, [0.9, 0.9, 0.84], [0.72, 0.74, 0.66], 0.25),
+  rail: rail(), railFar: new Shape().box(0, 0.6, 0, PANEL + 0.1, 0.36, 0.06, '#8d6a4a'),
+  hedge: new Shape().puff([-0.55, 0.42, 0], [0.72, 0.6, 0.55], 51, leafy, { frill: 16 }).puff([0.5, 0.46, 0.05], [0.72, 0.64, 0.52], 52, leafy, { frill: 16 }),
+  hedgePlain: new Shape().puff([0, 0.44, 0], [1.25, 0.62, 0.52], 53, leafy, { frill: 6 }), hedgeFar: new Shape().puff([0, 0.44, 0], [1.3, 0.62, 0.55], 54, leafy),
+};
+/** Grass-like things cast no shadow. */
+const CROPS_WITHOUT_SHADOW = ['wheat', 'wheatPlain', 'stubble', 'cabbage', 'cabbagePlain'];
+/** See `WARP` in models.js. Crops are sown in rows and should stay in them. */
+const CROP_WARP = { wheat: 1.2, wheatPlain: 1.2, beans: 0.8, beansPlain: 0.8, hedge: 2.5, hedgePlain: 2.5 };
+
+// ---- sowing
+
+/** Heights of the land on a grid of its own, and smooth between. */
+function lattice() {
+  const known = new Map();
+  const corner = (column, row) => {
+    const key = column * 65536 + row;
+    if (!known.has(key)) known.set(key, height(column * LATTICE, row * LATTICE));
+    return known.get(key);
+  };
+  return (x, z) => {
+    const [c, r] = [Math.floor(x / LATTICE), Math.floor(z / LATTICE)];
+    const [u, v] = [x / LATTICE - c, z / LATTICE - r];
+    return lerp(lerp(corner(c, r), corner(c + 1, r), u), lerp(corner(c, r + 1), corner(c + 1, r + 1), u), v);
+  };
+}
+
+/** Like `placed`, but sheared, so that a long thing lies along a slope. */
+function draped(level, x, z, yaw, size, tall = size) {
+  const [c, s] = [Math.cos(yaw) * size, Math.sin(yaw) * size];
+  const [gx, gz] = [(level(x + 1, z) - level(x - 1, z)) / 2, (level(x, z + 1) - level(x, z - 1)) / 2];
+  return [c, 0, s, x, gx * c - gz * s, tall, gx * s + gz * c, level(x, z), -s, 0, c, z];
+}
+
+const chosen = (list, roll) => list[Math.floor(roll * list.length)];
+const dimmed = (color, light) => color.map((v) => v * light);
+
+/** Adds the crops and fences of one square of land, `size` metres wide, to what grows there. */
+function growFields(cx, cz, size, out) {
+  const [left, top] = [cx * size, cz * size];
+  const here = LAND.farms.fields.filter(({ x, z, far }) => x + far + 3 > left && x - far - 3 < left + size && z + far + 3 > top && z - far - 3 < top + size);
+  if (!here.length) return;
+  const level = lattice();
+  const inside = ({ x, z }) => x >= left && x < left + size && z >= top && z < top + size;
+  for (const field of here) {
+    sow(field, level, inside, out);
+    enclose(field, level, inside, out);
+  }
+}
+
+function sow(field, level, inside, out) {
+  const { crop, halfWide, halfDeep, yaw } = field;
+  const { apart, long } = FURROWS[crop];
+  const rows = Math.floor(((halfWide - HEADLAND) * 2) / apart);
+  const steps = Math.floor(((halfDeep - HEADLAND) * 2) / long);
+  for (let row = 0; row < rows; row++) {
+    const side = (row - (rows - 1) / 2) * apart;
+    const mown = isMown(field, side);
+    for (let step = 0; step < steps; step++) {
+      const at = beside(field, side, (step - (steps - 1) / 2) * long);
+      if (!inside(at)) continue;
+      const { x, z } = at;
+      const [roll, other] = [hash2(Math.round(x * 8), Math.round(z * 8), 311), hash2(Math.round(x * 8), Math.round(z * 8), 312)];
+      const light = 0.92 + roll * 0.14;
+      if (mown) {
+        if (row % 5 === 2 && step % 5 === 2) {
+          const matrix = draped(level, x, z, yaw + roll * TAU, 0.95 + roll * 0.2);
+          out.push({ names: ['stook', 'stook', 'stookFar'], x, z, matrix, farMatrix: matrix, tint: dimmed(WHEAT[1], light), solid: 0.5 });
+        } else out.push({ names: ['stubble', 'stubble', null], x, z, matrix: draped(level, x, z, yaw, 1), farMatrix: null, tint: dimmed(WHEAT[1], light) });
+        continue;
+      }
+      // Some patches stand a little lower. Far away, one piece stands for four.
+      const size = crop === 'cabbage' ? 0.9 + roll * 0.25 : 1;
+      const tall = size * (crop === 'cabbage' ? 1 : 0.92 + other * 0.14);
+      const four = crop === 'wheat' ? row % 2 === 0 && step % 2 === 0 : true;
+      const middle = crop === 'wheat' ? beside(field, side + apart / 2, (step - (steps - 1) / 2 + 0.5) * long) : at;
+      const red = crop === 'cabbage' && hash2(row, Math.round(field.x), 313) < 0.14;
+      const tint = crop === 'wheat' ? chosen(WHEAT, roll) : crop === 'beans' ? chosen(BEANS, roll) : red ? CABBAGE[2] : chosen(CABBAGE.slice(0, 2), roll);
+      out.push({
+        names: [crop, `${crop}Plain`, `${crop}Far`], x, z, matrix: draped(level, x, z, yaw + (crop === 'beans' || roll < 0.5 ? 0 : TAU / 2), size, tall),
+        farMatrix: four ? draped(level, middle.x, middle.z, yaw, 1) : null, tint: dimmed(tint, light), ...(crop === 'beans' ? { soft: 0.5 } : {}),
+      });
+    }
+  }
+}
+
+/** A fence or a low hedge, with a gap in the middle of each side and a few panels that fell down. */
+function enclose(field, level, inside, out) {
+  const { halfWide, halfDeep, yaw, x: fx, z: fz } = field;
+  const hedged = hash2(Math.round(fx), Math.round(fz), 314) < 0.4;
+  const [wide, deep] = [halfWide + FENCE_OUT, halfDeep + FENCE_OUT];
+  for (const [half, across, turn, sign] of [[wide, deep, 0, 1], [wide, deep, 0, -1], [deep, wide, TAU / 4, 1], [deep, wide, TAU / 4, -1]]) {
+    const count = Math.round((half * 2) / PANEL);
+    for (let i = 0; i < count; i++) {
+      const along = (i + 0.5) * ((half * 2) / count) - half;
+      if (Math.abs(along) < GATEWAY) continue;
+      const at = turn ? beside(field, sign * across, along) : beside(field, along, sign * across);
+      const roll = hash2(Math.round(at.x * 8), Math.round(at.z * 8), 315);
+      if (!inside(at) || roll < 0.07 || roadEdge(at.x, at.z) < 1 || LAND.farms.fields.some((other) => other !== field && isWithin(other, at))) continue;
+      const matrix = draped(level, at.x, at.z, yaw + turn, hedged ? 0.95 + roll * 0.2 : 1, hedged ? 0.9 + roll * 0.25 : 1);
+      if (hedged) out.push({ names: ['hedge', 'hedgePlain', 'hedgeFar'], ...at, matrix, farMatrix: matrix, tint: chosen(HEDGE, roll), soft: 0.75 });
+      else {
+        const end = (t) => ({ x: at.x + Math.cos(yaw + turn) * t, z: at.z - Math.sin(yaw + turn) * t, solid: 0.3, low: true });
+        out.push({ names: ['rail', 'rail', 'railFar'], ...at, matrix, farMatrix: matrix, tint: [1, 1, 1], solid: 0.3, low: true, parts: [end(-0.7), end(0.7)] });
+      }
+    }
+  }
+}
+
+function isWithin(field, { x, z }) {
+  const { side, out } = inFieldOf(field, x, z);
+  return Math.abs(side) < field.halfWide + 0.5 && Math.abs(out) < field.halfDeep + 0.5;
+}
+
+// ---- world/farmyard.js
+/** What stands on a farm: the house, the barn, and things in the yard that differ from farm to farm. */
+
+
+const WOOD = '#8d6a4a';
+const DARK_WOOD = '#6b4c36';
+const HAY = '#d9b25a';
+const THATCH = '#a8884a';
+
+/** Half its width, its depth behind and before the middle, the height of its walls and of its ridge. */
+const BARN_SIZE = { half: 3.5, deep: 4, wall: 2.5, ridge: 6.1, door: 1.5 };
+
+/** A barn with a big thatched roof and its doors wide open. Faces +z. */
+function barn() {
+  const { half, deep, wall, ridge, door } = BARN_SIZE;
+  const boards = '#a8674a';
+  const s = new Shape().box(0, -0.3, 0, half * 2, 0.8, deep * 2, '#a08258')
+    .box(0, wall / 2, -deep, half * 2, wall, 0.2, boards).box(-half, wall / 2, 0, 0.2, wall, deep * 2, boards).box(half, wall / 2, 0, 0.2, wall, deep * 2, boards);
+  for (const side of [-1, 1]) {
+    s.box(side * (half + door) / 2, wall / 2, deep, half - door, wall, 0.2, boards);
+    // The doors stand open against the wall.
+    s.box(side * (door + 0.85), 1.15, deep + 0.2, 1.5, 2.1, 0.1, '#7c4a38').box(side * (door + 0.85), 1.15, deep + 0.27, 1.8, 0.14, 0.05, '#e6d3cb', { roll: side * 0.9 });
+    for (const z of [-deep, 0, deep]) s.box(side * half, wall / 2 + 0.05, z, 0.34, wall + 0.1, 0.34, DARK_WOOD);
+  }
+  s.box(0, wall - 0.15, deep, half * 2, 0.34, 0.3, DARK_WOOD);
+  const gable = [0.62, 0.39, 0.28];
+  for (const z of [-deep, deep]) {
+    const [a, b, c] = [[-half, wall, z], [half, wall, z], [0, ridge - 0.4, z]];
+    s.triangle(a, b, c, gable).triangle(b, a, c, gable);
+  }
+  s.box(0, 3.7, deep + 0.05, 0.9, 1, 0.12, '#3a2c2c').box(0, 4.3, deep + 0.5, 0.14, 0.14, 1.2, DARK_WOOD);
+  // The roof has a kink, steep above and flat below, and a soft ridge.
+  for (const side of [-1, 1]) {
+    for (const [x0, y0, x1, y1, thick] of [[4.5, 1.9, 2.5, 3.9, 0.42], [2.65, 3.7, 0, ridge, 0.36]]) {
+      const [dx, dy] = [x0 - x1, y1 - y0];
+      s.box((side * (x0 + x1)) / 2, (y0 + y1) / 2, 0, Math.hypot(dx, dy) + 0.15, thick, deep * 2 + 1.5, side > 0 ? THATCH : '#9f8046', { roll: side * -Math.atan2(dy, dx) });
+    }
+  }
+  s.tube(0, ridge, -deep - 0.85, 0.28, 0.28, deep * 2 + 1.7, 6, '#8f7340', { pitch: Math.PI / 2 });
+  // Hay inside, and a lantern over the door
+  s.ball(-1.6, 0.5, -2.2, 1.7, 1.5, 1.5, HAY, { lump: 0.25 }).ball(1.5, 0.4, -2.6, 1.6, 1, 1.2, HAY, { lump: 0.25 });
+  return s.box(0, 2.85, deep + 0.3, 0.24, 0.3, 0.24, '#ffd98a', { glow: 1 }).box(0, 3.05, deep + 0.3, 0.3, 0.08, 0.3, DARK_WOOD);
+}
+
+function haystack() {
+  return new Shape().tube(0, -0.3, 0, 1.5, 1.7, 1.1, 9, HAY).tube(0, 0.75, 0, 1.78, 0.9, 1.1, 9, '#e2bf6c').tube(0, 1.8, 0, 0.95, 0.08, 0.8, 8, '#c9a24c', { bendX: 0.15 })
+    .tube(0.14, 2.2, 0, 0.05, 0.04, 0.8, 4, DARK_WOOD).tube(1.5, -0.1, 0.9, 0.035, 0.03, 1.7, 4, DARK_WOOD, { bendX: -0.5 });
+}
+
+/** Two wheels, a shaft to either side, and something in it. */
+function cart() {
+  const s = new Shape().box(0, 0.72, 0, 1.3, 0.14, 2, WOOD).box(0, 0.62, 0, 1.7, 0.12, 0.12, DARK_WOOD);
+  for (const side of [-1, 1]) {
+    s.box(side * 0.66, 0.98, 0, 0.09, 0.42, 2, '#9a7650').tube(side * 0.5, 0.66, 0.9, 0.05, 0.04, 1.7, 4, DARK_WOOD, { pitch: 1.85 });
+    s.tube(side * 0.76, 0.55, 0, 0.56, 0.56, 0.12, 10, DARK_WOOD, { roll: -Math.PI / 2 * side }).tube(side * 0.85, 0.55, 0, 0.42, 0.42, 0.08, 10, '#b08d60', { roll: -Math.PI / 2 * side });
+  }
+  return s.box(0, 0.98, -0.98, 1.3, 0.42, 0.09, '#9a7650').ball(0, 1.05, -0.15, 0.58, 0.4, 0.8, HAY, { lump: 0.3 }).ball(0.25, 1.35, 0.4, 0.2, 0.18, 0.2, '#7fa05a', { rows: 4, sides: 6 });
+}
+
+function woodpile() {
+  const s = new Shape();
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < 6 - row; i++) s.tube((i - (5 - row) / 2) * 0.34, 0.14 + row * 0.27, -0.5, 0.165, 0.165, 1, 6, (i + row) % 3 ? '#7c5c40' : '#8d6a4a', { pitch: Math.PI / 2 }).tube((i - (5 - row) / 2) * 0.34, 0.14 + row * 0.27, 0.49, 0.12, 0.12, 0.03, 6, '#c9a877', { pitch: Math.PI / 2 });
+  }
+  return s.tube(1.5, -0.2, 0.3, 0.32, 0.3, 0.7, 7, DARK_WOOD).box(1.5, 0.78, 0.3, 0.07, 0.07, 0.75, '#9a7650', { pitch: -0.6 }).box(1.5, 0.58, 0.02, 0.06, 0.2, 0.26, '#8a8f94', { pitch: -0.6 });
+}
+
+function trough() {
+  return new Shape().box(0, 0.28, 0, 2, 0.5, 0.8, '#7f7a78').box(0, 0.5, 0, 1.76, 0.1, 0.56, '#4f8a98').box(-1.15, 0.5, -0.5, 0.16, 1.5, 0.16, DARK_WOOD).box(-0.95, 1.12, -0.35, 0.1, 0.1, 0.6, DARK_WOOD, { yaw: 0.5 });
+}
+
+/** A scarecrow to like: patched coat, pumpkin smile, flowers in the hat, and a small bird on one arm. */
+function scarecrow() {
+  const s = new Shape().tube(0, -0.5, 0, 0.06, 0.05, 2.1, 5, DARK_WOOD).tube(-0.95, 1.22, 0, 0.045, 0.045, 1.9, 5, DARK_WOOD, { roll: -Math.PI / 2 })
+    .tube(0, 0.6, 0, 0.36, 0.2, 0.75, 8, '#4f8aa0').box(0.1, 0.85, 0.3, 0.2, 0.2, 0.04, '#e0b84a', { pitch: -0.2 }).tube(0, 1.3, 0, 0.24, 0.18, 0.1, 8, '#d8583f')
+    .ball(0, 1.62, 0, 0.27, 0.25, 0.25, '#f0d9a8', { rows: 5, sides: 8 }).ball(-0.1, 1.67, 0.23, 0.035, 0.045, 0.03, '#3a2c2c', { rows: 3, sides: 5 }).ball(0.1, 1.67, 0.23, 0.035, 0.045, 0.03, '#3a2c2c', { rows: 3, sides: 5 })
+    .box(0, 1.53, 0.235, 0.16, 0.03, 0.03, '#a5543c').box(-0.095, 1.555, 0.225, 0.05, 0.03, 0.03, '#a5543c', { roll: -0.7 }).box(0.095, 1.555, 0.225, 0.05, 0.03, 0.03, '#a5543c', { roll: 0.7 })
+    .tube(0, 1.8, 0, 0.46, 0.42, 0.04, 9, '#e6c56a').tube(0, 1.83, 0, 0.25, 0.17, 0.24, 8, '#e6c56a').tube(0, 1.84, 0, 0.265, 0.255, 0.07, 8, '#d8583f');
+  for (const side of [-1, 1]) s.tube(side * 0.52, 1.22, 0, 0.13, 0.1, 0.5, 6, '#4f8aa0', { roll: side * 1.5, pitch: 0 }).tube(side * 0.9, 1.2, 0, 0.1, 0.03, 0.22, 5, HAY, { roll: -side * 1.7 });
+  for (let i = 0; i < 3; i++) s.ball(0.2 - i * 0.12, 1.95, 0.2 + i * 0.02, 0.06, 0.06, 0.05, ['#f4f0e0', '#e88aa0', '#f4f0e0'][i], { rows: 3, sides: 5 });
+  return s.ball(-0.78, 1.36, 0, 0.1, 0.09, 0.14, '#6a5a8c', { rows: 4, sides: 6 }).ball(-0.78, 1.47, 0.1, 0.07, 0.07, 0.07, '#6a5a8c', { rows: 3, sides: 6 }).tube(-0.78, 1.46, 0.15, 0.025, 0, 0.08, 4, '#e0b84a', { pitch: 1.5 });
+}
+
+/** Three straw hives on a bench. */
+function hives() {
+  const s = new Shape().box(0, 0.4, 0, 2.5, 0.1, 0.7, WOOD).box(-1, 0.15, 0, 0.14, 0.6, 0.5, DARK_WOOD).box(1, 0.15, 0, 0.14, 0.6, 0.5, DARK_WOOD);
+  for (const x of [-0.8, 0, 0.8]) {
+    for (const [y, r, top] of [[0.45, 0.3, 0.33], [0.63, 0.32, 0.27], [0.81, 0.26, 0.08]]) s.tube(x, y, 0, r, top, 0.18, 8, y === 0.63 ? '#c9a24c' : '#dcb866');
+    s.box(x, 0.52, 0.31, 0.12, 0.08, 0.04, '#3a2c2c');
+  }
+  return s;
+}
+
+/** Shirts and a sheet on a line, along x. */
+function washing() {
+  const s = new Shape().tube(-2, -0.4, 0, 0.06, 0.05, 2.4, 5, DARK_WOOD).tube(2, -0.4, 0, 0.06, 0.05, 2.4, 5, DARK_WOOD).box(0, 1.9, 0, 4, 0.03, 0.03, '#d9c7a8');
+  [['#f2ead8', -1.3, 0.9, 1], ['#4f7f86', -0.35, 0.6, 0.7], ['#d8806a', 0.45, 0.6, 0.62], ['#e8d4a8', 1.3, 0.75, 0.85]].forEach(([hex, x, wide, tall], i) => {
+    s.box(x, 1.88 - tall / 2, 0, wide, tall, 0.05, hex, { sway: 1.1 });
+    if (i === 1 || i === 2) s.box(x, 1.72, 0, wide + 0.5, 0.2, 0.05, hex, { sway: 1 });
+  });
+  return s;
+}
+
+/** Flat stones from the road to the door, along z. */
+const steppingStone = () => new Shape().tube(0, -0.25, 0, 0.5, 0.42, 0.33, 7, '#96918c');
+
+const FARM_SHAPES = { barn: barn(), haystack: haystack(), cart: cart(), woodpile: woodpile(), trough: trough(), scarecrow: scarecrow(), hives: hives(), washing: washing(), steppingStone: steppingStone() };
+
+/** What may stand in a yard, and how far off it keeps you. */
+const YARD_THINGS = { haystack: 1.75, cart: 1.15, woodpile: 1.05, trough: 1, hives: 0.95, washing: 0 };
+/**
+ * Where such things stand, as seen from the front door: metres toward the barn, and metres out.
+ * People carry baskets along `CARRYING_WAYS`, so nothing stands there.
+ */
+const YARD_SPOTS = [[-8.5, 4.5], [-14.5, 0.5], [-11.5, 10.5], [18.5, 8], [-7, -4.5], [3.6, 11.5]];
+const HOUSES = ['hutA', 'hutB', 'hutC'];
+
+/** From the gap in the fence round a field to the barn door. The first list is for the field behind the house. */
+const CARRYING_WAYS = [[[2, -14], [7, -9], [7, 1]], [[-25, -12], [-8, -9.5], [1, -8.5], [7, -7], [7, 1]]];
+
+/** A point on a farm, seen from its front door: metres toward the barn, and metres out. */
+const onFarm = (farm, toBarn, out) => beside(farm, toBarn * farm.side, out);
+
+/** Where a farm's barn looks, and a point in front of its door or inside it. */
+const barnYaw = (farm) => {
+  const yard = onFarm(farm, 3, 10);
+  return Math.atan2(yard.x - farm.barn.x, yard.z - farm.barn.z);
+};
+const atBarn = (farm, out) => beside({ ...farm.barn, yaw: barnYaw(farm) }, 0, out);
+
+/**
+ * Builds every farm.
+ * @param {Record<string, import('../gfx/gl.js').Batch>} batches
+ * @param {{light:Function, chimneys:object[]}} tools see `furnish`
+ */
+function furnishFarms(batches, { light, chimneys }) {
+  for (const name of Object.keys(FARM_SHAPES)) batches[name].clear();
+  LAND.farms.list.forEach((farm, n) => {
+    const rng = createRng(n * 97 + 5);
+    farm.solids.length = 0;
+    const put = (name, { x, z }, yaw, solid = 0, size = 1) => {
+      batches[name].add(placed(x, height(x, z), z, yaw, size));
+      if (solid) farm.solids.push({ x, z, solid });
+    };
+    const size = 0.95 + rng.next() * 0.2;
+    put(HOUSES[n % 3], farm, farm.yaw, 2.95 * size, size);
+    const chimney = beside(farm, -1.5 * size, -0.7 * size);
+    if (n % 3 !== 1) chimneys.push({ ...chimney, y: height(farm.x, farm.z) + 4.5 * size });
+    const door = beside(farm, 0, 3.6 * size);
+    light(door.x, door.z, 1.2, 7, [1.5, 0.95, 0.45]);
+    for (let i = 0; i < 7; i++) put('steppingStone', beside(farm, Math.sin(i * 2.2) * 0.3, 3.8 + i * 1.45), farm.yaw + i);
+
+    put('barn', farm.barn, barnYaw(farm));
+    for (const [side, out] of barnWalls()) farm.solids.push({ ...beside({ ...farm.barn, yaw: barnYaw(farm) }, side, out), solid: 0.42 });
+    const lantern = atBarn(farm, BARN_SIZE.deep + 0.8);
+    light(lantern.x, lantern.z, 2.6, 9, [1.3, 0.8, 0.35]);
+
+    const things = Object.keys(YARD_THINGS).map((name) => [rng.next(), name]).sort((a, b) => a[0] - b[0]).map(([, name]) => name);
+    const spots = YARD_SPOTS.map((spot) => [rng.next(), spot]).sort((a, b) => a[0] - b[0]).map(([, spot]) => spot);
+    const many = 3 + Math.floor(rng.next() * 3);
+    for (let i = 0; i < many; i++) put(things[i], onFarm(farm, ...spots[i]), farm.yaw + rng.range(-0.5, 0.5), YARD_THINGS[things[i]]);
+    const watched = farm.fields.find(({ crop }) => crop !== 'wheat') ?? farm.fields[0];
+    if (watched && n % 5 !== 4) put('scarecrow', beside(watched, watched.halfWide * rng.range(-0.5, 0.5), watched.halfDeep * rng.range(0.1, 0.5)), farm.yaw + rng.range(-0.4, 0.4), 0.3);
+  });
+}
+
+/** Spots close together along the walls, with the doorway left open. */
+function barnWalls() {
+  const { half, deep, door } = BARN_SIZE;
+  const spots = [];
+  for (let z = -deep; z <= deep; z += 0.8) spots.push([-half, z], [half, z]);
+  for (let x = -half + 0.7; x < half; x += 0.7) spots.push([x, -deep]);
+  for (const side of [-1, 1]) spots.push([side * (door + 0.5), deep], [side * (door + 1.3), deep]);
+  return [...spots, [-1.6, -2.2], [1.5, -2.6], [0, -2.8]];
+}
+
+// ---- systems/hearsay.js
+/** What people know about places: which way they lie, how far off they are, and what is worth telling you. */
+
+
+const WINDS = ['South', 'South-east', 'East', 'North-east', 'North', 'North-west', 'West', 'South-west'];
+const METRES_A_MILE = 1609;
+const DISTANCES = [[0.3, 'not far'], [0.75, 'half a mile'], [1.25, 'a mile'], [1.75, 'a mile and a half'], [2.5, 'two miles'], [Infinity, 'a long way off']];
+/** Nobody tells you the way to a place this close. */
+const ALREADY_THERE = 260;
+
+/** For talks: how places lie from where you stand. `low` gives a word for the middle of a sentence. */
+function bearings(from) {
+  const to = (id) => placeById(id);
+  return {
+    way: (id, low = false) => {
+      const wind = WINDS[Math.round(Math.atan2(to(id).x - from.x, to(id).z - from.z) / (TAU / 8) + 8) % 8];
+      return low ? wind.toLowerCase() : wind;
+    },
+    far: (id) => DISTANCES.find(([most]) => distance(from, to(id)) / METRES_A_MILE < most)[1],
+    isHere: (id) => distance(from, to(id)) < ALREADY_THERE,
+  };
+}
+
+/** True if somebody could say this now. */
+function isFitting(script, context) {
+  const about = script.about ?? script.learn?.[0];
+  return (!script.when || script.when(context)) && !(about && context.isHere(about));
+}
+
+/** True if it would put something new on your map. */
+const isNews = (script, context) => Boolean(script.learn?.some((id) => !context.knows(id)));
+
+/** The script as it is said here and now, with `who` in place of the speaker called `role`. */
+function spoken(script, context, role, who) {
+  const lines = typeof script.lines === 'function' ? script.lines(context) : script.lines;
+  return { ...script, lines: lines.map(([speaker, text]) => [speaker === role ? who : speaker, text]) };
+}
+
+// ---- systems/farmhands.js
+/**
+ * People who work on the farms from early morning until the evening. They hoe along the rows,
+ * mow the standing wheat and carry baskets to the barn. When you come by, they look up. After
+ * dark everyone is indoors. Only farms near you are kept going.
+ */
+
+
+const WORKING_HOURS = [6.3, 19.6];
+/** Farms further off than this stand still, and people further off than this are not drawn. */
+const FARM_FAR = 220;
+const HAND_SEEN = 190;
+const LOOKS_OF_HANDS = ['farmerA', 'farmerB', 'farmerC', 'farmerD'];
+/** Metres per second, and blows or strokes in radians per second. */
+const FARM_PACE = { hoe: 0.2, mow: 0.28, walk: 1.5, loaded: 1.15 };
+const BEAT = { hoe: 2.9, mow: 2.5, carry: 4 };
+/** They look up when you come this close, for so many seconds. Right beside them they wait. */
+const LOOKS_UP = { near: 12, seconds: 5, beside: 3.6, forgets: 24 };
+/** Seconds to fill a basket and to empty it. */
+const FILLING = 7;
+const EMPTYING = 3;
+/** One in so many gives you something, once a day. */
+const GENEROUS = 4;
+
+class Farmhands {
+  /** Everyone who is out of doors and near. */
+  people = [];
+
+  constructor() {
+    this.everyone = LAND.farms.list.flatMap((farm, n) => jobsOn(farm, n).map(({ job, field }, i) => ({ farm, n, i, job, field })))
+      .map((hand, i) => ({
+        ...hand, ...walker(hand.farm.x, hand.farm.z), id: `hand${i % HANDS.length}`, label: HANDS[i % HANDS.length], look: LOOKS_OF_HANDS[(i * 3 + hand.n) % LOOKS_OF_HANDS.length],
+        size: 1.02 + hash2(i, 3, 41) * 0.14, beat: i, talk: true, next: (context) => this.#speak(this.everyone[i], context), at: i * 5, given: 0, placed: false,
+      }));
+  }
+
+  /** @param {{hour:number, talkingTo:string|null}} now */
+  update(dt, hero, { hour, talkingTo }) {
+    const working = hour > WORKING_HOURS[0] && hour < WORKING_HOURS[1];
+    this.people = [];
+    for (const hand of this.everyone) {
+      const far = distance(hand.farm, hero);
+      if (far > FARM_FAR) {
+        hand.placed = false;
+        continue;
+      }
+      if (!hand.placed) this.#place(hand, working);
+      if (hand.task === 'indoors') {
+        if (!working) continue;
+        this.#send(hand, routeOf(hand).reverse(), 'begin');
+      } else if (!working && hand.after !== 'indoors') this.#send(hand, routeOf(hand), 'indoors');
+      this.#live(hand, hero, dt, talkingTo === hand.id);
+      if (hand.task !== 'indoors') this.people.push(hand);
+    }
+  }
+
+  draw(batches, hero) {
+    for (const hand of this.people) {
+      if (distance(hand, hero) > HAND_SEEN) continue;
+      const tool = { hoe: 'hoe', mow: 'scythe', carry: 'basket' }[hand.job];
+      poseChore(batches, hand.look, { ...hand, y: ground(hand.x, hand.z) }, { tool, task: hand.pause ? 'rest' : hand.task, beat: hand.beat, full: hand.full });
+    }
+  }
+
+  /** Where somebody is when you first come near. */
+  #place(hand, working) {
+    Object.assign(hand, { placed: true, pause: 0, looked: false, full: false, after: null });
+    if (!working) {
+      hand.task = 'indoors';
+      Object.assign(hand, doorOf(hand.farm));
+      return;
+    }
+    this.#begin(hand);
+    if (hand.job !== 'carry') Object.assign(hand, this.#rowSpot(hand));
+    else Object.assign(hand, pickingSpot(hand));
+  }
+
+  #begin(hand) {
+    hand.task = 'work';
+    hand.after = null;
+    hand.timer = FILLING;
+    if (hand.job === 'carry') return;
+    const { apart } = FURROWS[hand.field.crop];
+    hand.rows = Math.max(2, Math.floor((hand.field.halfWide * 2 - 3) / apart));
+    hand.row ??= 1 + Math.floor(hash2(hand.n, hand.i, 42) * (hand.rows - 2));
+    hand.along ??= (hash2(hand.n, hand.i, 43) * 1.6 - 0.8) * (hand.field.halfDeep - 2);
+    hand.way ??= 1;
+  }
+
+  /** Between two rows, or just before the wheat that still stands. */
+  #rowSpot({ job, field, row, rows, along }) {
+    const side = job === 'mow' ? field.mown - field.halfWide - 0.25 : (row - (rows - 1) / 2) * FURROWS[field.crop].apart;
+    return beside(field, side, along);
+  }
+
+  #send(hand, route, after) {
+    Object.assign(hand, { task: 'walk', route, after });
+  }
+
+  #live(hand, hero, dt, talking) {
+    const gap = distance(hand, hero);
+    if (gap > LOOKS_UP.forgets) hand.looked = false;
+    if (gap < LOOKS_UP.near && !hand.looked && hand.after !== 'indoors') Object.assign(hand, { looked: true, pause: LOOKS_UP.seconds });
+    if (talking || (gap < LOOKS_UP.beside && hand.pause > 0)) hand.pause = Math.max(hand.pause, 1.5);
+    if (hand.pause > 0) {
+      hand.pause = Math.max(0, hand.pause - dt);
+      standFacing(hand, hero, dt);
+      return;
+    }
+    hand.beat += dt * BEAT[hand.job];
+    if (hand.task === 'walk') this.#walkOn(hand, dt);
+    else if (hand.job === 'carry') this.#fill(hand, dt);
+    else this.#workRow(hand, dt);
+  }
+
+  #walkOn(hand, dt) {
+    const [to] = hand.route;
+    if (to && stroll(hand, to, hand.full ? FARM_PACE.loaded : FARM_PACE.walk, dt) > 0.25) return;
+    hand.route.shift();
+    if (hand.route.length) return;
+    if (hand.after === 'indoors') hand.task = 'indoors';
+    else if (hand.after === 'empty') {
+      hand.timer = (hand.timer ?? EMPTYING) - dt;
+      hand.route = [{ x: hand.x, z: hand.z }];
+      if (hand.timer > 0) return;
+      hand.full = false;
+      this.#send(hand, [...barnRoute(hand)].reverse(), 'begin');
+    } else this.#begin(hand);
+  }
+
+  #fill(hand, dt) {
+    hand.swing *= 0.9;
+    hand.yaw = dampAngle(hand.yaw, Math.atan2(hand.field.x - hand.x, hand.field.z - hand.z) + 0.6, 3, dt);
+    hand.timer -= dt;
+    if (hand.timer > 0) return;
+    hand.full = true;
+    hand.timer = EMPTYING;
+    this.#send(hand, barnRoute(hand), 'empty');
+  }
+
+  /** One step at a time along the row, and back along the next one. A mower walks back to start again. */
+  #workRow(hand, dt) {
+    const edge = hand.field.halfDeep - 1.5;
+    hand.along += hand.way * FARM_PACE[hand.job] * dt;
+    stroll(hand, this.#rowSpot(hand), FARM_PACE.walk, dt);
+    hand.yaw = dampAngle(hand.yaw, hand.field.yaw + (hand.way > 0 ? 0 : Math.PI), 8, dt);
+    if (Math.abs(hand.along) < edge) return;
+    if (hand.job === 'mow') {
+      hand.along = -edge * hand.way;
+      this.#send(hand, [this.#rowSpot(hand)], 'begin');
+      return;
+    }
+    hand.along = edge * hand.way;
+    hand.way *= -1;
+    hand.row = (hand.row + 1) % hand.rows;
+  }
+
+  #speak(hand, context) {
+    if (hash2(hand.n, hand.i, 44) < 1 / GENEROUS && hand.given !== context.day) {
+      hand.given = context.day;
+      return spokenBy(hand, FARM_GIFTS[(hand.at + context.day) % FARM_GIFTS.length], context);
+    }
+    const crop = LAND.farms.at(hand.x, hand.z)?.crop ?? hand.field.crop;
+    const pool = FARM_TALK.filter((script) => (!script.crop || script.crop === crop) && isFitting(script, context));
+    hand.at += 1 + (hand.n % 3);
+    return spokenBy(hand, pool[hand.at % pool.length], context);
+  }
+}
+
+const spokenBy = (hand, script, context) => spoken(script, context, 'hand', hand.id);
+
+/** One to three jobs on each farm, on fields that need them. */
+function jobsOn(farm, n) {
+  const wheat = farm.fields.find((field) => field.mown);
+  const rows = farm.fields.find((field) => field.crop !== 'wheat');
+  const jobs = [];
+  if (wheat) jobs.push({ job: 'mow', field: wheat });
+  if (rows) jobs.push({ job: 'hoe', field: rows }, { job: 'carry', field: rows });
+  const first = n % Math.max(1, jobs.length);
+  return [...jobs.slice(first), ...jobs.slice(0, first)].slice(0, 1 + Math.floor(hash2(n, 7, 45) * 2.99));
+}
+
+const doorOf = (farm) => beside(farm, 0, 3.2);
+
+/** Just inside the gap in the fence that looks toward the house. */
+function pickingSpot({ farm, field }) {
+  const { halfWide, halfDeep, place } = field;
+  return place ? beside(field, farm.side * (halfWide - 1.5), 0) : beside(field, 0, halfDeep - 1.5);
+}
+
+function barnRoute(hand) {
+  return [pickingSpot(hand), ...CARRYING_WAYS[hand.field.place].map((spot) => onFarm(hand.farm, ...spot)), atBarn(hand.farm, 5.6), atBarn(hand.farm, 1)];
+}
+
+/** From the field to the front door. */
+function routeOf(hand) {
+  return [pickingSpot(hand), ...CARRYING_WAYS[hand.field.place].map((spot) => onFarm(hand.farm, ...spot)), onFarm(hand.farm, 4, 5.4), doorOf(hand.farm)];
 }
 
 // ---- world/raft.js
@@ -6515,6 +7842,534 @@ class Trolls {
   }
 }
 
+// ---- world/lines.js
+/** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
+
+
+const BUCKET = 48;
+const SPACING = 8;
+
+/** Knows which pieces of which lines are close to a point. */
+class LineIndex {
+  /** @param {{west:number, east:number, north:number, south:number}} bounds @param {number} reach how far off a line is still found */
+  constructor(bounds, reach) {
+    Object.assign(this, { bounds, reach, columns: Math.ceil((bounds.east - bounds.west) / BUCKET), buckets: [] });
+  }
+
+  #bucket(x, z) {
+    const column = Math.floor((x - this.bounds.west) / BUCKET);
+    const row = Math.floor((z - this.bounds.north) / BUCKET);
+    return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
+  }
+
+  add(line, points) {
+    const { reach } = this;
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      const piece = { line, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
+      piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
+      for (let x = Math.min(a.x, b.x) - reach; x < Math.max(a.x, b.x) + reach + BUCKET; x += BUCKET) {
+        for (let z = Math.min(a.z, b.z) - reach; z < Math.max(a.z, b.z) + reach + BUCKET; z += BUCKET) {
+          const at = this.#bucket(x, z);
+          if (at >= 0) (this.buckets[at] ??= []).push(piece);
+        }
+      }
+    }
+  }
+
+  remove(line) {
+    this.buckets = this.buckets.map((pieces) => pieces.filter((piece) => piece.line !== line));
+  }
+
+  /** Every piece that may be within reach of a point. */
+  at(x, z) {
+    return this.buckets[this.#bucket(x, z)] ?? null;
+  }
+}
+
+/** How far along a piece the closest point lies, from 0 to 1. */
+const alongPiece = ({ a, dx, dz, long }, x, z) => clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
+
+/** Takes the edge off corners. The ends stay where they are. */
+function rounded(points) {
+  let line = points;
+  for (let pass = 0; pass < 3; pass++) {
+    line = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : {
+      x: (line[i - 1].x + 2 * p.x + line[i + 1].x) / 4, z: (line[i - 1].z + 2 * p.z + line[i + 1].z) / 4,
+    }));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const cut = [line[0]];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [a, b] = [line[i], line[i + 1]];
+      for (const t of [0.25, 0.75]) cut.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) });
+    }
+    line = [...cut, line[line.length - 1]];
+  }
+  return line;
+}
+
+/** The same line with its points `SPACING` metres apart. */
+function evenly(line) {
+  const out = [{ ...line[0] }];
+  let left = SPACING;
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    const long = Math.hypot(b.x - a.x, b.z - a.z);
+    let gone = 0;
+    while (long - gone >= left) {
+      gone += left;
+      out.push({ x: lerp(a.x, b.x, gone / long), z: lerp(a.z, b.z, gone / long) });
+      left = SPACING;
+    }
+    left -= long - gone;
+  }
+  const [end, last] = [line[line.length - 1], out[out.length - 1]];
+  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
+  out.push({ ...end });
+  return out;
+}
+
+/** A queue that hands out the cheapest thing first. */
+class Queue {
+  items = [];
+
+  get size() {
+    return this.items.length;
+  }
+
+  push(item, cost) {
+    const { items } = this;
+    let i = items.push([item, cost]) - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (items[up][1] <= items[i][1]) break;
+      [items[up], items[i]] = [items[i], items[up]];
+      i = up;
+    }
+  }
+
+  pop() {
+    const { items } = this;
+    const [first] = items[0];
+    const last = items.pop();
+    if (!items.length) return first;
+    items[0] = last;
+    for (let i = 0; ;) {
+      let low = i;
+      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down][1] < items[low][1]) low = down;
+      if (low === i) return first;
+      [items[low], items[i]] = [items[i], items[low]];
+      i = low;
+    }
+  }
+}
+
+// ---- systems/travellers.js
+/**
+ * People on the roads. Up to three are about near you, more on big roads than on small ones
+ * and mostly by day. They walk somewhere, step aside for you, and stop when you come up to
+ * them. What they tell you is true, and they would rather tell you something new. When a
+ * straw rider comes they leave the road and sit in a bush until it has gone.
+ */
+
+
+/** At once, where people live. Out in the wilds there is hardly ever more than one. */
+const MOST = { day: 3, night: 1, wilds: 1 };
+/** They appear this far off: where nobody can see it, or else out of sight behind you or behind trees. */
+const APPEARS = { least: 95, unseen: 215, most: 330 };
+const GONE = 350;
+const TRAVELLER_SEEN = 230;
+/** Seconds until the next one sets out. */
+const NEXT_ONE = [8, 40];
+/** How likely somebody takes a small road, compared with a big one. */
+const ON_SMALL_ROAD = 0.3;
+const TURNS_OFF = 0.3;
+/** They turn back before the forest is this deep, and this far from camps and from the gate where riders wait. */
+const TOO_DEEP = 0.4;
+const SHUNNED = { camp: 110, goblins: 110, gate: 190 };
+/** From one road's end to the beginning of the next, such as across a village square. */
+const SQUARE_ACROSS = 32;
+/** They stop for you at this distance and wait so many seconds. Later they stop again. */
+const MEETS = { near: 5.5, seconds: 7, afterTalk: 2.5, forgets: 20 };
+const STEPS_ASIDE = 9;
+const AFRAID = { sees: 150, calm: 185, seconds: 5, pace: 5.4, shouts: 50 };
+/** The sister who walks beside. */
+const BESIDE = 1.05;
+
+const between = ([least, most]) => least + Math.random() * (most - least);
+
+class Travellers {
+  /** Everyone on the road near you, companions too. */
+  people = [];
+  walkers = [];
+  wait = 0;
+  /** Who was here last, so that the same faces don't come back at once. */
+  lately = [];
+
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  constructor(solidsNear) {
+    this.solidsNear = solidsNear;
+  }
+
+  /**
+   * @param {{x,z,yaw,pace}} hero
+   * @param {{night:boolean, riders:{x,z}[], look:number[], heard:Set<string>, talkingTo:string|null}} sense
+   * @returns {{who:string, text:string}|null} what somebody shouts
+   */
+  update(dt, hero, sense) {
+    this.#setOut(dt, hero, sense);
+    let shout = null;
+    for (const one of this.walkers) shout = this.#live(one, hero, sense, dt) ?? shout;
+    this.walkers = this.walkers.filter((one) => {
+      const far = distance(one, hero);
+      const late = sense.night && !one.night && far > APPEARS.least && isUnseen(one, hero, sense.look);
+      return far < GONE && !late;
+    });
+    this.people = this.walkers.flatMap((one) => (one.companion ? [one, one.companion] : [one]));
+    return shout;
+  }
+
+  draw(batches, hero, lamps, night) {
+    for (const one of this.people) {
+      if (distance(one, hero) > TRAVELLER_SEEN) continue;
+      const lit = night && !one.leads;
+      const crouched = one.mood === 'hide' && one.arrived;
+      const y = ground(one.x, one.z) - (crouched ? 0.16 : 0);
+      poseChore(batches, one.look, { ...one, y, bow: crouched ? 0.5 : 0 }, { tool: crouched ? null : lit ? 'lantern' : one.tool, full: one.tool !== 'basket' });
+      if (lit && !crouched) lamps.push({ x: one.x + Math.sin(one.yaw) * 0.5, y: y + 0.6, z: one.z + Math.cos(one.yaw) * 0.5, reach: 9, color: [1.5, 0.95, 0.45] });
+    }
+  }
+
+  #setOut(dt, hero, sense) {
+    this.wait -= dt;
+    const most = sense.night ? MOST.night : wilds(hero.x, hero.z) > 0.6 ? MOST.wilds : MOST.day;
+    if (this.wait > 0 || this.walkers.length >= most) return;
+    this.wait = between(NEXT_ONE);
+    const start = this.#start(hero, sense.look);
+    const who = start && this.#choose(sense);
+    if (!who) return;
+    const spot = LAND.roads.pointOn(start.road, start.at);
+    const one = {
+      ...who, ...walker(spot.x, spot.z), ...start, tale: who, mood: 'walk', side: 1, patience: 0, calm: 0, size: 1.08, talk: true, label: who.name, met: false, greeted: false, told: 0,
+      next: (context) => this.#speak(one, context),
+    };
+    one.yaw = Math.atan2(hero.x - one.x, hero.z - one.z);
+    if (who.pair) one.companion = { ...who.pair, ...walker(one.x, one.z, one.yaw), size: 1.08, leads: one, talk: true, label: who.name, next: one.next };
+    this.walkers.push(one);
+    this.lately = [who.id, ...this.lately].slice(0, 4);
+  }
+
+  /** People you have not met come first. */
+  #choose({ night, heard }) {
+    const free = TRAVELLERS.filter(({ id, night: late }) => (!night || late) && !this.walkers.some((one) => one.id === id) && (night || !this.lately.includes(id)));
+    const fresh = free.filter(({ id }) => !heard.has(`met:${id}`));
+    const list = fresh.length && Math.random() < 0.7 ? fresh : free;
+    return list[Math.floor(Math.random() * list.length)] ?? null;
+  }
+
+  /** A spot on a road near you that you can't see, and which way to go from there: mostly yours. */
+  #start(hero, look) {
+    const starts = [];
+    for (const road of LAND.roads.list) {
+      if (road.points.length < 6) continue;
+      road.points.forEach((point, at) => {
+        const gap = distance(point, hero);
+        if (gap > APPEARS.least && gap < APPEARS.most && Math.random() < (road.size === 'big' ? 1 : ON_SMALL_ROAD)) starts.push({ road, at, point });
+      });
+    }
+    for (let i = 0; i < 14 && starts.length; i++) {
+      const { road, at, point } = starts[Math.floor(Math.random() * starts.length)];
+      if (!isPleasant(point) || onBridge(point.x, point.z) || !isUnseen(point, hero, look)) continue;
+      const ahead = LAND.roads.pointOn(road, at + 3);
+      const toward = distance(ahead, hero) < distance(point, hero) ? 1 : -1;
+      return { road, at, heading: Math.random() < 0.8 ? toward : -toward };
+    }
+    return null;
+  }
+
+  #live(one, hero, sense, dt) {
+    const gap = distance(one, hero);
+    const talking = sense.talkingTo === one.id || (one.companion && sense.talkingTo === one.companion.id);
+    const shout = this.#fear(one, sense.riders, gap, talking, dt);
+    if (one.mood === 'hide') this.#hide(one, dt);
+    else if (talking || one.patience > 0) {
+      one.patience = talking ? MEETS.afterTalk : one.patience - dt;
+      standFacing(one, hero, dt);
+    } else {
+      if (gap > MEETS.forgets) one.met = false;
+      if (gap < MEETS.near && !one.met && !['run', 'gallop'].includes(hero.pace)) Object.assign(one, { met: true, patience: MEETS.seconds });
+      this.#walk(one, hero, gap, dt);
+    }
+    if (one.companion) this.#accompany(one, hero, dt);
+    return shout;
+  }
+
+  /** Straw riders. Nobody minds them while they are talking, and then they mind very much. */
+  #fear(one, riders, gap, talking, dt) {
+    const close = Math.min(Infinity, ...riders.map((rider) => distance(rider, one)));
+    if (one.mood === 'hide') {
+      one.calm = close > AFRAID.calm ? one.calm + dt : 0;
+      if (one.calm > AFRAID.seconds) Object.assign(one, { mood: 'walk', arrived: false });
+      return null;
+    }
+    if (talking || close > AFRAID.sees || Math.hypot(one.x - TOWN.x, one.z - TOWN.z) < TOWN.radius) return null;
+    Object.assign(one, { mood: 'hide', calm: 0, arrived: false, patience: 0, refuge: refugeFrom(one) });
+    return gap < AFRAID.shouts ? { who: one.id, text: one.flee } : null;
+  }
+
+  #hide(one, dt) {
+    const left = stroll(one, one.refuge, AFRAID.pace, dt, this.solidsNear);
+    one.stuck = left > 0.5 ? (one.stuck ?? 0) + dt : 0;
+    one.arrived = left < 0.5 || one.stuck > 9;
+  }
+
+  /** Along the road on the right-hand side, or off it on the side where you are not. */
+  #walk(one, hero, gap, dt) {
+    const { roads } = LAND;
+    const here = roads.pointOn(one.road, one.at);
+    const ahead = roads.pointOn(one.road, one.at + one.heading * 0.6);
+    const long = distance(here, ahead) || 1;
+    const [dx, dz] = [(ahead.x - here.x) / long, (ahead.z - here.z) / long];
+    const coming = (hero.x - one.x) * dx + (hero.z - one.z) * dz;
+    const heroSide = (hero.z - here.z) * dx - (hero.x - here.x) * dz;
+    const aside = gap < STEPS_ASIDE && coming > -1 ? (one.road.half + 0.7) * (heroSide > 0.5 ? -1 : 1) : one.road.half * 0.42;
+    one.side += clamp((onBridge(one.x, one.z) || onBridge(here.x, here.z) ? 0.7 : aside) - one.side, -dt * 1.4, dt * 1.4);
+    const to = { x: here.x - dz * one.side, z: here.z + dx * one.side };
+    const behind = distance(one, to);
+    stroll(one, to, one.pace * clamp(0.6 + behind, 0.8, 1.7), dt, this.solidsNear);
+    if (behind > 2.5) return;
+    const before = Math.round(one.at);
+    one.at += (one.heading * one.pace * dt) / SPACING;
+    if (Math.round(one.at) !== before || one.at < 0 || one.at > one.road.points.length - 1) this.#decide(one);
+  }
+
+  /** At each point of the road: go on, take a turning, or turn back. */
+  #decide(one) {
+    const { roads } = LAND;
+    const last = one.road.points.length - 1;
+    const end = one.heading > 0 ? one.at >= last - 0.5 : one.at <= 0.5;
+    const here = roads.pointOn(one.road, one.at);
+    if (end || Math.random() < TURNS_OFF) {
+      let turnings = roads.meeting(one.road, here);
+      if (end && !turnings.length) turnings = acrossTheSquare(one.road, here);
+      const turning = turnings.find(({ road }) => road.size === 'big' && Math.random() < 0.7) ?? turnings[Math.floor(Math.random() * turnings.length)];
+      if (turning) {
+        const far = turning.road.points.length - 1;
+        const heading = turning.at <= 1 ? 1 : turning.at >= far - 1 ? -1 : Math.random() < 0.5 ? 1 : -1;
+        if (isPleasant(roads.pointOn(turning.road, turning.at + heading * 4))) {
+          Object.assign(one, turning, { heading });
+          return;
+        }
+      }
+    }
+    if (end || !isPleasant(roads.pointOn(one.road, one.at + one.heading * 4))) one.heading *= -1;
+    one.at = clamp(one.at, 0, last);
+  }
+
+  /** The other sister keeps to her left. */
+  #accompany(one, hero, dt) {
+    const { companion } = one;
+    const a = one.yaw + TAU / 4;
+    const beside = { x: one.x + Math.sin(a) * BESIDE - Math.sin(one.yaw) * 0.25, z: one.z + Math.cos(a) * BESIDE - Math.cos(one.yaw) * 0.25 };
+    const standing = one.mood !== 'hide' && one.patience > 0;
+    Object.assign(companion, { mood: one.mood, arrived: one.arrived });
+    if (standing && distance(companion, beside) < 1.6) standFacing(companion, hero, dt);
+    else if (one.mood === 'hide') stroll(companion, one.refuge.behind, AFRAID.pace, dt, this.solidsNear);
+    else stroll(companion, beside, one.pace * clamp(0.5 + distance(companion, beside), 0.6, 2.4), dt, this.solidsNear);
+  }
+
+  /** What to say: who they are, then that they remember you, then stories, and those with news first. */
+  #speak(one, context) {
+    const { tale } = one;
+    const say = (script) => spoken(script, context, one.id, one.id);
+    const { heard } = context;
+    const met = heard.has(`met:${one.id}`);
+    heard.add(`met:${one.id}`);
+    if (!one.greeted) {
+      one.greeted = true;
+      return say({ lines: met ? tale.again : tale.hello });
+    }
+    const untold = tale.stories.map((story, i) => ({ story, key: `road:${one.id}:${i}` })).filter(({ story, key }) => !heard.has(key) && isFitting(story, context));
+    const pick = untold.find(({ story }) => isNews(story, context)) ?? untold[0];
+    if (pick) {
+      heard.add(pick.key);
+      return say(pick.story);
+    }
+    return say({ lines: tale.idle[one.told++ % tale.idle.length] });
+  }
+}
+
+/** Not in deep forest, and not where nobody goes who can help it. */
+const isPleasant = ({ x, z }) => deepWood(x, z) < TOO_DEEP && creep(x, z) < 0.05 && Object.entries(SHUNNED).every(([id, far]) => distance({ x, z }, placeById(id)) > far);
+
+/** True where nobody can be seen to appear. */
+function isUnseen(spot, hero, look) {
+  const gap = distance(spot, hero);
+  if (gap > APPEARS.unseen) return true;
+  const ahead = ((spot.x - hero.x) * look[0] + (spot.z - hero.z) * look[2]) / (gap * (Math.hypot(look[0], look[2]) || 1));
+  return gap > APPEARS.least && (ahead < 0.1 || screen(hero, spot) > 0.55);
+}
+
+/** Roads that begin a little way off from where this one ends. */
+function acrossTheSquare(road, here) {
+  return LAND.roads.list.filter((other) => other !== road && other.points.length > 5).flatMap((other) => [0, other.points.length - 1].map((at) => ({ road: other, at })))
+    .filter(({ road: other, at }) => distance(other.points[at], here) < SQUARE_ACROSS);
+}
+
+/** Inside the closest bush off the road, or else a spot well away from it. `behind` has room for a second one. */
+function refugeFrom(one) {
+  const turn = Math.random() * TAU;
+  for (const far of [7, 11, 16, 22, 28]) {
+    for (let i = 0; i < 12; i++) {
+      const a = turn + (i / 12) * TAU;
+      const [x, z] = [one.x + Math.sin(a) * far, one.z + Math.cos(a) * far];
+      if (!inThicket(x, z) || deepWater(x, z)) continue;
+      const [dx, dz] = [Math.sin(a), Math.cos(a)];
+      const deep = deepWater(x + dx * 3, z + dz * 3) ? 0 : 1.6;
+      return { x: x + dx * deep, z: z + dz * deep, behind: { x: x + dx * (deep + 1.1), z: z + dz * (deep + 1.1) } };
+    }
+  }
+  const side = [1, -1].map((s) => ({ x: one.x + Math.sin(one.yaw + (s * TAU) / 4) * 24, z: one.z + Math.cos(one.yaw + (s * TAU) / 4) * 24 })).find(({ x, z }) => !deepWater(x, z));
+  const spot = side ?? { x: one.x, z: one.z };
+  return { ...spot, behind: { x: spot.x + BESIDE, z: spot.z } };
+}
+
+// ---- systems/villagelife.js
+/** Puddlewick by day: children who run about, somebody who fetches water, and hens there and on the farms. */
+
+
+/** Further off than this nobody is kept going. */
+const LIFE_FAR = { people: 190, hens: 75 };
+const PLAYTIME = [7, 19.3];
+/** Hens go to bed a little later than children. */
+const HEN_HOURS = [5.5, 20];
+const PLAYGROUND = 36;
+const CHILD_PACE = { chase: 4.3, run: 3.9 };
+const CHILD_STOPS = 3;
+/** Water goes from the well to this hut. */
+const THIRSTY_HUT = TOWN_HUTS[2];
+const WATER_PACE = 1.5;
+const DRAWING = 6;
+const POURING = 4;
+const HEN = { pace: 0.8, flight: 3.4, shy: 1.9, home: 7 };
+
+class VillageLife {
+  /** Everyone you can talk to here now. */
+  people = [];
+  hensNear = [];
+
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  constructor(solidsNear) {
+    this.solidsNear = solidsNear;
+    this.children = CHILDREN.map((child, i) => ({ ...child, ...walker(Math.sin(i * 2) * 14, Math.cos(i * 2) * 14), label: nameOf(child.id), size: 0.74 + i * 0.05, rest: i, goal: null, stopped: 0 }));
+    const fetcher = NEIGHBOURS.find(({ id }) => id === 'corin');
+    this.fetcher = { ...fetcher, ...walker(1.5, -1.3), label: nameOf('corin'), size: 1.05, errand: 'draw', timer: DRAWING, beat: 0 };
+    this.hens = [[9, 12], [-33, -24], ...LAND.farms.list.filter((_, n) => n % 4 !== 3).map((farm) => { const { x, z } = onFarm(farm, 4, 8); return [x, z]; })]
+      .flatMap(([x, z], flock) => Array.from({ length: 3 + Math.floor(hash2(flock, 1, 46) * 3) }, (_, i) => ({
+        ...walker(x + Math.sin(i * 2.3) * 2.5, z + Math.cos(i * 2.3) * 2.5, i * 1.7), home: { x, z }, goal: null, rest: i, peck: 0, coat: Math.floor(hash2(flock, i, 47) * 3), size: 0.9 + hash2(flock, i, 48) * 0.25,
+      })));
+  }
+
+  /** @param {{hour:number, talkingTo:string|null}} now */
+  update(dt, hero, { hour, talkingTo }) {
+    this.hensNear = hour > HEN_HOURS[0] && hour < HEN_HOURS[1] ? this.hens.filter((hen) => distance(hen, hero) < LIFE_FAR.hens) : [];
+    for (const hen of this.hensNear) this.#scratch(hen, hero, dt);
+    const day = hour > PLAYTIME[0] && hour < PLAYTIME[1];
+    this.people = [];
+    if (!day || Math.hypot(hero.x - TOWN.x, hero.z - TOWN.z) > LIFE_FAR.people) return;
+    for (const child of this.children) this.#play(child, hero, dt, talkingTo === child.id);
+    this.#fetch(hero, dt, talkingTo === 'corin');
+    this.people = [...this.children, this.fetcher];
+  }
+
+  draw(batches) {
+    for (const one of this.people) {
+      const pose = { ...one, y: ground(one.x, one.z) };
+      if (one === this.fetcher) poseChore(batches, one.look, { ...pose, bow: one.errand === 'draw' && !one.held ? 0.35 + Math.sin(one.beat * 3) * 0.12 : 0 }, { tool: 'bucket' });
+      else poseFigure(batches, one.look, pose);
+    }
+    for (const hen of this.hensNear) poseHen(batches, { ...hen, y: ground(hen.x, hen.z) });
+  }
+
+  /** One of them chases, the others run away, and now and then everybody is out of breath. */
+  #play(child, hero, dt, talking) {
+    const gap = distance(child, hero);
+    child.stopped = talking ? 1.5 : Math.max(0, child.stopped - dt);
+    if (gap > CHILD_STOPS * 3) child.greeted = false;
+    if (gap < CHILD_STOPS && !child.greeted) Object.assign(child, { greeted: true, stopped: 5 });
+    child.rest -= dt;
+    if (child.stopped || child.rest > 0) {
+      standFacing(child, child.stopped ? hero : child.goal ?? hero, dt);
+      return;
+    }
+    const chases = child.id === 'otto';
+    if (chases) child.goal = this.children.find(({ id }) => id !== 'otto' && id !== this.caught) ?? child.goal;
+    else child.goal ??= somewhereIn(PLAYGROUND);
+    child.busy = (child.busy ?? 0) + dt;
+    const left = stroll(child, child.goal, chases ? CHILD_PACE.chase : CHILD_PACE.run, dt, this.solidsNear);
+    if (left > (chases ? 0.9 : 0.5) && child.busy < 12) return;
+    if (chases) this.caught = child.goal.id;
+    Object.assign(child, { goal: null, busy: 0, rest: 0.5 + Math.random() * 2.5 });
+  }
+
+  /** From the well to a neighbour's door and back, all day long. */
+  #fetch(hero, dt, talking) {
+    const one = this.fetcher;
+    one.held = talking || (distance(one, hero) < 2.6 && (one.waits = Math.max(0, (one.waits ?? 5) - dt)) > 0);
+    if (distance(one, hero) > 8) one.waits = 5;
+    if (one.held) {
+      standFacing(one, hero, dt);
+      return;
+    }
+    one.beat += dt;
+    const [hx, hz, , size] = THIRSTY_HUT;
+    const far = Math.hypot(hx, hz);
+    const door = { x: hx - (hx / far) * 3.5 * size, z: hz - (hz / far) * 3.5 * size };
+    const well = { x: (hx / far) * 1.75, z: (hz / far) * 1.75 };
+    if (one.errand === 'draw' || one.errand === 'pour') {
+      standFacing(one, one.errand === 'draw' ? TOWN : { x: hx, z: hz }, dt);
+      one.timer -= dt;
+      if (one.timer < 0) one.errand = one.errand === 'draw' ? 'carry' : 'return';
+      return;
+    }
+    const full = one.errand === 'carry';
+    if (stroll(one, full ? door : well, WATER_PACE, dt, this.solidsNear) > 0.35) return;
+    Object.assign(one, full ? { errand: 'pour', timer: POURING } : { errand: 'draw', timer: DRAWING });
+  }
+
+  #scratch(hen, hero, dt) {
+    const gap = distance(hen, hero);
+    if (gap < HEN.shy) {
+      const away = Math.atan2(hen.x - hero.x, hen.z - hero.z);
+      Object.assign(hen, { goal: { x: hen.x + Math.sin(away) * 3, z: hen.z + Math.cos(away) * 3 }, rest: 0, hurry: 1 });
+    }
+    hen.hurry = Math.max(0, (hen.hurry ?? 0) - dt);
+    hen.rest -= dt;
+    if (hen.goal && hen.rest <= 0) {
+      hen.peck = damp(hen.peck, 0, 10, dt);
+      if (stroll(hen, hen.goal, hen.hurry ? HEN.flight : HEN.pace, dt, this.solidsNear) > 0.15 && (hen.going = (hen.going ?? 0) + dt) < 8) return;
+      Object.assign(hen, { goal: null, going: 0, rest: 1.5 + Math.random() * 5, scratching: Math.random() < 0.75 });
+      return;
+    }
+    hen.swing = damp(hen.swing, 0, 9, dt);
+    hen.peck = damp(hen.peck, hen.scratching && Math.sin(hen.rest * 5) > 0 ? 1 : 0, 16, dt);
+    if (hen.rest > 0) return;
+    const a = Math.random() * TAU;
+    const far = Math.random() * HEN.home;
+    hen.goal = { x: hen.home.x + Math.sin(a) * far, z: hen.home.z + Math.cos(a) * far };
+    hen.yaw = dampAngle(hen.yaw, a, 2, dt);
+  }
+}
+
+const nameOf = (id) => id[0].toUpperCase() + id.slice(1);
+
+function somewhereIn(far) {
+  const a = Math.random() * TAU;
+  const out = 5 + Math.random() * (far - 5);
+  return { x: Math.sin(a) * out, z: Math.cos(a) * out };
+}
+
 // ---- systems/weariness.js
 /** Sleepiness. It slows you from the evening on; a second night awake makes you crawl. */
 
@@ -7209,129 +9064,6 @@ class Menus {
       });
       return button;
     }));
-  }
-}
-
-// ---- world/lines.js
-/** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
-
-
-const BUCKET = 48;
-const SPACING = 8;
-
-/** Knows which pieces of which lines are close to a point. */
-class LineIndex {
-  /** @param {{west:number, east:number, north:number, south:number}} bounds @param {number} reach how far off a line is still found */
-  constructor(bounds, reach) {
-    Object.assign(this, { bounds, reach, columns: Math.ceil((bounds.east - bounds.west) / BUCKET), buckets: [] });
-  }
-
-  #bucket(x, z) {
-    const column = Math.floor((x - this.bounds.west) / BUCKET);
-    const row = Math.floor((z - this.bounds.north) / BUCKET);
-    return column < 0 || row < 0 || column >= this.columns ? -1 : row * this.columns + column;
-  }
-
-  add(line, points) {
-    const { reach } = this;
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [a, b] = [points[i], points[i + 1]];
-      const piece = { line, i, a, b, dx: b.x - a.x, dz: b.z - a.z };
-      piece.long = piece.dx ** 2 + piece.dz ** 2 || 1e-6;
-      for (let x = Math.min(a.x, b.x) - reach; x < Math.max(a.x, b.x) + reach + BUCKET; x += BUCKET) {
-        for (let z = Math.min(a.z, b.z) - reach; z < Math.max(a.z, b.z) + reach + BUCKET; z += BUCKET) {
-          const at = this.#bucket(x, z);
-          if (at >= 0) (this.buckets[at] ??= []).push(piece);
-        }
-      }
-    }
-  }
-
-  remove(line) {
-    this.buckets = this.buckets.map((pieces) => pieces.filter((piece) => piece.line !== line));
-  }
-
-  /** Every piece that may be within reach of a point. */
-  at(x, z) {
-    return this.buckets[this.#bucket(x, z)] ?? null;
-  }
-}
-
-/** How far along a piece the closest point lies, from 0 to 1. */
-const alongPiece = ({ a, dx, dz, long }, x, z) => clamp(((x - a.x) * dx + (z - a.z) * dz) / long, 0, 1);
-
-/** Takes the edge off corners. The ends stay where they are. */
-function rounded(points) {
-  let line = points;
-  for (let pass = 0; pass < 3; pass++) {
-    line = line.map((p, i) => (i === 0 || i === line.length - 1 ? p : {
-      x: (line[i - 1].x + 2 * p.x + line[i + 1].x) / 4, z: (line[i - 1].z + 2 * p.z + line[i + 1].z) / 4,
-    }));
-  }
-  for (let pass = 0; pass < 2; pass++) {
-    const cut = [line[0]];
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [a, b] = [line[i], line[i + 1]];
-      for (const t of [0.25, 0.75]) cut.push({ x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) });
-    }
-    line = [...cut, line[line.length - 1]];
-  }
-  return line;
-}
-
-/** The same line with its points `SPACING` metres apart. */
-function evenly(line) {
-  const out = [{ ...line[0] }];
-  let left = SPACING;
-  for (let i = 0; i + 1 < line.length; i++) {
-    const [a, b] = [line[i], line[i + 1]];
-    const long = Math.hypot(b.x - a.x, b.z - a.z);
-    let gone = 0;
-    while (long - gone >= left) {
-      gone += left;
-      out.push({ x: lerp(a.x, b.x, gone / long), z: lerp(a.z, b.z, gone / long) });
-      left = SPACING;
-    }
-    left -= long - gone;
-  }
-  const [end, last] = [line[line.length - 1], out[out.length - 1]];
-  if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
-  out.push({ ...end });
-  return out;
-}
-
-/** A queue that hands out the cheapest thing first. */
-class Queue {
-  items = [];
-
-  get size() {
-    return this.items.length;
-  }
-
-  push(item, cost) {
-    const { items } = this;
-    let i = items.push([item, cost]) - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if (items[up][1] <= items[i][1]) break;
-      [items[up], items[i]] = [items[i], items[up]];
-      i = up;
-    }
-  }
-
-  pop() {
-    const { items } = this;
-    const [first] = items[0];
-    const last = items.pop();
-    if (!items.length) return first;
-    items[0] = last;
-    for (let i = 0; ;) {
-      let low = i;
-      for (const down of [2 * i + 1, 2 * i + 2]) if (down < items.length && items[down][1] < items[low][1]) low = down;
-      if (low === i) return first;
-      [items[low], items[i]] = [items[i], items[low]];
-      i = low;
-    }
   }
 }
 
@@ -10013,6 +11745,72 @@ function furnishHollow(put, fire) {
   put('goblinPole', pole.x, pole.z, hollow.yaw + 0.7, 1, 0.3);
 }
 
+// ---- world/village.js
+/** Small things that make Puddlewick look lived in: gardens, flower beds, and a signpost at each way out. */
+
+
+/** One beside each road, just inside the fence. `yaw` is the way the road leads. */
+const SIGNPOSTS = [
+  { way: 'east', x: 82, z: 1.2, yaw: TAU / 4 }, { way: 'north', x: -0.2, z: -82, yaw: TAU / 2 },
+  { way: 'west', x: -82, z: 7.4, yaw: -TAU / 4 }, { way: 'south', x: -14.6, z: 82, yaw: 0 },
+];
+
+function signpost() {
+  const s = new Shape().tube(0, -0.5, 0, 0.1, 0.08, 2.9, 6, '#6b4c36').tube(0, 2.4, 0, 0.14, 0, 0.18, 6, '#a5543c').ball(0, 0, 0, 0.4, 0.22, 0.4, '#8f8a86', { lump: 0.4 });
+  // Boards with a pointed end, all leading the same way
+  [[2.05, 0.12, '#e6d3b0'], [1.68, -0.35, '#d9c19a'], [1.32, 0.4, '#e6d3b0']].forEach(([y, yaw, hex]) => {
+    const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)];
+    s.box(dx * 0.5, y, dz * 0.5, 0.07, 0.27, 1, hex, { yaw }).tube(dx * 0.98, y, dz * 0.98, 0.135, 0, 0.24, 4, hex, { pitch: Math.PI / 2, yaw });
+    for (let i = 0; i < 3; i++) s.box(dx * (0.28 + i * 0.22), y, dz * (0.28 + i * 0.22), 0.09, 0.09 - (i % 2) * 0.03, 0.13, '#5f4a38', { yaw });
+  });
+  return s;
+}
+
+function flowerBed() {
+  const s = new Shape().box(0, 0.02, 0, 2.6, 0.26, 1.1, '#6a4d38');
+  for (let i = 0; i < 12; i++) s.ball(((i % 6) - 2.5) * 0.52, 0.08, i < 6 ? 0.6 : -0.6, 0.24, 0.16, 0.16, i % 2 ? '#8f8a86' : '#9c9792', { rows: 3, sides: 5 });
+  const colors = ['#e8c23f', '#d8583f', '#f4f0e0', '#8f78c8', '#e88aa0'];
+  for (let i = 0; i < 17; i++) {
+    const [x, z, high] = [((i * 0.618) % 1) * 2.3 - 1.15, ((i * 0.37) % 1) * 0.8 - 0.4, 0.34 + ((i * 7) % 5) * 0.06];
+    s.tube(x, 0.1, z, 0.1, 0.02, high, 4, '#6e8a4c', { sway: 0.5 }).ball(x, high + 0.1, z, 0.12, 0.08, 0.12, colors[i % 5], { rows: 3, sides: 6, sway: 0.8 });
+  }
+  return s;
+}
+
+/** Cabbages and beans behind the house. */
+function gardenPatch() {
+  const s = new Shape().box(0, 0.02, 0, 3, 0.2, 2.2, '#6a4d38');
+  for (const z of [-0.7, 0]) {
+    for (let i = 0; i < 4; i++) {
+      const x = i * 0.7 - 1.05;
+      s.tube(x, 0.08, z, 0.12, 0.3, 0.14, 7, '#6e9a5a').ball(x, 0.26, z, 0.17, 0.16, 0.17, (i + (z ? 1 : 0)) % 4 ? '#a9c488' : '#a5708f', { rows: 4, sides: 6 });
+    }
+  }
+  for (let i = 0; i < 3; i++) s.tube(i * 0.9 - 0.9, 0, 0.75, 0.035, 0.03, 1.5, 4, '#8d6a4a').ball(i * 0.9 - 0.9, 0.6, 0.75, 0.26, 0.5, 0.22, '#5f8a42', { lump: 0.5, sway: 0.3 }).ball(i * 0.9 - 0.8, 0.85, 0.95, 0.06, 0.06, 0.06, '#d8583f', { rows: 3, sides: 5 });
+  return s;
+}
+
+const VILLAGE_SHAPES = { signpost: signpost(), flowerBed: flowerBed(), gardenPatch: gardenPatch() };
+
+/** @param {object[]} solids gets what you can't walk through */
+function furnishVillage(batches, solids) {
+  for (const name of Object.keys(VILLAGE_SHAPES)) batches[name].clear();
+  for (const { x, z, yaw } of SIGNPOSTS) {
+    batches.signpost.add(placed(x, height(x, z), z, yaw));
+    solids.push({ x, z, solid: 0.35 });
+  }
+  const rng = createRng(77);
+  TOWN_HUTS.forEach(([x, z, , size], i) => {
+    const hut = { x, z, yaw: Math.atan2(-x, -z) };
+    for (const [name, side, out, turn, reach] of [['flowerBed', (i % 2 ? -1 : 1) * 2.5 * size, 3.3 * size, (i % 2 ? -1 : 1) * 0.62, 1.1], ['gardenPatch', (i % 2 ? 1 : -1) * 5.2, -0.6, TAU / 4, 1.7]]) {
+      const at = beside(hut, side, out);
+      const crowded = roadEdge(at.x, at.z) < reach + 0.5 || LAMPS.some(([lx, lz]) => Math.hypot(lx - at.x, lz - at.z) < reach + 0.5);
+      if (rng.next() < 0.25 || crowded) continue;
+      batches[name].add(placed(at.x, height(at.x, at.z), at.z, hut.yaw + turn));
+    }
+  });
+}
+
 // ---- world/furnish.js
 /** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
 
@@ -10067,6 +11865,8 @@ function furnish(batches) {
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
+  furnishVillage(batches, solids);
+  furnishFarms(batches, { light, chimneys });
 
   for (const { model = 'bridge', kind, x, z, yaw, rise } of BRIDGES) {
     batches[model].add(placed(x, 0, z, yaw));
@@ -10141,90 +11941,6 @@ function furnish(batches) {
 
   const city = new Cityscape(batches);
   return { solids, lights: [...lights, ...city.lights], chimneys: [...chimneys, ...city.chimneys], fires, city };
-}
-
-// ---- world/farms.js
-/** Farms: a house by the road, a barn, and a field or two. This file says where everything lies. */
-
-
-const DRAWER = 64;
-const CROPS = ['wheat', 'cabbage', 'wheat', 'beans'];
-/** Where a farm's parts are, as seen from its front door: metres to one side, and metres out. */
-const BARN = { side: 15, out: -3 };
-const PLANS = [
-  { side: 2, out: -33, halfWide: 24, halfDeep: 16 },
-  { side: -42, out: -12, halfWide: 15, halfDeep: 21 },
-];
-/** Nothing but the farm grows this close to its house and barn. */
-const YARD = 15;
-
-class Farms {
-  /** @type {{x,z,yaw, side:1|-1, barn:{x,z}, fields:object[]}[]} */
-  list = [];
-  fields = [];
-  squares = new Map();
-
-  /** @returns {object|null} a farm with its front door at a spot, if the ground suits it */
-  plan(at, side, suits) {
-    const barn = beside(at, side * BARN.side, BARN.out);
-    if (!suits(barn.x, barn.z)) return null;
-    const fields = PLANS.map((plan) => ({
-      ...beside(at, side * plan.side, plan.out), yaw: at.yaw, halfWide: plan.halfWide, halfDeep: plan.halfDeep,
-      far: Math.hypot(plan.halfWide, plan.halfDeep),
-    })).filter((field) => cornersOf(field).every(({ x, z }) => suits(x, z) && !this.at(x, z)));
-    return fields.length ? { ...at, side, barn, fields } : null;
-  }
-
-  add(farm) {
-    for (const field of farm.fields) {
-      field.crop = CROPS[this.fields.length % CROPS.length];
-      this.fields.push(field);
-      this.#note(field, field.far, field);
-    }
-    this.list.push(farm);
-    this.#note(farm, YARD * 2, farm);
-  }
-
-  #note({ x, z }, far, thing) {
-    for (let column = Math.floor((x - far) / DRAWER); column <= (x + far) / DRAWER; column++) {
-      for (let row = Math.floor((z - far) / DRAWER); row <= (z + far) / DRAWER; row++) {
-        const key = column * 4096 + row;
-        if (!this.squares.has(key)) this.squares.set(key, []);
-        this.squares.get(key).push(thing);
-      }
-    }
-  }
-
-  #here(x, z) {
-    return this.squares.get(Math.floor(x / DRAWER) * 4096 + Math.floor(z / DRAWER)) ?? [];
-  }
-
-  /** The field at a point, or null. */
-  at(x, z) {
-    return this.#here(x, z).find((thing) => thing.crop && isInField(thing, x, z)) ?? null;
-  }
-
-  /** True in a field or a farmyard: no tree and no bush grows there. */
-  tilled(x, z) {
-    return this.#here(x, z).some((thing) => (thing.crop ? isInField(thing, x, z, 2.5)
-      : Math.hypot(x - thing.x, z - thing.z) < YARD || Math.hypot(x - thing.barn.x, z - thing.barn.z) < YARD * 0.7));
-  }
-}
-
-/** Where a point lies in a field: metres along its width and its depth from the middle. */
-function inFieldOf({ x: fx, z: fz, yaw }, x, z) {
-  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-  return { side: (x - fx) * c - (z - fz) * s, out: (x - fx) * s + (z - fz) * c };
-}
-
-function isInField(field, x, z, margin = 0) {
-  const { side, out } = inFieldOf(field, x, z);
-  return Math.abs(side) < field.halfWide + margin && Math.abs(out) < field.halfDeep + margin;
-}
-
-/** Nine points spread over a field, its corners among them. */
-function cornersOf(field) {
-  return [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => beside(field, a * field.halfWide, b * field.halfDeep)));
 }
 
 // ---- world/rivers.js
@@ -11070,6 +12786,8 @@ function layFarms(rng) {
       LAND.pads.push({ x: best.x, z: best.z, radius: 7, y: Math.max(3, height(best.x, best.z)) });
     }
   }
+  farms.trim((x, z) => roadEdge(x, z) > 2.6);
+  for (const { barn } of farms.list) LAND.pads.push({ ...barn, radius: 5.5, y: Math.max(3, height(barn.x, barn.z)) });
   return farms;
 }
 
@@ -12062,16 +13780,17 @@ const SCENERY = {
   hutA: hut('#e9dcc0', '#b98f4e', '#3f6f78'), hutB: hut('#d9c7a8', '#9a7f58', '#a5543c'), hutC: hut('#e6d3cb', '#a8884a', '#5d7a44'),
   homeWalls: homeWalls(), homeRoof: homeRoof(), lamp: lamp(), well: well(), bridge: bridge(23, 2.3, 2.4, 30), footbridge: bridge(12, 1.5, 1, 18), logBridge: logBridge(19), gateLeaf: gateLeaf(), gatePosts: gatePosts(),
   campfire: campfire(), tent: tent('#c2603f'), mat: mat(), anvil: anvil(), mineDoor: mineDoor(), bench: bench(), fence: fence(),
-  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES, ...HOLLOW_SHAPES,
+  falls: waterfall(25), ...FERRY_SHAPES, ...CITY_SHAPES, ...HOLLOW_SHAPES, ...CROP_SHAPES, ...FARM_SHAPES, ...VILLAGE_SHAPES,
   apples: new Shape().ball(0, 0.16, 0, 0.17, 0.16, 0.17, '#d8402f', { rows: 4, sides: 6 }).tube(0, 0.28, 0, 0.02, 0.02, 0.1, 3, BARK),
 };
 const small = ['fern', 'tussock', 'cattail', 'heather', 'toadstool', 'glowcap', 'tuft', 'daisies', 'bells', 'spires'];
-const castsNone = (name) => small.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
+const castsNone = (name) => small.includes(name) || CROPS_WITHOUT_SHADOW.includes(name) || name.endsWith('Far') || name === 'falls' || name === 'homeRoof';
 const NO_SHADOW = new Set(Object.keys(SCENERY).filter(castsNone));
 /** How far the shader may bend each plant out of shape. Small plants need a larger value. */
 const WARP = Object.fromEntries([
   ...Object.keys(TREE_SHAPES).map((name) => [name, 1]),
   ...Object.keys(UNDERGROWTH).filter((name) => !['tuft', 'log', 'stump'].includes(name)).map((name) => [name, small.includes(name) ? 5 : 2.5]),
+  ...Object.entries(CROP_WARP),
 ]);
 
 // ---- world/motes.js
@@ -12304,7 +14023,7 @@ class Scatter {
           const level = gap < full ? 0 : gap < plain ? 1 : 2;
           const name = item.names[level];
           const matrix = level < 2 ? item.matrix : item.farMatrix;
-          if (!name || !matrix || (item.soft && isCleared(item, cleared))) continue;
+          if (!name || !matrix || (!item.solid && isCleared(item, cleared))) continue;
           batches[name].add(matrix, item.tint[0], item.tint[1], item.tint[2]);
           filled.add(name);
         }
@@ -12362,6 +14081,7 @@ function growCell(cx, cz) {
   const items = [];
   growSites(cx, cz, items);
   growThicket(cx, cz, items);
+  growFields(cx, cz, CELL, items);
   const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
   const loose = new Map();
   for (const item of items) {
@@ -12529,7 +14249,7 @@ function growThicket(cx, cz, out) {
       const x = (gx + 0.15 + a * 0.7) * CLUMP;
       const z = (gz + 0.15 + b * 0.7) * CLUMP;
       const green = thicket(x, z);
-      if (green < 0.35 + c * 0.25) continue;
+      if (green < 0.35 + c * 0.25 || LAND.farms.tilled(x, z)) continue;
       const wet = bog(x, z);
       const y = height(x, z);
       if (y < (wet > 0.22 ? -0.4 : wet > 0.05 ? 0.3 : 2) || y > 320) continue;
@@ -12996,6 +14716,7 @@ class Game {
         } });
     }
     this.#drawFolk();
+    for (const life of this.#company()) life.draw(batches, hero, lamps, night > 0.3);
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
     this.ferry.draw(batches, lamps, night);
@@ -13068,6 +14789,7 @@ class Game {
     necklace.update(dt);
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
+    this.#passers(dt);
     if (!held) this.#wade(dt);
     if (!held) this.#atRivers(dt);
     this.#places();
@@ -13230,6 +14952,16 @@ class Game {
     }
     if (pack.gone) this.#remark('wolvesGone');
     if (pack.bite) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
+  }
+
+  /** People who go about their own business, also while you talk to one of them. */
+  #passers(dt) {
+    const { party: { hero }, clock, story } = this;
+    const now = { hour: clock.hour, night: clock.isNight, riders: this.threshers.riders, look: this.look, heard: story.heard, talkingTo: this.talkingTo };
+    for (const life of this.#company()) {
+      const shout = life.update(dt, hero, now);
+      if (shout) this.hud.remark(shout.who, shout.text);
+    }
   }
 
   /** Which side of you a sound comes from: -1 left, 1 right. */
@@ -13419,7 +15151,8 @@ class Game {
       const gap = distance(at, hero);
       if (gap < reach) options.push({ gap: gap / reach, label, run });
     };
-    for (const villager of this.#folk()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
+    for (const villager of this.#everyone()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? villager.label ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
+    for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
     const { trolls, goblins } = this;
@@ -13552,17 +15285,15 @@ class Game {
     this.#tell('together');
   }
 
+  /** A person either has a list of talks, or decides with `next` what to say. */
   async #talkTo(villager) {
     const context = this.#context();
-    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
-    const count = this.told.get(villager.id) ?? 0;
-    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
-    const plain = fitting.filter((t) => !t.when);
-    const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.set(special, this.clock.day);
-    else this.told.set(villager.id, count + 1);
+    const script = villager.next?.(context) ?? this.#pickTalk(villager, context);
+    this.talkingTo = villager.id;
     const choice = await this.#say(script);
+    this.talkingTo = null;
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
+    if (script.learn) this.#learn(script.learn);
     if (choice === 'swapApples') this.#swapApples();
     if (script.effect === 'giveMap') this.#takeMap();
     if (script.effect === 'giveSwords') {
@@ -13590,6 +15321,36 @@ class Game {
     this.hud.remark(null, `Press ${this.#howTo('map')}, to open the map.`);
   }
 
+  #pickTalk(villager, context) {
+    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
+    const count = this.told.get(villager.id) ?? 0;
+    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
+    const plain = fitting.filter((t) => !t.when);
+    const script = special ?? plain[count % plain.length];
+    if (special) this.toldSpecial.set(special, this.clock.day);
+    else this.told.set(villager.id, count + 1);
+    return script;
+  }
+
+  /** Somebody told you where a place is. It goes on your map. */
+  #learn(ids) {
+    const fresh = ids.filter((id) => !this.#knows(id));
+    for (const id of ids) this.story.heard.add(`place:${id}`);
+    if (!fresh.length) return;
+    this.map.learn(fresh);
+    this.sound.found();
+    this.hud.remark(null, `New on your map: ${fresh.map((id) => placeById(id).name).join(', ')}.`);
+  }
+
+  #knows(id) {
+    return this.story.found.has(id) || this.story.heard.has(`place:${id}`);
+  }
+
+  async #readSign({ way }) {
+    await this.#say({ lines: SIGNS[way] });
+    this.#learn(SIGNED[way]);
+  }
+
   #chat() {
     const context = this.#context();
     const here = FRIEND_TALK.filter((t) => t.lines.every(([who]) => this.#present(who)) && (!t.needs || this.#present(t.needs)));
@@ -13607,6 +15368,7 @@ class Game {
   #context() {
     const { hero } = this.party;
     return {
+      ...bearings(hero), knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
       bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
@@ -13787,8 +15549,8 @@ class Game {
   /** Where a speaker's head is on screen. */
   #headOf(who) {
     const { party } = this;
-    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who);
-    return body ? this.renderer.project([body.x, body.y + (party.riding ? 2.15 : 1.4), body.z]) : null;
+    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
+    return body ? this.renderer.project([body.x, (body.y ?? ground(body.x, body.z)) + (party.riding ? 2.15 : 1.4), body.z]) : null;
   }
 
   #first(flag, remark) {
@@ -13829,8 +15591,18 @@ class Game {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
-    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
+    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
+    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge', 'dill'].includes(f.id)));
+  }
+
+  /** Systems full of people. Each has `people`, `update` and `draw`. */
+  #company() {
+    return [this.village, this.farmhands, this.travellers];
+  }
+
+  /** Everyone you could walk up to. */
+  #everyone() {
+    return [...this.#folk(), ...this.#company().flatMap((life) => life.people)];
   }
 
   #drawFolk() {
@@ -13861,6 +15633,7 @@ class Game {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
     yield* this.fixtures.city.near(x, z);
+    yield* LAND.farms.solidsNear(x, z);
     yield* this.mickle.solids;
   }
 
@@ -13868,7 +15641,7 @@ class Game {
     yield* this.#fixedNear(x, z);
     yield* this.creepwood.solids;
     yield* this.trolls.solids();
-    for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
+    for (const f of this.#everyone()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
   #menuKeys(dt) {
@@ -13914,7 +15687,7 @@ class Game {
 
   /** Your idea of where the smith lives: near the truth, different each journey, until you find it. */
   #smithHunch() {
-    if (this.story.found.has('forge')) return null;
+    if (this.#knows('forge')) return null;
     const forge = placeById('forge');
     const [dx, dz] = this.story.flags.hunch;
     return { x: forge.x + dx, z: forge.z + dz, far: HUNCH.far };
@@ -13954,6 +15727,10 @@ class Game {
     this.citizens = new Citizens();
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
+    this.farmhands = new Farmhands();
+    this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
+    this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
+    this.talkingTo = null;
     this.mire = new Mire();
     this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
@@ -14002,6 +15779,7 @@ class Game {
     Object.assign(this, { wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
+    this.map.learn(heard.filter((id) => id.startsWith('place:')).map((id) => id.slice(6)));
     this.ferry = new Ferry(journey.ferry);
     this.mickle = new Mickle(journey.mickle);
     this.bandits = new Bandits(journey.bandits);
@@ -14030,7 +15808,7 @@ class Game {
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }
-    Object.assign(moving, WEAPONS);
+    Object.assign(moving, WEAPONS, TOOLS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
     this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);

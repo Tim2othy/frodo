@@ -3,6 +3,7 @@
 import { TAU, clamp, damp, distance, placed } from './core/math.js';
 import { Input } from './core/input.js';
 import { NEAR_WAYS, RIVER_REMARKS } from './content/river.js';
+import { NEIGHBOURS, SIGNED, SIGNS } from './content/village.js';
 import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
@@ -14,8 +15,10 @@ import { choicesNow } from './systems/choices.js';
 import { Citizens } from './systems/citizens.js';
 import { Clock } from './systems/clock.js';
 import { Creepwood } from './systems/creepwood.js';
+import { Farmhands } from './systems/farmhands.js';
 import { Ferry } from './systems/ferry.js';
 import { GOBLIN_PRICE, Goblins } from './systems/goblins.js';
+import { bearings } from './systems/hearsay.js';
 import { Hunger } from './systems/hunger.js';
 import { CREAK, Mickle } from './systems/mickle.js';
 import { Mire, firmGround } from './systems/mire.js';
@@ -26,6 +29,8 @@ import { Sound } from './systems/sound.js';
 import { HOOFBEATS, Threshers } from './systems/threshers.js';
 import { Tread } from './systems/tread.js';
 import { Trolls } from './systems/trolls.js';
+import { Travellers } from './systems/travellers.js';
+import { VillageLife } from './systems/villagelife.js';
 import { Weariness } from './systems/weariness.js';
 import { Wolves } from './systems/wolves.js';
 import { Dialogue, Hud, Menus } from './ui/hud.js';
@@ -33,10 +38,12 @@ import { WorldMap } from './ui/map.js';
 import { Wheel, wheelWords } from './ui/wheel.js';
 import { furnish } from './world/furnish.js';
 import { BUNDLE, goblinHeap } from './world/hollow.js';
+import { SIGNPOSTS } from './world/village.js';
 import { inThicket } from './world/cover.js';
 import { INN_DOOR } from './world/city.js';
 import { createCountry } from './world/country.js';
 import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, sillGap, wilds } from './world/land.js';
+import { TOOLS } from './actors/chores.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
@@ -237,6 +244,7 @@ export class Game {
         } });
     }
     this.#drawFolk();
+    for (const life of this.#company()) life.draw(batches, hero, lamps, night > 0.3);
     this.threshers.draw(batches, lamps);
     this.creepwood.draw(batches, this.time, lamps);
     this.ferry.draw(batches, lamps, night);
@@ -309,6 +317,7 @@ export class Game {
     necklace.update(dt);
     this.map.reveal(hero.x, hero.z);
     if (!held) this.#dangers(dt);
+    this.#passers(dt);
     if (!held) this.#wade(dt);
     if (!held) this.#atRivers(dt);
     this.#places();
@@ -471,6 +480,16 @@ export class Game {
     }
     if (pack.gone) this.#remark('wolvesGone');
     if (pack.bite) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
+  }
+
+  /** People who go about their own business, also while you talk to one of them. */
+  #passers(dt) {
+    const { party: { hero }, clock, story } = this;
+    const now = { hour: clock.hour, night: clock.isNight, riders: this.threshers.riders, look: this.look, heard: story.heard, talkingTo: this.talkingTo };
+    for (const life of this.#company()) {
+      const shout = life.update(dt, hero, now);
+      if (shout) this.hud.remark(shout.who, shout.text);
+    }
   }
 
   /** Which side of you a sound comes from: -1 left, 1 right. */
@@ -660,7 +679,8 @@ export class Game {
       const gap = distance(at, hero);
       if (gap < reach) options.push({ gap: gap / reach, label, run });
     };
-    for (const villager of this.#folk()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
+    for (const villager of this.#everyone()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? villager.label ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
+    for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
     const { trolls, goblins } = this;
@@ -793,17 +813,15 @@ export class Game {
     this.#tell('together');
   }
 
+  /** A person either has a list of talks, or decides with `next` what to say. */
   async #talkTo(villager) {
     const context = this.#context();
-    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
-    const count = this.told.get(villager.id) ?? 0;
-    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
-    const plain = fitting.filter((t) => !t.when);
-    const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.set(special, this.clock.day);
-    else this.told.set(villager.id, count + 1);
+    const script = villager.next?.(context) ?? this.#pickTalk(villager, context);
+    this.talkingTo = villager.id;
     const choice = await this.#say(script);
+    this.talkingTo = null;
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
+    if (script.learn) this.#learn(script.learn);
     if (choice === 'swapApples') this.#swapApples();
     if (script.effect === 'giveMap') this.#takeMap();
     if (script.effect === 'giveSwords') {
@@ -831,6 +849,36 @@ export class Game {
     this.hud.remark(null, `Press ${this.#howTo('map')}, to open the map.`);
   }
 
+  #pickTalk(villager, context) {
+    const fitting = villager.talk.filter((t) => !t.when || t.when(context));
+    const count = this.told.get(villager.id) ?? 0;
+    const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
+    const plain = fitting.filter((t) => !t.when);
+    const script = special ?? plain[count % plain.length];
+    if (special) this.toldSpecial.set(special, this.clock.day);
+    else this.told.set(villager.id, count + 1);
+    return script;
+  }
+
+  /** Somebody told you where a place is. It goes on your map. */
+  #learn(ids) {
+    const fresh = ids.filter((id) => !this.#knows(id));
+    for (const id of ids) this.story.heard.add(`place:${id}`);
+    if (!fresh.length) return;
+    this.map.learn(fresh);
+    this.sound.found();
+    this.hud.remark(null, `New on your map: ${fresh.map((id) => placeById(id).name).join(', ')}.`);
+  }
+
+  #knows(id) {
+    return this.story.found.has(id) || this.story.heard.has(`place:${id}`);
+  }
+
+  async #readSign({ way }) {
+    await this.#say({ lines: SIGNS[way] });
+    this.#learn(SIGNED[way]);
+  }
+
   #chat() {
     const context = this.#context();
     const here = FRIEND_TALK.filter((t) => t.lines.every(([who]) => this.#present(who)) && (!t.needs || this.#present(t.needs)));
@@ -848,6 +896,7 @@ export class Game {
   #context() {
     const { hero } = this.party;
     return {
+      ...bearings(hero), knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
       bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
@@ -1028,8 +1077,8 @@ export class Game {
   /** Where a speaker's head is on screen. */
   #headOf(who) {
     const { party } = this;
-    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who);
-    return body ? this.renderer.project([body.x, body.y + (party.riding ? 2.15 : 1.4), body.z]) : null;
+    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
+    return body ? this.renderer.project([body.x, (body.y ?? ground(body.x, body.z)) + (party.riding ? 2.15 : 1.4), body.z]) : null;
   }
 
   #first(flag, remark) {
@@ -1070,8 +1119,18 @@ export class Game {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
-    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
+    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
+    return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge', 'dill'].includes(f.id)));
+  }
+
+  /** Systems full of people. Each has `people`, `update` and `draw`. */
+  #company() {
+    return [this.village, this.farmhands, this.travellers];
+  }
+
+  /** Everyone you could walk up to. */
+  #everyone() {
+    return [...this.#folk(), ...this.#company().flatMap((life) => life.people)];
   }
 
   #drawFolk() {
@@ -1102,6 +1161,7 @@ export class Game {
     yield* this.scatter.near(x, z);
     yield* this.fixtures.solids;
     yield* this.fixtures.city.near(x, z);
+    yield* LAND.farms.solidsNear(x, z);
     yield* this.mickle.solids;
   }
 
@@ -1109,7 +1169,7 @@ export class Game {
     yield* this.#fixedNear(x, z);
     yield* this.creepwood.solids;
     yield* this.trolls.solids();
-    for (const f of this.#folk()) yield { x: f.x, z: f.z, solid: 0.35 };
+    for (const f of this.#everyone()) yield { x: f.x, z: f.z, solid: 0.35 };
   }
 
   #menuKeys(dt) {
@@ -1155,7 +1215,7 @@ export class Game {
 
   /** Your idea of where the smith lives: near the truth, different each journey, until you find it. */
   #smithHunch() {
-    if (this.story.found.has('forge')) return null;
+    if (this.#knows('forge')) return null;
     const forge = placeById('forge');
     const [dx, dz] = this.story.flags.hunch;
     return { x: forge.x + dx, z: forge.z + dz, far: HUNCH.far };
@@ -1195,6 +1255,10 @@ export class Game {
     this.citizens = new Citizens();
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
+    this.farmhands = new Farmhands();
+    this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
+    this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
+    this.talkingTo = null;
     this.mire = new Mire();
     this.tread = new Tread();
     this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
@@ -1243,6 +1307,7 @@ export class Game {
     Object.assign(this, { wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
     this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
+    this.map.learn(heard.filter((id) => id.startsWith('place:')).map((id) => id.slice(6)));
     this.ferry = new Ferry(journey.ferry);
     this.mickle = new Mickle(journey.mickle);
     this.bandits = new Bandits(journey.bandits);
@@ -1271,7 +1336,7 @@ export class Game {
     for (const [name, figure] of Object.entries(FIGURES)) {
       for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }
-    Object.assign(moving, WEAPONS);
+    Object.assign(moving, WEAPONS, TOOLS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
     this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);

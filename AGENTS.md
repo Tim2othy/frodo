@@ -42,6 +42,11 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/world/trees.js`, `undergrowth.js` | How trees, bushes, ferns, reeds and flowers grow |
 | `src/world/models.js`, `raft.js` | Shapes of huts, rocks and landmarks; of the ferry |
 | `src/world/hollow.js` | The goblins' camp |
+| `src/content/village.js`, `farm.js`, `road.js`, `city.js` | What neighbours, farm workers, travellers and city people say |
+| `src/world/village.js`, `farmyard.js`, `crops.js` | Gardens and signposts; houses, barns and yards; what grows in rows |
+| `src/actors/looks.js`, `chores.js`, `stroll.js` | How extra people look, what they hold while working, how they walk |
+| `src/systems/villagelife.js`, `farmhands.js`, `travellers.js` | People who go about their own business. `#company()` in `game.js` lists them |
+| `src/systems/hearsay.js` | What people know about places, and how far off they are |
 | `src/content/trouble.js` | What is said about trolls, goblins and the bandits' bridge |
 | `src/world/scatter.js`, `furnish.js` | What grows where; what is placed by hand |
 | `src/world/terrain.js` | Land tiles, fine when near and coarse when far |

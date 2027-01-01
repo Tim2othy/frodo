@@ -3,9 +3,11 @@
 import { TAU, placed } from '../core/math.js';
 import { Cityscape } from './cityfurnish.js';
 import { HOLLOW_SHAPES, furnishHollow } from './hollow.js';
+import { furnishFarms } from './farmyard.js';
 import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
 import { HUT_TURN, ROPE, ROPE_POST } from './raft.js';
+import { furnishVillage } from './village.js';
 
 const HUTS = ['hutA', 'hutB', 'hutC'];
 /** The batches this file fills. */
@@ -57,6 +59,8 @@ export function furnish(batches) {
     put('fence', x, z, a, 1.9);
   }
   put('bench', 5, -5, 2.4, 1, 0.8);
+  furnishVillage(batches, solids);
+  furnishFarms(batches, { light, chimneys });
 
   for (const { model = 'bridge', kind, x, z, yaw, rise } of BRIDGES) {
     batches[model].add(placed(x, 0, z, yaw));

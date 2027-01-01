@@ -81,6 +81,22 @@ hundred lamps and less so of its moths.
 - The cheese seller swaps three apples for a loaf and a cheese, once a day.
 - You can sleep at the Singed Moth. Nobody camps on the cobbles. No rider comes near.
 
+### Village and farms
+
+Puddlewick has huts, gardens, hens, children who run about by day, and a signpost at each way out.
+Farms lie along the roads, most of them between the village and the cottage of your friends. Each
+has a house, a barn, a yard and fields of wheat, cabbages or beans. Ripe wheat hides you.
+
+Farm workers hoe, mow and carry baskets from early morning until dusk, and look up when you pass.
+Some give you food, once a day.
+
+### Travellers
+
+Up to three people are on the road near you by day, one at night, and hardly anyone in the wilds.
+They stop when you come up to them and remember you later. What they tell you is true, they prefer
+places you don't know yet, and those places go on your map. When a Thresher comes, they hide in
+the bushes, which is also a warning to you.
+
 ### Roads
 
 Four roads leave Puddlewick and meet each other on this side of the river. The big one goes
@@ -316,5 +332,5 @@ crossings, and the main road from there. Camps and trolls are on no map.
 ## Ideas for later
 
 - What is behind Tinker's Door.
-- More people on the road, and a second village.
+- A second village.
 - Rain and fog.

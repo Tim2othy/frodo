@@ -7,6 +7,7 @@ import {
 } from './land.js';
 import { CITY_WALL, isPaved } from './city.js';
 import { thicket } from './cover.js';
+import { growFields } from './crops.js';
 import { DENS, DEN_CLEARING, HOME, PLACES, placeById } from './places.js';
 import { treeNames, variantFor } from './trees.js';
 
@@ -189,7 +190,7 @@ export class Scatter {
           const level = gap < full ? 0 : gap < plain ? 1 : 2;
           const name = item.names[level];
           const matrix = level < 2 ? item.matrix : item.farMatrix;
-          if (!name || !matrix || (item.soft && isCleared(item, cleared))) continue;
+          if (!name || !matrix || (!item.solid && isCleared(item, cleared))) continue;
           batches[name].add(matrix, item.tint[0], item.tint[1], item.tint[2]);
           filled.add(name);
         }
@@ -247,6 +248,7 @@ function growCell(cx, cz) {
   const items = [];
   growSites(cx, cz, items);
   growThicket(cx, cz, items);
+  growFields(cx, cz, CELL, items);
   const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
   const loose = new Map();
   for (const item of items) {
@@ -414,7 +416,7 @@ function growThicket(cx, cz, out) {
       const x = (gx + 0.15 + a * 0.7) * CLUMP;
       const z = (gz + 0.15 + b * 0.7) * CLUMP;
       const green = thicket(x, z);
-      if (green < 0.35 + c * 0.25) continue;
+      if (green < 0.35 + c * 0.25 || LAND.farms.tilled(x, z)) continue;
       const wet = bog(x, z);
       const y = height(x, z);
       if (y < (wet > 0.22 ? -0.4 : wet > 0.05 ? 0.3 : 2) || y > 320) continue;
