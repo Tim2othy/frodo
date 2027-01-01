@@ -2,6 +2,8 @@
 
 const KEYS_STORED_AT = 'mothwander.keys';
 const DOUBLE_TAP_MS = 320;
+/** For an action whose own keys are all in use elsewhere. */
+const SPARE_KEYS = [...'RTGXCVBZUIOPHJKLNMY'].map((letter) => `Key${letter}`);
 
 export const ACTIONS = {
   up: { label: 'Walk forward', keys: ['ArrowUp', 'KeyW'] },
@@ -10,17 +12,9 @@ export const ACTIONS = {
   right: { label: 'Walk right', keys: ['ArrowRight', 'KeyD'] },
   jump: { label: 'Jump', keys: ['Space'] },
   run: { label: 'Run', keys: ['ShiftLeft', 'ShiftRight'] },
-  sneak: { label: 'Sneak', keys: ['KeyC'] },
   interact: { label: 'Talk or use', keys: ['KeyE', 'Enter'] },
   swing: { label: 'Swing sword', keys: ['KeyF'] },
-  necklace: { label: 'Necklace', keys: ['KeyN'] },
-  pony: { label: 'Ponies', keys: ['KeyP'] },
-  rest: { label: 'Make camp', keys: ['KeyB'] },
-  eat: { label: 'Eat', keys: ['KeyT'] },
-  bag: { label: 'Bag', keys: ['KeyI'] },
-  map: { label: 'Map', keys: ['KeyM'] },
-  turnLeft: { label: 'Camera left', keys: ['KeyQ'] },
-  turnRight: { label: 'Camera right', keys: ['KeyR'] },
+  wheel: { label: 'Choices', keys: ['KeyQ'] },
   pause: { label: 'Pause', keys: ['Escape'] },
 };
 
@@ -29,6 +23,27 @@ export function keyName(code) {
     .replace(/^Key|^Digit/, '')
     .replace(/^Arrow(.+)/, '$1 arrow')
     .replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, '$1');
+}
+
+/**
+ * Keys for every action, with no key used twice. Actions named in `wanted` go first and keep
+ * what they ask for. Names that are not actions, such as those of older versions, are ignored.
+ * @param {Object<string, string[]>} wanted
+ */
+export function settleKeys(wanted) {
+  const asked = (id) => (Array.isArray(wanted[id]) ? wanted[id].filter((code) => typeof code === 'string') : []);
+  const order = [...Object.keys(wanted).filter((id) => ACTIONS[id]), ...Object.keys(ACTIONS).filter((id) => !(id in wanted))];
+  const used = new Set();
+  const settled = {};
+  for (const id of order) {
+    const free = (codes) => codes.filter((code) => !used.has(code));
+    let keys = free(asked(id));
+    if (!keys.length) keys = free(ACTIONS[id].keys);
+    if (!keys.length) keys = free(SPARE_KEYS).slice(0, 1);
+    keys.forEach((code) => used.add(code));
+    settled[id] = keys;
+  }
+  return Object.fromEntries(Object.keys(ACTIONS).map((id) => [id, settled[id]]));
 }
 
 export class Input {
@@ -83,6 +98,11 @@ export class Input {
     return this.dash;
   }
 
+  /** What was pressed until now no longer counts as the first half of a double tap. */
+  forgetTaps() {
+    this.lastForward = -Infinity;
+  }
+
   takeDrag() {
     const drag = this.drag;
     this.drag = { x: 0, y: 0 };
@@ -98,19 +118,21 @@ export class Input {
     return keyName(this.bindings[action][0]);
   }
 
-  /** Gives `action` one new key and takes that key away from other actions. */
+  /** Gives `action` one new key. An action that loses its only key gets the old one of `action`. */
   rebind(action, code) {
-    for (const keys of Object.values(this.bindings)) {
-      const index = keys.indexOf(code);
-      if (index >= 0 && keys.length > 1) keys.splice(index, 1);
+    const before = this.bindings[action];
+    const wanted = { [action]: [code, ...before.filter((key) => key.startsWith('Arrow') && key !== code)] };
+    for (const [other, keys] of Object.entries(this.bindings)) {
+      if (other === action) continue;
+      const left = keys.filter((key) => key !== code);
+      wanted[other] = left.length ? left : before;
     }
-    const rest = this.bindings[action].filter((key) => key.startsWith('Arrow'));
-    this.bindings[action] = [code, ...rest.filter((key) => key !== code)];
+    this.bindings = settleKeys(wanted);
     this.#store();
   }
 
   resetBindings() {
-    this.bindings = defaultKeys();
+    this.bindings = settleKeys({});
     this.#store();
   }
 
@@ -138,17 +160,13 @@ export class Input {
 
   #load() {
     try {
-      return { ...defaultKeys(), ...JSON.parse(localStorage.getItem(KEYS_STORED_AT) ?? '{}') };
+      return settleKeys(JSON.parse(localStorage.getItem(KEYS_STORED_AT)) ?? {});
     } catch {
-      return defaultKeys();
+      return settleKeys({});
     }
   }
 
   #store() {
     localStorage.setItem(KEYS_STORED_AT, JSON.stringify(this.bindings));
   }
-}
-
-function defaultKeys() {
-  return Object.fromEntries(Object.entries(ACTIONS).map(([id, action]) => [id, [...action.keys]]));
 }

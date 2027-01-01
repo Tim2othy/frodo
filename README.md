@@ -18,18 +18,20 @@ game. It needs no installation, no server and no internet connection.
 | Walk | Arrow keys or WASD |
 | Jump | Space |
 | Run | Double-tap forward, or hold Shift |
-| Sneak | C |
 | Talk, pick apples, sleep, choose | E or Enter |
 | Swing your sword, once you have one | F |
-| Put the moth necklace on or off | N |
-| Call the ponies and get on, or get off | P |
-| Make camp | B |
-| Eat | T |
-| Open your bag | I |
-| Map | M |
-| Turn the camera | Drag the mouse, or Q and R |
+| Everything else | Q, then point with the walking keys and let go |
+| Turn the camera | Drag the mouse |
 | Zoom | Mouse wheel |
 | Pause, settings, change keys | Esc |
+
+Q opens a ring of eight choices, and the game waits. You can also click one. Q or Esc closes it.
+
+| | | |
+| --- | --- | --- |
+| ↖ Menu | ↑ Map | ↗ Eat |
+| ← Ponies | | → Bag |
+| ↙ Necklace | ↓ Make camp | ↘ Tread softly |
 
 The game saves by itself, in the browser.
 

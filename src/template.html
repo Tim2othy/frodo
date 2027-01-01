@@ -19,13 +19,16 @@
       <circle class="fill" cx="30" cy="30" r="26"></circle>
       <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
     </svg>
-    <span id="charm-key"></span>
   </div>
   <div id="place"><strong></strong><span></span></div>
   <div id="remark"></div>
   <div id="bubble"></div>
   <div id="prompt"></div>
   <div id="hint"></div>
+  <div id="softly">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 17c-3-4-3-11 1-12 4 0 4 7 2 12zM9 20h3c0 5-3 5-3 0M20 21c-2-5-2-12 2-12 4 1 4 8 1 12zM20 24h3c0 5-3 5-3 0"></path></svg>
+    Treading softly
+  </div>
 </div>
 
 <div id="dialogue" hidden>
@@ -38,7 +41,7 @@
 <section id="map" hidden>
   <canvas></canvas>
   <aside><h2>Places</h2><ul id="places"></ul><h2>Tales <small id="day"></small></h2><ul id="tales"></ul></aside>
-  <p class="keys">Drag to move, scroll to zoom</p>
+  <p class="keys">Drag to move, scroll to zoom. <span class="way-back"></span></p>
 </section>
 
 <section id="bag" class="menu" hidden>
@@ -49,6 +52,11 @@
     <div><h3>Saddlebags <small id="saddle-room"></small></h3><div id="saddle"></div></div>
   </div>
   <p id="bag-hint"></p>
+  <p class="way-back"></p>
+</section>
+
+<section id="wheel" aria-label="Choices">
+  <p class="middle"><b></b><span></span></p>
 </section>
 
 <section id="title" class="menu">

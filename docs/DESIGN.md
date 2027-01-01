@@ -125,7 +125,7 @@ So it is good for a short escape and bad for a long walk.
     further when you rustle through bushes. One that hears you stops, listens, and comes
     slowly to where it thinks you are, which is anywhere within 20 m of you. Each further
     sound gives it a new guess. Keep still and it soon rides on.
-  - On open ground they see about 95 m by day and 62 m at night: less if you sneak or
+  - On open ground they see about 95 m by day and 62 m at night: less if you tread softly or
     stand behind trees, more if you gallop.
   - In a thicket they see you only from 4 m if you are on foot. Ponies stick out and give
     you away from 24 m.
@@ -166,6 +166,17 @@ little stronger than one of you, so you lose alone, and also two or three agains
 Four against three wins. You fight by yourself when close; pressing F makes you hit half
 as hard again. Friends who go down sit out the rest of the fight.
 
+## One key for the rest
+
+Walking, running, jumping, talking and the sword have keys. Everything else is on a ring of
+eight choices behind one key, and time stands still while it is open. Walking keys point, two
+together for the slanted ones, and letting go chooses. So a quick tap of Q and then up is the
+map. Each choice says what it would do now. One that can't be done is dim and says why, and
+choosing it still gets you an answer.
+
+Treading softly lasts until you switch it off, start to run or get on a pony. A small sign
+shows that it is on.
+
 ## Running
 
 You walk unless you double-tap forward or hold Shift. Fresh, you can run for two minutes.
@@ -198,7 +209,8 @@ fast. That is the worst of it: nobody starves. Two meals put it right.
 Friends say so at mealtimes if nobody has eaten for three hours, once for each meal, and
 more often when they are very hungry.
 
-Pressing T eats the most sensible thing at hand: the most filling one that isn't wasted.
+Eating from the ring of choices takes the most sensible thing at hand: the most filling one
+that isn't wasted.
 Bread keeps you going for seven hours, hard cheese six, seed cake five, an apple two. Sleep
 uses up little. Food goes a quarter further beside a fire. If you are hurt, an apple also
 heals: you eat one without asking when things are calm.
