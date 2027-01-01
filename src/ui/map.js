@@ -6,7 +6,7 @@
 
 import { clamp } from '../core/math.js';
 import { createRng, hash2 } from '../core/rng.js';
-import { MINE_X, creep, desolation, height, laneX, riverX, roadZ, woodland } from '../world/land.js';
+import { BRIDGE, FERRY, LAND, bog, creep, height, riverBank, riverX, roadEdge, woodland } from '../world/land.js';
 import { HOME, PLACES, TOWN_HUTS, placeById } from '../world/places.js';
 
 const WEST = -1750;
@@ -20,6 +20,9 @@ const INK = '#4a3220';
 const RED = '#b8321f';
 const FADED = 'rgba(74, 50, 32, 0.28)';
 const SERIF = "'Hoefler Text', 'Palatino Linotype', Palatino, Georgia, serif";
+
+/** Places everyone in Puddlewick can point to. */
+const KNOWN = new Set(['town', 'bridge', 'ferry', 'cottage', 'sitters', 'bench', 'falls']);
 
 export class WorldMap {
   constructor(canvas) {
@@ -37,10 +40,20 @@ export class WorldMap {
     });
   }
 
-  /** Back to what everyone in Puddlewick knows. */
+  /**
+   * Back to what everyone in Puddlewick knows: the village, the roads on this side of the
+   * river, the river itself with its bridge and ferry, and Kettle Cottage.
+   */
   forget() {
     this.seen.fill(0);
-    this.reveal(0, 0, 430);
+    this.reveal(0, 0, 330);
+    for (const { points } of LAND.roads.list) {
+      points.forEach(({ x, z }, i) => {
+        if (i % 6 === 0 && riverBank(x, z) === 'west') this.reveal(x, z, 130);
+      });
+    }
+    for (let z = -780; z <= FERRY.z + 260; z += 60) this.reveal(riverX(z), z, 110);
+    for (const { x, z } of [BRIDGE, FERRY, placeById('cottage')]) this.reveal(x, z, 210);
   }
 
   reveal(x, z, radius = 190) {
@@ -127,9 +140,10 @@ export class WorldMap {
     const river = rangeOf(NORTH, SOUTH, 20).map((z) => [riverX(z), z]);
     stroke(g, river.filter(([, z]) => Math.abs(z) < 950).map(([x, z]) => this.#at(x, z)), FADED, 2, [9, 7]);
     this.#line(g, river, (path) => this.#river(g, path));
-    const dash = [6, 5];
-    this.#line(g, rangeOf(20, MINE_X, 20).map((x) => [x, roadZ(x)]), (path) => stroke(g, path, INK, 1.4, dash));
-    this.#line(g, rangeOf(-1500, 1500, 20).filter((z) => Math.abs(z) > 18).map((z) => [laneX(z), z]), (path) => stroke(g, path, INK, 1, [3, 5]));
+    for (const { points, size } of LAND.roads.list) {
+      const [width, gaps] = size === 'big' ? [2.2, [9, 4]] : [1.2, [3, 4]];
+      this.#line(g, points.map(({ x, z }) => [x, z]), (path) => stroke(g, path, INK, width, gaps));
+    }
     this.#glyphs(g);
     this.#places(g);
     this.#hero(g);
@@ -203,17 +217,18 @@ export class WorldMap {
         const rumour = creep(x, z) > 0.05;
         if (!known && !mountain && !rumour) continue;
         if (Math.abs(x - riverX(z)) < 45 || PLACES.some((p) => p.id !== 'creepwood' && Math.hypot(p.x - x, p.z - z) < 75)) continue;
-        if (x < MINE_X && Math.abs(z - roadZ(x)) < 26) continue;
+        if (roadEdge(x, z) < 22) continue;
         const y = height(x, z);
-        if (y < 1.2) continue;
+        const wet = bog(x, z) > 0.35;
+        if (y < 1.2 && !wet) continue;
         const [px, py] = this.#at(x, z);
         const size = gap * this.view.scale;
         const ink = known ? INK : FADED;
         const seed = hash2(column, row, 6);
         if (mountain && y > 90) peak(g, px, py, size * (0.75 + Math.min(y, 900) / 800), ink, seed);
         else if (rumour) gnarled(g, px, py, size * 0.5, seed, ink);
-        else if (known && woodland(x, z) > 0.45) tree(g, px, py, size * 0.34, seed);
-        else if (known && desolation(x, z) > 0.55 && seed < 0.3) scrub(g, px, py, size * 0.16);
+        else if (known && wet) reeds(g, px, py, size * 0.2);
+        else if (known && woodland(x, z) > 0.45) tree(g, px, py, size * (0.27 + 0.1 * woodland(x, z)), seed);
         else if (known && seed < 0.34) hill(g, px, py, size * (0.28 + y / 190));
       }
     }
@@ -224,7 +239,7 @@ export class WorldMap {
     for (const p of PLACES) {
       const near = this.knows(p.x, p.z);
       const hearsay = p.id === 'creepwood' || (p.id === 'cottage' && this.friendsWait);
-      if (!this.found.has(p.id) && !(near && p.id === 'bridge') && p.id !== 'town' && !hearsay) continue;
+      if (!this.found.has(p.id) && !(near && KNOWN.has(p.id)) && !hearsay) continue;
       const [x, y] = this.#at(p.x, p.z);
       if (p.id === 'town' && this.view.scale > 0.7) this.#village(g);
       else icon(g, p.icon, x, y);
@@ -239,7 +254,8 @@ export class WorldMap {
     }
     if (this.hunch) this.#guess(g, this.hunch);
     if (this.ponies) this.#mark(g, this.ponies.x, this.ponies.z, 'ponies', -14);
-    if (this.knows(1900, roadZ(1900))) this.#label(g, 'The Bare Acres', ...this.#at(1950, roadZ(1950) + 190), 18);
+    const halfway = placeById('halfway');
+    if (this.found.has('halfway')) this.#label(g, 'T H E   U N H E D G E D', ...this.#at(halfway.x - 420, halfway.z + 210), 18);
   }
 
   /** Every house in Puddlewick, where it really stands. Yours has the red roof. */
@@ -398,8 +414,11 @@ function gnarled(g, x, y, size, seed, ink) {
   }
 }
 
-function scrub(g, x, y, size) {
-  for (const side of [-1, 0, 1]) stroke(g, [[x + side * size * 0.3, y], [x + side * size, y - size]], INK, 0.8);
+/** A bog: a few reeds over a line of water. */
+function reeds(g, x, y, size) {
+  stroke(g, [[x - size * 1.5, y], [x + size * 1.5, y]], INK, 0.8);
+  stroke(g, [[x - size * 0.8, y + size * 0.5], [x + size * 0.9, y + size * 0.5]], INK, 0.8);
+  for (const side of [-1, 0, 1]) stroke(g, [[x + side * size * 0.4, y], [x + side * size * 0.7, y - size * (1.5 - Math.abs(side) * 0.4)]], INK, 0.9);
 }
 
 /** A little house. */
@@ -424,6 +443,11 @@ function icon(g, kind, x, y) {
   if (kind === 'bridge') {
     stroke(g, [[x - 14, y - 3], [x, y - 7], [x + 14, y - 3]], INK, 2);
     stroke(g, [[x - 14, y + 4], [x, y], [x + 14, y + 4]], INK, 2);
+  }
+  if (kind === 'ferry') {
+    stroke(g, [[x - 15, y - 6], [x + 15, y - 6]], INK, 0.9);
+    stroke(g, [[x - 8, y], [x + 8, y], [x + 6, y + 5], [x - 6, y + 5], [x - 8, y]], INK, 1.6);
+    stroke(g, [[x, y], [x, y - 6]], INK, 1.4);
   }
   if (kind === 'stones') for (let i = 0; i < 5; i++) stroke(g, [[x + Math.sin(i * 1.257) * 9, y + Math.cos(i * 1.257) * 6], [x + Math.sin(i * 1.257) * 8, y + Math.cos(i * 1.257) * 6 - 8]], INK, 3);
   if (kind === 'falls') [-5, 0, 5].forEach((o) => stroke(g, [[x + o, y - 11], [x + o + 1, y - 3], [x + o - 1, y + 6]], INK, 1.5));

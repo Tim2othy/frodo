@@ -1,15 +1,16 @@
 import { Game } from './game.js';
+import { LAND } from './world/land.js';
+import { placeById } from './world/places.js';
 
 const LONGEST_STEP = 0.05;
 
 function start() {
   const game = new Game(document.querySelector('#view'));
-  let loaded = false;
   let before = performance.now();
   const frame = (now) => {
     const dt = Math.min((now - before) / 1000, LONGEST_STEP);
     before = now;
-    if (!loaded) loaded = game.load();
+    if (!game.ready) game.load();
     else {
       game.update(dt);
       game.render();
@@ -17,8 +18,8 @@ function start() {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
-  // For testing from the browser console, for example mothwander.party.moveTo(1180, -880).
-  window.mothwander = game;
+  // For testing from the browser console. See AGENTS.md.
+  window.mothwander = Object.assign(game, { land: LAND, placeById });
 }
 
 try {

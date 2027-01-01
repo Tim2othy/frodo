@@ -2,7 +2,7 @@
 
 import { TAU, smoothstep } from '../core/math.js';
 import { createRng, hash2 } from '../core/rng.js';
-import { CREEPWOOD, TOWN, creep, desolation, ground, height, riverDistance, roadDistance, woodland } from './land.js';
+import { CREEPWOOD, TOWN, creep, ground, height, riverDistance, riverWidth, roadEdge, wilds, woodland } from './land.js';
 import { thicket } from './cover.js';
 import { HOME, PLACES } from './places.js';
 
@@ -35,6 +35,12 @@ export class Scatter {
   keepClear(spot) {
     this.cleared = spot;
     this.at = null;
+  }
+
+  /** Forgets what grows where, for when the land itself changes. */
+  clear() {
+    for (const store of [this.cells, this.patches, this.thickets]) store.clear();
+    Object.assign(this, { at: null, patchAt: null });
   }
 
   setDetail(reach, grass) {
@@ -149,7 +155,7 @@ function growThicket(cx, cz) {
       if (thicket(x, z) < 0.35 + c * 0.25) continue;
       const y = height(x, z);
       if (y < 2 || y > 320) continue;
-      const palette = desolation(x, z) + (c - 0.5) * 0.4 > 0.6 ? GORSE : BRAMBLE;
+      const palette = wilds(x, z) + (c - 0.5) * 0.4 > 0.6 ? GORSE : BRAMBLE;
       const size = 0.85 + a * 0.35;
       out.push({
         tint: palette[Math.floor(b * palette.length)],
@@ -171,16 +177,16 @@ function growCell(cx, cz) {
     const [roll, size, kind, yaw] = [rng.next(), rng.next(), rng.next(), rng.next() * TAU];
     const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
     if (fromTown < TOWN.radius + 4) continue;
-    const bare = desolation(x, z);
+    const wild = wilds(x, z);
     const woods = woodland(x, z);
-    const chance = Math.max(woods * 0.85, 0.05 * (1 - bare * 0.3), 0.035);
+    const chance = Math.max(woods * 0.85, 0.05);
     if (roll > chance) continue;
-    if (roadDistance(x, z) < 4.5 || riverDistance(x, z) < 19) continue;
+    if (roadEdge(x, z) < 2.4 || riverDistance(x, z) < 19 * riverWidth(z)) continue;
     if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
     const y = height(x, z);
     if (y < 2 || y > 420) continue;
     const haunted = Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 0.86;
-    const name = chooseKind({ kind, woods, bare, y, fromTown, haunted });
+    const name = chooseKind({ kind, woods, wild, y, fromTown, haunted });
     if (!name) continue;
     const scale = { rock: 0.4 + size * size * 2.2, bush: 0.6 + size * 0.7 }[name] ?? 0.8 + size * 0.75;
     const palette = name === 'pine' ? NEEDLES : LEAVES;
@@ -195,11 +201,10 @@ function growCell(cx, cz) {
   return out;
 }
 
-function chooseKind({ kind, woods, bare, y, fromTown, haunted }) {
+function chooseKind({ kind, woods, wild, y, fromTown, haunted }) {
   if (haunted) return kind < 0.72 ? 'creep' : kind < 0.9 ? 'dead' : 'rock';
   if (y > 150) return kind < 0.5 ? 'rock' : y < 300 ? 'pine' : null;
-  if (kind < bare * 0.75) return kind < bare * 0.3 ? 'dead' : kind < bare * 0.62 ? 'rock' : 'bush';
-  if (woods > 0.4) return kind < 0.5 ? 'pine' : kind < 0.88 ? 'round' : 'bush';
+  if (woods > 0.4) return kind < 0.04 * wild ? 'dead' : kind < 0.5 ? 'pine' : kind < 0.88 ? 'round' : 'bush';
   if (fromTown < 420 && kind > 0.72) return 'apple';
   return kind < 0.5 ? 'round' : kind < 0.62 ? 'pine' : kind < 0.9 ? 'bush' : 'rock';
 }
@@ -211,12 +216,12 @@ function growPatch(px, pz) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
     const [size, yaw, pick] = [rng.next(), rng.next() * TAU, rng.next()];
-    const bare = desolation(x, z);
-    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadDistance(x, z) < 2.6 || pick < bare * 0.55 + woodland(x, z) * 0.35) continue;
+    const wild = wilds(x, z);
+    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadEdge(x, z) < 0 || pick < woodland(x, z) * 0.35) continue;
     const y = ground(x, z);
     if (y < 2.2 || y > 230) continue;
-    const flowering = pick > 0.95 && bare < 0.6;
-    const dry = smoothstep(0.2, 0.8, bare);
+    const flowering = pick > 0.95;
+    const dry = smoothstep(0.2, 0.8, wild) * 0.4;
     const shade = (0.85 + size * 0.3) * (1 - 0.6 * creep(x, z));
     const tint = flowering
       ? [[0.95, 0.9, 0.7], [0.85, 0.5, 0.6], [0.6, 0.62, 0.9]][Math.floor(size * 3)]

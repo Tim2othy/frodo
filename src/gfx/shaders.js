@@ -1,4 +1,4 @@
-/** All GLSL. The road, lane and river formulas mirror src/world/land.js. */
+/** All GLSL. The river formulas mirror src/world/land.js. */
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -16,16 +16,17 @@ float noise(vec2 p) {
 }
 `;
 
-const LAND = `
-float roadLine(float x) { return smoothstep(20., 260., x) * (46. * sin(x / 210. + .6) + 130. * sin(x / 870.)); }
-float laneLine(float z) { return smoothstep(20., 220., abs(z)) * (70. * sin(z / 260.) + 40. * sin(z / 97. + 1.)); }
+const COUNTRY = `
+uniform float uFerry; // where the ferry crosses, and the river is wide
+uniform sampler2D uRoads; // all roads seen from above: distance to the middle, half width
+uniform vec4 uRoadsAt; // west and north edge, width and height in metres
 float riverLine(float z) { return 560. + 85. * sin(z / 330.) + 34. * sin(z / 118. + 2.); }
-float roadGap(vec2 p) {
-  float a = p.x < 18. || p.x > 4706. ? 1e4 : abs(p.y - roadLine(p.x)) / length(vec2(1, (roadLine(p.x + 1.) - roadLine(p.x - 1.)) * .5));
-  float b = abs(p.y) < 18. || abs(p.y) > 1500. ? 1e4 : abs(p.x - laneLine(p.y)) / length(vec2(1, (laneLine(p.y + 1.) - laneLine(p.y - 1.)) * .5));
-  return min(a, b);
+/** Distance to the middle of the river, as if it were equally wide everywhere. */
+float riverGap(vec2 p) {
+  float wide = 1. + 1.6 * exp(-pow((p.y - uFerry) / 110., 2.));
+  return abs(p.x - riverLine(p.y)) / length(vec2(1, (riverLine(p.y + 1.) - riverLine(p.y - 1.)) * .5)) / wide;
 }
-float riverGap(vec2 p) { return abs(p.x - riverLine(p.y)) / length(vec2(1, (riverLine(p.y + 1.) - riverLine(p.y - 1.)) * .5)); }
+vec2 roadAt(vec2 p) { return texture(uRoads, (p - uRoadsAt.xy) / uRoadsAt.zw).rg * vec2(12, 4); }
 `;
 
 const LIGHT = `
@@ -123,7 +124,7 @@ layout(location = 1) in vec4 aBiome;
 uniform vec3 uOrigin;
 out vec3 vRel; out vec4 vBiome;
 void main() { vRel = aPosition + (uOrigin - uEye); vBiome = aBiome; gl_Position = uViewProj * vec4(vRel, 1); }`,
-  `${HEAD}${NOISE}${LAND}${LIGHT}
+  `${HEAD}${NOISE}${COUNTRY}${LIGHT}
 in vec3 vRel; in vec4 vBiome; out vec4 color;
 void main() {
   vec3 w = vRel + uEye;
@@ -134,23 +135,36 @@ void main() {
   vec2 p = (floor(w.xz / cell) + .5) * cell;
   float grain = hash(floor(w.xz / cell) + 7.);
   float patches = noise(p / 23.) * .6 + noise(p / 6.) * .4;
-  float woods = vBiome.x, bare = vBiome.y, gloom = vBiome.z;
-  vec3 grass = mix(vec3(.42, .57, .27), vec3(.63, .68, .31), smoothstep(.3, .7, patches + (grain - .5) * .35));
-  vec3 heath = mix(vec3(.60, .53, .39), vec3(.53, .45, .41), smoothstep(.42, .6, patches + (grain - .5) * .3));
-  vec3 floorWood = mix(vec3(.30, .37, .21), vec3(.44, .36, .22), smoothstep(.35, .7, patches + (grain - .5) * .5));
-  vec3 a = mix(grass, heath, smoothstep(.25, .75, bare + (grain - .5) * .3));
-  a = mix(a, floorWood, smoothstep(.2, .7, woods + (grain - .5) * .3));
+  float woods = vBiome.x, wild = vBiome.y, gloom = vBiome.z, wet = vBiome.w;
+  float rough = grain - .5;
+  float mix1 = smoothstep(.3, .7, patches + rough * .35);
+  vec3 meadow = mix(vec3(.42, .57, .27), vec3(.63, .68, .31), mix1);
+  vec3 moor = mix(vec3(.33, .48, .28), vec3(.53, .57, .29), mix1);
+  moor = mix(moor, mix(vec3(.50, .36, .47), vec3(.63, .46, .55), grain), smoothstep(.62, .7, noise(p / 47. + 9.) + rough * .14) * .75);
+  vec3 a = mix(meadow, moor, smoothstep(.2, .7, wild + rough * .3));
+  a = mix(a, vec3(.74, .69, .38), smoothstep(.6, .74, noise(p / 71. + 31.) + rough * .16) * .6 * (1. - woods));
+  vec3 litter = mix(vec3(.30, .37, .21), vec3(.47, .36, .22), smoothstep(.35, .7, patches + rough * .5));
+  vec3 moss = mix(vec3(.17, .28, .18), vec3(.28, .36, .17), smoothstep(.4, .62, patches + rough * .5));
+  a = mix(a, litter, smoothstep(.2, .55, woods + rough * .3));
+  a = mix(a, moss, smoothstep(.6, .9, woods + rough * .25));
+  vec3 peat = mix(vec3(.23, .20, .15), vec3(.37, .40, .19), smoothstep(.38, .6, noise(p / 5.) * .7 + patches * .3 + rough * .3));
+  a = mix(a, peat, smoothstep(.15, .5, wet + rough * .25));
   a = mix(a, vec3(.17, .20, .22), gloom * .8);
   vec3 rock = mix(vec3(.42, .40, .44), vec3(.56, .53, .53), grain * .5 + patches * .5);
-  a = mix(a, rock, 1. - smoothstep(.72, .86, n.y + (grain - .5) * .08));
+  rock *= .9 + .2 * step(.5, fract(w.y * .45 + patches * 1.4)); // layers
+  a = mix(a, rock, 1. - smoothstep(.72, .84, n.y + rough * .08));
   a = mix(a, rock * .92, smoothstep(200., 330., w.y + patches * 60.));
   a = mix(a, vec3(.90, .93, .98), smoothstep(470., 560., w.y + patches * 120. + n.y * 90.) * smoothstep(.35, .6, n.y));
-  if (w.y < 2.4) a = mix(a, mix(vec3(.74, .67, .47), vec3(.83, .76, .55), grain), 1. - smoothstep(1.3, 2.3, w.y + grain * .5));
-  if (w.y < -.1) a = mix(a, vec3(.25, .42, .42), 1. - smoothstep(-2., -.1, w.y));
-  float road = roadGap(p);
-  float town = length(w.xz);
-  float track = min(road, max(town - 11., 0.) + 1.2);
-  a = mix(a, mix(vec3(.60, .49, .34), vec3(.72, .61, .43), grain), 1. - smoothstep(1.5, 2.1, track + (grain - .5) * .9));
+  if (w.y < 2.4) a = mix(a, mix(vec3(.74, .67, .47), vec3(.83, .76, .55), grain), (1. - smoothstep(1.3, 2.3, w.y + grain * .5)) * (1. - smoothstep(.05, .2, wet)));
+  if (w.y < -.1) a = mix(a, mix(vec3(.25, .42, .42), vec3(.13, .13, .10), smoothstep(.1, .3, wet)), 1. - smoothstep(-2., -.1, w.y - wet * 1.4));
+  vec2 road = roadAt(p);
+  float square = length(w.xz) - 11.; // the trodden square around the well
+  if (square < road.x - road.y) road = vec2(square + 2.7, 2.7);
+  float worn = 1. - smoothstep(road.y - .35, road.y + .35, road.x + rough * .9);
+  // Carts leave two ruts with grass between them. Footpaths are patchy.
+  if (road.y > 2. && square > 3.) worn *= 1. - .75 * (1. - smoothstep(.35, .75, road.x + rough * .5));
+  else if (road.y < 2.) worn *= smoothstep(.12, .34, patches + rough * .3);
+  a = mix(a, mix(vec3(.60, .49, .34), vec3(.72, .61, .43), grain), worn);
   if (far > 500. && riverGap(w.xz) < 13. && w.y < 9.) a = vec3(.36, .55, .62);
   color = vec4(encode(fogged(lit(a, n, vRel, 0.), vRel)), 1);
 }`],
@@ -159,7 +173,7 @@ void main() {
 layout(location = 0) in vec2 aCorner;
 out vec3 vRel;
 void main() { vRel = vec3(aCorner.x * 9000., -uEye.y, aCorner.y * 9000.); gl_Position = uViewProj * vec4(vRel, 1); }`,
-  `${HEAD}${NOISE}${LAND}${LIGHT}
+  `${HEAD}${NOISE}${COUNTRY}${LIGHT}
 in vec3 vRel; out vec4 color;
 void main() {
   vec3 w = vRel + uEye;
@@ -167,10 +181,12 @@ void main() {
   float cell = .3 * exp2(floor(log2(max(far / 30., 1.))));
   vec2 p = floor(w.xz / cell) * cell;
   float gap = riverGap(p);
+  bool pool = gap > 45. && p.x > -1150.; // standing water in a bog
   vec2 flow = gap < 30. ? vec2(0, uTime * 1.6) : vec2(uTime * .5, uTime * .2);
   float ripple = noise((p + flow) * vec2(.9, .35)) * .6 + noise((p - flow * .6) * .8) * .4;
   vec3 a = mix(vec3(.16, .36, .44), vec3(.30, .53, .58), ripple);
-  a = mix(a, vec3(.85, .93, .95), step(.72, ripple) * .55);
+  if (pool) a = mix(vec3(.15, .17, .13), vec3(.27, .31, .22), ripple);
+  a = mix(a, vec3(.85, .93, .95), step(.72, ripple) * (pool ? .12 : .55));
   if (gap > 9.4 && gap < 15.) a = mix(a, vec3(.9, .95, .95), step(.45, noise((p + flow) * 1.4)) * .7);
   vec3 dir = vRel / far;
   vec3 mirror = reflect(dir, normalize(vec3((ripple - .5) * .3, 1, (ripple - .5) * .2)));

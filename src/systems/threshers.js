@@ -8,7 +8,7 @@
 import { TAU, clamp, damp, dampAngle, distance } from '../core/math.js';
 import { STRIDE, poseMount } from '../actors/figures.js';
 import { inThicket, screen } from '../world/cover.js';
-import { TOWN, creep, ground, laneX, onBridge, riverBank, riverDistance, roadZ } from '../world/land.js';
+import { LAND, TOWN, bog, creep, ground, onBridge, riverBank, riverDistance, riverWidth, woodland } from '../world/land.js';
 
 /** Metres per second. A galloping pony does 13.5. */
 const RIDER_SPEED = { roam: 8.5, search: 7, seek: 12, chase: 16.5 };
@@ -30,22 +30,24 @@ const LOSE_SECONDS = 4;
 const SEARCH_SECONDS = 14;
 /** Average seconds until the next rider comes, and the least. A night lasts 370 seconds. */
 const COMES_EVERY = { day: 1100, night: 370, moths: 15 };
-const OFF_ROAD = 3;
+/** Riders are this many times as rare away from big roads. */
+const RARER = { small: 2.5, offRoad: 4, forest: 8, bog: 20 };
+/** The chance that a rider turns off at a crossing. */
+const TAKES_TURNING = 0.35;
 const QUIET_SECONDS = 50;
 /** How long one rider stays around if it finds nothing. */
 const PATROL_SECONDS = 80;
 
 const passable = (x, z) =>
-  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18
+  ground(x, z) > 0.7 && ground(x, z) < 330 && !onBridge(x, z) && riverDistance(x, z) > 18 * riverWidth(z)
   && Math.hypot(x - TOWN.x, z - TOWN.z) > TOWN_PEACE && creep(x, z) < 0.15;
 
-/** A point on the road east (`road`) or on the lane north and south (`lane`). */
-const pointOn = (way, along) => (way === 'road' ? { x: along, z: roadZ(along) } : { x: laneX(along), z: along });
-const isOn = (way, along) => (way === 'road' ? along > 20 && along < 4690 : Math.abs(along) > 20 && Math.abs(along) < 1490);
-
-/** The way you are on or close to, if any. */
-const nearestWay = ({ x, z }) =>
-  (Math.abs(z - roadZ(x)) < 160 && x > 20 ? 'road' : Math.abs(x - laneX(z)) < 160 && Math.abs(z) < 1500 ? 'lane' : null);
+/** How much rarer riders are where you stand: 1 near a big road. */
+function remoteness({ x, z }) {
+  if (bog(x, z) > 0.3) return RARER.bog;
+  const close = (size) => LAND.roads.list.some((road) => road.size === size && road.points.some((p) => Math.abs(p.x - x) < 140 && Math.abs(p.z - z) < 140));
+  return close('big') ? 1 : close('small') ? RARER.small : woodland(x, z) > 0.6 ? RARER.forest : RARER.offRoad;
+}
 
 export class Threshers {
   riders = [];
@@ -107,10 +109,9 @@ export class Threshers {
     const most = abroad ? (sense.beckons ? 3 : 1) : 0;
     this.rest -= dt * (sense.beckons ? 4 : 1);
     if (this.riders.length >= most || this.rest > 0) return;
-    const way = nearestWay(hero);
-    const every = sense.beckons ? COMES_EVERY.moths : (sense.night ? COMES_EVERY.night : COMES_EVERY.day) * (way ? 1 : OFF_ROAD);
+    const every = sense.beckons ? COMES_EVERY.moths : (sense.night ? COMES_EVERY.night : COMES_EVERY.day) * remoteness(hero);
     if (Math.random() > dt / every) return;
-    const start = (way && this.#startOnRoad(way, hero)) ?? this.#startAnywhere(hero);
+    const start = this.#startOnRoad(hero) ?? this.#startAnywhere(hero);
     if (!start) return;
     this.riders.push({
       ...start, y: ground(start.x, start.z), yaw: Math.atan2(hero.x - start.x, hero.z - start.z),
@@ -119,15 +120,20 @@ export class Threshers {
     this.rest = QUIET_SECONDS;
   }
 
-  /** Far along the road or lane, riding toward you. */
-  #startOnRoad(way, hero) {
-    const here = way === 'road' ? hero.x : hero.z;
-    const first = Math.random() < 0.5 ? 1 : -1;
-    for (let far = 330; far > 210; far -= 20) {
-      for (const side of [first, -first]) {
-        const at = pointOn(way, here + side * far);
-        if (isOn(way, here + side * far) && this.#canStart(at, hero)) return { ...at, way, heading: -side };
-      }
+  /** Out of sight on a road near you, riding your way. Big roads are likelier. */
+  #startOnRoad(hero) {
+    const starts = [];
+    for (const road of LAND.roads.list) {
+      road.points.forEach((point, at) => {
+        const gap = distance(point, hero);
+        if (gap > 210 && gap < 340 && Math.random() < (road.size === 'big' ? 1 : 0.3)) starts.push({ road, at, point });
+      });
+    }
+    for (let i = 0; i < 12 && starts.length; i++) {
+      const { road, at, point } = starts[Math.floor(Math.random() * starts.length)];
+      if (!this.#canStart(point, hero)) continue;
+      const ahead = road.points[Math.min(at + 3, road.points.length - 1)];
+      return { x: point.x, z: point.z, road, at, heading: distance(ahead, hero) < distance(point, hero) ? 1 : -1 };
     }
     return null;
   }
@@ -137,7 +143,7 @@ export class Threshers {
       const a = Math.random() * TAU;
       const far = 230 + Math.random() * 90;
       const at = { x: hero.x + Math.sin(a) * far, z: hero.z + Math.cos(a) * far };
-      if (this.#canStart(at, hero)) return { ...at, way: null, heading: 1 };
+      if (this.#canStart(at, hero)) return { ...at, road: null, at: 0, heading: 1 };
     }
     return null;
   }
@@ -175,17 +181,29 @@ export class Threshers {
       Object.assign(rider, { mood: 'search', lost: 0, last: { x: rider.x, z: rider.z } });
     }
     if (rider.mood !== 'roam') return;
-    if (rider.way) this.#patrol(rider);
+    if (rider.road) this.#patrol(rider);
     else if (!rider.goal || distance(rider, rider.goal) < 5) rider.goal = this.#somewhereNear(here, Math.random() < 0.5 ? 70 : 200);
   }
 
-  /** Follows the road, and turns back where it can't go on. */
+  /** Follows the road, takes a turning now and then, and turns back where it can't go on. */
   #patrol(rider) {
-    const along = rider.way === 'road' ? rider.x : rider.z;
-    const ahead = (heading) => pointOn(rider.way, along + heading * 16);
-    const open = (heading) => isOn(rider.way, along + heading * 16) && passable(ahead(heading).x, ahead(heading).z);
-    if (!open(rider.heading)) rider.heading *= -1;
-    rider.goal = ahead(rider.heading);
+    const { roads } = LAND;
+    const here = roads.pointOn(rider.road, rider.at);
+    rider.goal = here;
+    if (distance(rider, here) > 10) return;
+    const last = rider.road.points.length - 1;
+    const next = rider.at + rider.heading;
+    const end = next < 0 || next > last;
+    const turnings = end || Math.random() < TAKES_TURNING ? roads.meeting(rider.road, here) : [];
+    const turning = turnings.find(({ road }) => road.size === 'big') ?? turnings[0];
+    let way = { road: rider.road, at: end ? rider.at : next, heading: end ? -rider.heading : rider.heading };
+    if (turning) {
+      const far = turning.road.points.length - 1;
+      way = { ...turning, heading: turning.at === 0 ? 1 : turning.at === far ? -1 : Math.random() < 0.5 ? 1 : -1 };
+    }
+    const ahead = roads.pointOn(way.road, way.at + way.heading);
+    if (passable(ahead.x, ahead.z)) Object.assign(rider, way);
+    else rider.heading *= -1;
   }
 
   #somewhereNear({ x, z }, far) {

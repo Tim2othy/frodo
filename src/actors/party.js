@@ -2,6 +2,7 @@
 
 import { clamp, damp, dampAngle, distance, smoothstep } from '../core/math.js';
 import { creep, deepWater, ground, keepInside, onBridge } from '../world/land.js';
+import { going } from '../world/going.js';
 import { HOME } from '../world/places.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
 import { Herd } from './ponies.js';
@@ -99,7 +100,7 @@ export class Party {
     hero.winded = hero.breath <= 0 || (hero.winded && hero.breath < SECOND_WIND);
     hero.pace = !moving ? 'still' : this.riding ? (running ? 'gallop' : 'trot') : sneak ? 'sneak' : running ? 'run' : 'walk';
     const wading = hero.grounded && hero.y < -0.05 ? 0.55 : 1;
-    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * wading * (this.riding ? Math.sqrt(vigour) : vigour) : 0, 9, dt);
+    hero.speed = damp(hero.speed, moving ? PACE[hero.pace] * Math.min(wading, going(hero.x, hero.z, this.riding ? 'pony' : 'foot')) * (this.riding ? Math.sqrt(vigour) : vigour) : 0, 9, dt);
 
     const before = { x: hero.x, z: hero.z };
     if (moving) {

@@ -21,10 +21,11 @@ import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
 import { furnish } from './world/furnish.js';
 import { inThicket } from './world/cover.js';
-import { BOUNDS, desolation, ground, onBridge, riverDistance } from './world/land.js';
+import { createCountry } from './world/country.js';
+import { BOUNDS, FERRY, LAND, ground, onBridge, riverDistance, wilds } from './world/land.js';
 import { NO_SHADOW, SCENERY, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
-import { BED, HOME, PADDOCK, WAITING, placeAt, placeById } from './world/places.js';
+import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
 import { Scatter } from './world/scatter.js';
 import { Terrain } from './world/terrain.js';
 
@@ -52,13 +53,19 @@ const SADDLE_REACH = 7;
 const LONG_TRIP = 1100;
 /** How wrong your idea of where the smith lives can be, in metres. */
 const HUNCH = { off: 190, far: 270 };
+/** Where the ponies graze when everyone is at home. */
+const HOME_PADDOCK = { x: 20, z: 78 };
 const SWING_TIME = 0.5;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
+/** Metres per pixel in the picture of all roads that the land shader reads. */
+const ROAD_PIXEL = 2;
 /** Trees that drop firewood. */
 const WOODY = new Set(['round', 'pine', 'dead']);
+
+const newSeed = () => 1 + Math.floor(Math.random() * 1e6);
 
 function newHunch() {
   const a = Math.random() * TAU;
@@ -92,16 +99,16 @@ export class Game {
     this.settings = loadSettings();
     this.sound = new Sound();
     this.#makeBatches();
-    this.fixtures = furnish(this.batches);
     this.scatter = new Scatter(this.batches);
     this.terrain = new Terrain(this.renderer.gl);
+    this.grow(loadJourney()?.seed ?? newSeed());
     this.party = new Party((x, z) => this.#solidsNear(x, z));
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
-      onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
+      onNew: () => this.#setOut(), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       onSettings: (change) => this.#applySettings(change),
     });
@@ -114,14 +121,40 @@ export class Game {
     addEventListener('pagehide', () => this.save());
   }
 
+  /** Lays out the country of one journey. The land itself is built by `load`. */
+  grow(seed) {
+    this.seed = seed;
+    this.ready = false;
+    createCountry(seed);
+    this.renderer.setCountry(LAND.roads.paint(ROAD_PIXEL), FERRY.z);
+    this.fixtures = furnish(this.batches);
+    this.terrain.clear();
+    this.scatter.clear();
+  }
+
+  /** A new journey. It gets a country of its own if the one on the title screen is taken. */
+  #setOut() {
+    if (loadJourney()?.seed !== this.seed) {
+      this.begin(null);
+      return;
+    }
+    this.grow(newSeed());
+    this.#reset();
+    this.whenReady = () => this.begin(null);
+  }
+
   /** Builds land for a moment. Returns true when the first view is complete. */
   load() {
     const until = performance.now() + LOAD_MS;
     let ready = false;
     while (!ready && performance.now() < until) ready = this.terrain.update(this.#eye(), 4);
     this.menus.loading(ready ? '' : `Growing the world: ${this.terrain.tiles.size} fields`, ready);
-    if (ready) this.menus.title(true, Boolean(loadJourney()));
-    return ready;
+    this.ready = ready;
+    if (!ready) return false;
+    this.menus.title(true, Boolean(loadJourney()));
+    this.whenReady?.();
+    this.whenReady = null;
+    return true;
   }
 
   begin(journey) {
@@ -140,7 +173,7 @@ export class Game {
     if (this.mode === 'title') return;
     const { hero } = this.party;
     saveJourney({
-      x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
+      seed: this.seed, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
       pockets: this.bag.pockets, saddle: this.bag.saddle, awake: this.weariness.awake, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
@@ -528,7 +561,7 @@ export class Game {
     const { hero } = this.party;
     return {
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      place: placeAt(hero.x, hero.z)?.id, desolation: desolation(hero.x, hero.z), x: hero.x, chased: this.chased,
+      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), x: hero.x, chased: this.chased,
     };
   }
 
@@ -692,7 +725,7 @@ export class Game {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, { ...HERMIT, x: hermit.x + 3.6, z: hermit.z + 4.8, yaw: 1.6 }, { ...SMITH, x: forge.x + 5.3, z: forge.z + 4.3, yaw: 3.9 }];
+    const all = [...waiting, ...VILLAGERS, { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }];
     return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge'].includes(f.id)));
   }
 
@@ -813,13 +846,21 @@ export class Game {
     flags.together = friends.length > 1;
     flags.fetched = flags.together;
     flags.hunch ??= newHunch();
-    this.story = { flags, found: new Set(found), heard: new Set(heard), tales };
-    Object.assign(this, { hearts: journey.hearts, wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
-    this.scatter.keepClear(this.camp);
+    this.story = { flags, found: new Set(), heard: new Set(heard), tales };
+    this.hearts = journey.hearts;
     Object.assign(this.bag, { pockets: journey.pockets ?? { apple: Math.min(journey.apples ?? 2, 6), wood: 0 }, saddle: journey.saddle ?? { apple: 0, wood: 0 } });
     this.weariness = new Weariness(journey.awake);
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
+    // Journeys from before every country was different go on at home, in a new one.
+    if (!journey.seed) {
+      this.party.moveTo(this.party.hero.x, this.party.hero.z, HOME.door);
+      if (flags.together) this.party.herd.settle(HOME_PADDOCK);
+      return;
+    }
+    this.story.found = new Set(found);
+    Object.assign(this, { wake: journey.wake, camp: journey.camp ? new Camp({ done: 1, ...journey.camp }) : null });
+    this.scatter.keepClear(this.camp);
     this.map.unpack(journey.map);
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
