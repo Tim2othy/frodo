@@ -506,6 +506,7 @@ const SMITH = { id: 'smith', look: 'smith', talk: [
 const FRIEND_TALK = [
   { id: 'chasedToo', repeat: true, when: (c) => c.chased && !c.present('fig'), lines: [['tansy', 'Not now! Run!']] },
   { id: 'chased', repeat: true, when: (c) => c.chased, lines: [['fig', 'Not now! Run now! Talk later!']] },
+  { id: 'wolvesNow', repeat: true, when: (c) => c.wolves, lines: [['tansy', 'Do not run. Stay close and walk. They want somebody who is by themselves.']] },
   { id: 'mothsNow', repeat: true, when: (c) => c.moths > 0.5, lines: [['brindle', "You're wearing half the moths in the county. Take it off before something follows them."]] },
   { id: 'hurt', repeat: true, when: (c) => c.hearts < 2, lines: [['tansy', "You're bleeding on your good poncho. Sit, eat an apple, and don't argue."]] },
   { id: 'prunedTalk', when: (c) => c.flags.pruned, lines: [['fig', 'The tree touched my hat.'], ['brindle', 'It was a very small touch.'], ['fig', 'It was a DELIBERATE touch.']] },
@@ -515,6 +516,7 @@ const FRIEND_TALK = [
   { id: 'sitters', when: (c) => c.place === 'sitters', lines: [['brindle', 'They lean in. See? As if the sixth one just left.'], ['fig', 'What if we are the sixth one?']] },
   { id: 'falls', when: (c) => c.place === 'falls', lines: [['tansy', 'Say something clever, quick, before we all need to pee.']] },
   { id: 'unhedged', when: (c) => c.wilds > 0.6, lines: [['brindle', 'No hedges. No chimneys. I keep listening for a dog.'], ['tansy', "We'll make our own noise. Fig, sing something."], ['fig', 'I only know the one about the turnip.']] },
+  { id: 'deepWood', when: (c) => c.deepWood > 0.5, lines: [['brindle', 'These trees are older than soup.'], ['tansy', 'Wolves live in woods like this. The deeper in, the more of them. A fire keeps them off, and so does the edge of the trees.'], ['fig', 'I would like to see the edge of the trees.']] },
   { id: 'mountains', when: (c) => c.x > 3300, lines: [['fig', 'They got bigger.'], ['brindle', 'That is how walking toward things works.'], ['fig', 'I do not like how much bigger.']] },
   { id: 'nightTalk', when: (c) => c.night, lines: [['tansy', 'If we camp, we camp early. If we walk, we walk quiet.']] },
   { id: 'river', when: (c) => c.place === 'bridge', lines: [['brindle', 'If one of those straw things comes, get across. Any water will do. Wet straw falls off the bone. If it has bones.']] },
@@ -612,6 +614,17 @@ const REMARKS = {
   full: [['tansy', 'Your pockets are full.'], ['brindle', 'No more room. The ponies could carry it.']],
   hush: [['tansy', 'Down. Nobody breathe.'], ['brindle', 'Still as stones, now.'], ['fig', 'I am a bush. I am a bush.']],
   ponyCover: [['brindle', 'The ponies stick out. Get down, or go deeper.'], ['tansy', 'It will see the ponies! Off, everyone off!']],
+  howl: [
+    ['tansy', 'Wolves. Two of them, talking. Stay close.'], ['brindle', 'That was a howl. And that was somebody answering it.'],
+    ['fig', 'That dog is very sad. And very big.'], ['tansy', 'Hear that? We should think about getting out of these trees.'],
+  ],
+  wolves: [
+    ['tansy', "There, between the trees. Don't run. Close up, all of us."], ['brindle', 'They are walking round us. Slowly now. Nobody run.'],
+    ['fig', 'Dogs! No. Not dogs. NOT DOGS.'],
+  ],
+  wolvesGone: [['tansy', "They've gone. They have easier suppers somewhere."], ['brindle', 'Off they go. I have never been so glad to be poor eating.'], ['fig', 'I looked at one and it left. It was my face.']],
+  bitten: [['tansy', "It bit you! Get up, and don't run!"], ['brindle', 'Your sleeve! Is the rest of you still in it? Come here, close to us.'], ['fig', 'It BIT Pell! That is not allowed!']],
+  smelled: [['brindle', "Take it off, Pell. They don't need to see you. They can smell you."], ['tansy', "That won't help. Wolves go by the nose, and you smell of apples."], ['fig', 'They can smell you. I can smell you.']],
   balked: [['brindle', 'It stopped! It will not touch the water!'], ['tansy', 'It stopped! It will not touch the water!']],
   stole: [['fig', 'The potato took an apple! THE POTATO TOOK AN APPLE!']],
   squashed: [['fig', 'Ha! Mashed!']],
@@ -903,6 +916,41 @@ function grubkin() {
   };
 }
 
+/** A wolf: lean, high in the shoulder, with a ragged tail. The head is a part of its own, so that it can stare. */
+function wolf() {
+  const [coat, dark, pale] = ['#8f8b8a', '#605c60', '#c8c0b2'];
+  const body = new Shape()
+    .tube(0, 0.63, -0.5, 0.135, 0.18, 0.72, 7, coat, { pitch: Math.PI / 2 })
+    .ball(0, 0.63, 0.25, 0.175, 0.24, 0.3, coat, { rows: 5, sides: 7 })
+    .ball(0, 0.51, 0.27, 0.125, 0.17, 0.24, pale, { rows: 4, sides: 6 })
+    .ball(0, 0.8, 0.25, 0.165, 0.14, 0.27, dark, { lump: 0.5, rows: 4, sides: 7 })
+    .ball(0, 0.74, -0.16, 0.12, 0.08, 0.44, dark, { lump: 0.3, rows: 4, sides: 6 })
+    .ball(0, 0.62, -0.45, 0.145, 0.185, 0.2, coat, { rows: 4, sides: 7 })
+    .tube(0, 0.7, -0.56, 0.055, 0.1, 0.28, 5, coat, { pitch: -2.35 })
+    .tube(0, 0.51, -0.75, 0.115, 0.01, 0.4, 5, dark, { pitch: -2.75, sway: 0.5 });
+  for (const side of [-1, 1]) body.ball(side * 0.11, 0.55, 0.3, 0.06, 0.18, 0.12, coat, { rows: 4, sides: 6 }).ball(side * 0.1, 0.53, -0.44, 0.065, 0.18, 0.15, coat, { rows: 4, sides: 6 });
+  const head = new Shape()
+    .tube(0, -0.1, -0.12, 0.18, 0.12, 0.34, 7, coat, { pitch: 1 })
+    .ball(0, 0.03, -0.02, 0.17, 0.17, 0.17, dark, { lump: 0.5, rows: 4, sides: 7 })
+    .ball(0, 0.13, 0.19, 0.118, 0.1, 0.135, coat, { rows: 4, sides: 7 })
+    .tube(0, 0.115, 0.25, 0.076, 0.042, 0.22, 5, coat, { pitch: 1.74 })
+    .tube(0, 0.075, 0.24, 0.056, 0.026, 0.19, 5, pale, { pitch: 1.74 })
+    .ball(0, 0.085, 0.475, 0.03, 0.026, 0.026, EYE, { rows: 3, sides: 5 });
+  for (const side of [-1, 1]) {
+    head.tube(side * 0.07, 0.19, 0.13, 0.055, 0, 0.17, 4, dark, { roll: -side * 0.22 })
+      .ball(side * 0.1, 0.07, 0.13, 0.055, 0.09, 0.08, pale, { rows: 3, sides: 5 })
+      .box(side * 0.068, 0.16, 0.29, 0.042, 0.026, 0.03, '#e6d27a', { glow: 0.7, roll: side * 0.3 });
+  }
+  return {
+    body, head,
+    arm: new Shape().tube(0, -0.5, 0.01, 0.036, 0.06, 0.52, 5, coat).box(0, -0.49, 0.04, 0.08, 0.05, 0.13, dark),
+    leg: new Shape().tube(0, -0.24, 0.05, 0.05, 0.09, 0.27, 5, coat, { pitch: -0.2 }).tube(0, -0.34, -0.09, 0.038, 0.05, 0.2, 5, coat, { pitch: 0.8 })
+      .tube(0, -0.5, -0.05, 0.034, 0.04, 0.2, 5, coat, { pitch: -0.2 }).box(0, -0.49, -0.02, 0.08, 0.05, 0.13, dark),
+  };
+}
+
+const WOLF_COATS = [[1, 1, 1], [0.74, 0.62, 0.55]];
+
 const folk = (coat, trim, skin, hair, hat, hatColor, pack) => smallFolk({ coat, trim, skin, hair, hat, hatColor, pack });
 
 const FIGURES = {
@@ -918,7 +966,7 @@ const FIGURES = {
   marrable: pruner(),
   grubkin: grubkin(),
   ponyA: pony('#a8784c', '#e8d4a8'), ponyB: pony('#8a8f94', '#4a4448'), ponyC: pony('#d9c09a', '#8a5a3c'), ponyD: pony('#5f4438', '#d9923c'),
-  thresher: thresher(),
+  thresher: thresher(), wolf: wolf(),
 };
 
 /**
@@ -957,8 +1005,34 @@ function poseMount(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 
   }
 }
 
+/**
+ * Adds a wolf. `low` is how far it crouches, `run` blends a trot into bounds, and `turn` is
+ * where the head looks, away from the body's own heading.
+ * @returns {number[][]} where its eyes are
+ */
+function poseWolf(batches, { x, y, z, yaw, stride, swing, size, coat, low, run, turn }) {
+  const bound = Math.sin(stride) * run * swing;
+  const root = placed(x, y + Math.abs(Math.sin(stride)) * lerp(0.03, 0.14, run) * swing - low * 0.1 * size, z, yaw, size);
+  const body = jointed(root, 0, 0, 0, bound * 0.1);
+  const tint = WOLF_COATS[coat];
+  batches['wolf.body'].add(body, ...tint);
+  const spread = lerp(Math.PI, 0.5, run);
+  for (const [part, end, phase] of [['arm', 0.31, 0], ['leg', -0.45, Math.PI * 1.1]]) {
+    for (const side of [-1, 1]) {
+      const step = Math.sin(stride + phase + (side * end > 0 ? spread : 0)) * lerp(0.5, 0.85, run) * swing;
+      // Crouching, the feet stay on the ground and the legs fold.
+      batches[`wolf.${part}`].add(jointed(body, side * 0.1, 0.5 + low * 0.03, end, step + low * (end > 0 ? -0.3 : 0.35)), ...tint);
+    }
+  }
+  const neck = [0, 0.76 - low * 0.14, 0.47].map((v) => v * size);
+  const at = [x + Math.sin(yaw) * neck[2], root[7] + neck[1] - bound * 0.05, z + Math.cos(yaw) * neck[2]];
+  const head = jointed(placed(...at, yaw + turn, size), 0, 0, 0, low * 0.25 - 0.05);
+  batches['wolf.head'].add(head, ...tint);
+  return [-0.068, 0.068].map((side) => [0, 4, 8].map((r) => head[r] * side + head[r + 1] * 0.16 + head[r + 2] * 0.32 + head[r + 3]));
+}
+
 /** Distance covered by one radian of stride, so feet don't slide. */
-const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05 };
+const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05, wolf: 0.24 };
 
 // ---- world/land.js
 /**
@@ -3293,6 +3367,18 @@ class Sound {
     }
   }
 
+  /** A wolf far off: up, a long held note, and down again, with an echo. */
+  howl(near, pan, delay = 0) {
+    const pitch = 330 + Math.random() * 90;
+    const notes = [[0, pitch * 0.62], [0.55, pitch], [2, pitch * 1.03], [3.1, pitch * 0.66]];
+    for (const [late, share] of [[0, 1], [0.45, 0.3], [0.95, 0.14]]) {
+      const loud = (0.02 + 0.13 * near ** 1.5) * share;
+      this.#cry(notes, loud, { wobble: [5.2, 5], shade: 500 + 1500 * near, delay: delay + late, pan });
+    }
+  }
+  yelp(near, pan) { for (const at of [0, 0.2]) this.#cry([[0, 820], [0.05, 1350 - at * 900], [0.16, 560]], 0.13 * near, { shade: 3200, delay: at, pan }); }
+  growl(near, pan) { this.#cry([[0, 74], [0.5, 92], [1.3, 66]], 0.3 * near, { type: 'sawtooth', wobble: [27, 16], shade: 420, pan }); }
+
   jump() { this.#tone(260, 0.06, 0.16, 'triangle', 420); }
   land() { this.#thud(300, 0.25, 0.1); }
   pick() { this.#tone(660, 0.09, 0.14, 'triangle', 990); }
@@ -3370,6 +3456,32 @@ class Sound {
     voice.connect(gain).connect(this.#out(pan));
     voice.start(at);
     voice.stop(at + seconds + 0.02);
+  }
+
+  /** A voice that glides through `notes`, each `[seconds, frequency]`. `wobble` is how fast and how far it shakes. */
+  #cry(notes, loud, { type = 'triangle', wobble = [0, 0], shade, delay = 0, pan = 0 }) {
+    if (!this.context) return;
+    const at = this.context.currentTime + delay;
+    const end = at + notes[notes.length - 1][0];
+    const [voice, shake] = [this.context.createOscillator(), this.context.createOscillator()];
+    const [gain, depth] = [this.context.createGain(), this.context.createGain()];
+    const filter = this.context.createBiquadFilter();
+    voice.type = type;
+    filter.frequency.value = shade;
+    shake.frequency.value = wobble[0];
+    depth.gain.value = wobble[1];
+    voice.frequency.setValueAtTime(notes[0][1], at);
+    for (const [after, frequency] of notes.slice(1)) voice.frequency.exponentialRampToValueAtTime(frequency, at + after);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(loud, at + (end - at) * 0.2);
+    gain.gain.setValueAtTime(loud, at + (end - at) * 0.6);
+    gain.gain.linearRampToValueAtTime(0.0001, end);
+    shake.connect(depth).connect(voice.frequency);
+    voice.connect(filter).connect(gain).connect(this.#out(pan));
+    for (const part of [voice, shake]) {
+      part.start(at);
+      part.stop(end + 0.02);
+    }
   }
 
   #thud(frequency, loud, seconds, delay = 0, pan = 0) {
@@ -3691,6 +3803,352 @@ class Weariness {
 
   get exhausted() {
     return this.awake > 24;
+  }
+}
+
+// ---- systems/wolves.js
+/**
+ * Wolves. The deeper and wilder the forest, the likelier they are, and more so at night.
+ * You hear them first. Then they pace around you, far off, and make up their minds: being
+ * few, tired or hurt draws them in, and so does running. Four who stay close, a fire, and
+ * open land put them off. They go by smell, so the necklace is no help. They are only ever
+ * driven off.
+ */
+
+
+/** Metres per second. You run at 7.6; a pony gallops at 13.5 on a road, and at half that in the woods. */
+const LOPE = { creep: 1.8, walk: 2.4, trot: 6.5, run: 10.5 };
+/** No pack lives where `deepWood` is below this. */
+const SHALLOW = 0.15;
+/** Average seconds until a pack finds you in the deepest forest, and the rest after one has left. */
+const PACK_EVERY = { day: 235, night: 75 };
+const PACK_REST = 40;
+/** Average seconds between howls that mean nothing, where deep forest is near. */
+const IDLE_HOWL = { day: 260, night: 110 };
+/** From the first howl until they are there. */
+const WARNING_SECONDS = 13;
+const EARSHOT_OF = { howl: 600, yelp: 90, growl: 45 };
+/** How far off they pace: at first, and just before one darts in. */
+const PACING = { wary: 28, bold: 12, least: 11 };
+/** They never come this close to a fire, and never step out of the trees. */
+const FIRE_PEACE = 14;
+const WOODS_EDGE = 0.2;
+const OPEN_SECONDS = 5;
+const LOST_TRACK = 75;
+/** Friends this close count as company. */
+const COMPANY = 9;
+/** What a pack's nerve gains each second. At 1 a wolf darts in, at 0 they give up. `friends` goes by how many are close. */
+const NERVE = { day: 0.004, night: 0.012, hunger: 0.03, fast: 0.05, friends: [0.03, -0.012, -0.02, -0.028], still: -0.008, hurt: 0.008, weary: 0.04, fire: -0.035 };
+const CROUCH_SECONDS = 1;
+const DART_SECONDS = 6;
+const BITE_REACH = 1.15;
+const SWORD_REACH = 2.8;
+/** One swing keeps them off this long. */
+const PARRY_SECONDS = 0.35;
+/** The chance that one armed friend meets a wolf that darts in. */
+const FRIEND_PARRY = 0.15;
+
+const around = ({ x, z }, a, far) => ({ x: x + Math.sin(a) * far, z: z + Math.cos(a) * far });
+const bearing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+/** True where undergrowth hides a wolf from you. */
+const covered = (from, to) => [0.03, 0.2, 0.4].some((t) => inThicket(lerp(from.x, to.x, t), lerp(from.z, to.z, t)));
+const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+class Wolves {
+  /** quiet, calling, hunting, leaving */
+  mood = 'quiet';
+  pack = [];
+  rest = 40;
+  idle = 60;
+  nerve = 0;
+  nearest = Infinity;
+  parry = 0;
+  /** How each of you holds a sword while they are close, you first. Null without swords. */
+  guards = null;
+
+  /** @param {(x:number, z:number) => Iterable<{x,z,solid}>} solidsNear */
+  constructor(solidsNear) {
+    this.solidsNear = solidsNear;
+  }
+
+  /** True while a pack is around you. */
+  get near() {
+    return this.mood === 'hunting' && this.nearest < 50;
+  }
+
+  /** From 0 to 1, for sound and the edges of the picture. */
+  get threat() {
+    return this.near ? 0.15 + this.nerve * 0.3 : 0;
+  }
+
+  /**
+   * @param {{x,y,z,yaw}} hero
+   * @param {{night:boolean, safe:boolean, trouble:boolean, hidden:boolean, pace:string, vigour:number, hearts:number,
+   *   armed:boolean, friends:{x,z}[], fires:{x,z}[]}} sense
+   * @returns {{cries:{kind:string,x,z,near:number,delay:number}[], heard:boolean, seen:boolean, smelled:boolean, bite:object|null, gone:boolean}}
+   *   `heard` is true for a howl worth a remark, `seen` and `gone` once per pack. `bite` is the wolf that bit you.
+   */
+  update(dt, hero, sense) {
+    const news = { cries: [], heard: false, seen: false, smelled: false, bite: null, gone: false };
+    this.parry = Math.max(0, this.parry - dt);
+    this.fires = sense.fires;
+    if (this.mood === 'quiet') this.#listen(dt, hero, sense, news);
+    else if (this.mood === 'calling') this.#gather(dt, hero, sense);
+    else if (this.mood === 'hunting') this.#hunt(dt, hero, sense, news);
+    for (const wolf of this.pack) this.#move(wolf, hero, dt);
+    this.pack = this.pack.filter((wolf) => wolf.mood !== 'flee' || (distance(wolf, hero) < LOST_TRACK && wolf.timer < 25));
+    this.nearest = Math.min(Infinity, ...this.pack.filter((wolf) => wolf.mood !== 'flee').map((wolf) => distance(wolf, hero)));
+    if (this.mood === 'leaving' && !this.pack.length) this.mood = 'quiet';
+    if (!sense.armed || !this.near) this.guards = null;
+    else {
+      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, swing: 0 }));
+      for (const guard of this.guards) guard.swing = Math.max(0, guard.swing - dt * 2);
+    }
+    return news;
+  }
+
+  /** You swing your sword. Whatever comes within reach now thinks better of it. */
+  strike() {
+    this.parry = PARRY_SECONDS;
+    if (this.guards) this.guards[0].swing = 1;
+  }
+
+  /** Sends them all away at once. */
+  scatter() {
+    Object.assign(this, { mood: 'quiet', pack: [], rest: PACK_REST, guards: null, nearest: Infinity });
+  }
+
+  draw(batches, dots, hero, night) {
+    for (const wolf of this.pack) {
+      const eyes = poseWolf(batches, wolf);
+      // Eyes catch the light when they look your way.
+      if (night < 0.3 || Math.abs(turnTo(wolf.yaw + wolf.turn, bearing(wolf, hero))) > 1) continue;
+      const size = 0.03 + Math.min(distance(wolf, hero), 22) * 0.003;
+      for (const [x, y, z] of eyes) dots.add(x, y, z, size, 0.8 * night, 0.88 * night, 0.48 * night);
+    }
+  }
+
+  // ---- before they come
+
+  #listen(dt, hero, sense, news) {
+    const time = sense.night ? 'night' : 'day';
+    this.rest -= dt;
+    this.idle -= dt;
+    if (this.idle < 0) {
+      this.idle = IDLE_HOWL[time] * (0.5 + Math.random());
+      const far = around(hero, Math.random() * TAU, 260 + Math.random() * 160);
+      if (!sense.trouble && deepWood(far.x, far.z) > 0.45) {
+        this.#howl(far, hero, news);
+        news.heard = !sense.safe && Math.random() < 0.4;
+      }
+    }
+    const depth = (deepWood(hero.x, hero.z) - SHALLOW) / (1 - SHALLOW);
+    if (depth <= 0 || this.rest > 0 || sense.safe || sense.trouble || Math.random() > (dt * depth) / PACK_EVERY[time]) return;
+    const many = sense.night || depth > 0.6 ? (Math.random() < 0.3 + depth * 0.4 ? 4 : 3) : 2;
+    Object.assign(this, { mood: 'calling', timer: WARNING_SECONDS, many, from: Math.random() * TAU });
+    this.#howl(around(hero, this.from, 190), hero, news);
+    news.heard = true;
+  }
+
+  /** One howls, and another answers from somewhere else. */
+  #howl(at, hero, news) {
+    this.#cry(news, 'howl', at, hero);
+    this.#cry(news, 'howl', around(hero, bearing(hero, at) + 0.8 + Math.random(), distance(hero, at) * 1.3), hero, 2.8 + Math.random() * 1.5);
+  }
+
+  #cry(news, kind, { x, z }, hero, delay = 0) {
+    const near = 1 - distance({ x, z }, hero) / EARSHOT_OF[kind];
+    if (near > 0) news.cries.push({ kind, x, z, near, delay });
+  }
+
+  #gather(dt, hero, sense) {
+    this.timer -= dt;
+    const gone = sense.safe || sense.trouble || deepWood(hero.x, hero.z) < SHALLOW * 0.6;
+    const lair = !gone && this.timer < 0 ? this.#lair(hero) : null;
+    if (lair) this.#arrive(lair, hero);
+    else if (gone || this.timer < -5) Object.assign(this, { mood: 'quiet', rest: PACK_REST / 2 });
+  }
+
+  /** The best hidden spot among the trees, roughly where the howl came from. */
+  #lair(hero) {
+    return Array.from({ length: 14 }, () => around(hero, this.from + (Math.random() - 0.5) * 3, 50 + Math.random() * 12))
+      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && riverBank(at.x, at.z) === riverBank(hero.x, hero.z))
+      .sort((a, b) => screen(b, hero) - screen(a, hero))[0];
+  }
+
+  #arrive(lair, hero) {
+    const a = bearing(hero, lair);
+    this.pack = Array.from({ length: this.many }, (_, i) => {
+      const { x, z } = around(lair, i * 2.1, i * 1.6);
+      return {
+        x, z, y: ground(x, z), yaw: a + Math.PI, stride: i, swing: 0, run: 0, low: 0, turn: 0, size: 0.94 + Math.random() * 0.14, coat: i % 2,
+        mood: 'pace', timer: 0, at: a + (i - (this.many - 1) / 2) * 0.5, way: i % 2 ? 1 : -1, off: (i % 3) * 2.5 - 2, covered: true, closer: 0, goal: null, speed: 0, met: -1,
+      };
+    });
+    Object.assign(this, {
+      mood: 'hunting', nerve: 0.3 + Math.random() * 0.25, hunger: Math.random(), stay: 80 + Math.random() * 50,
+      open: 0, wait: 4, mutter: 3, bites: 0, driven: 0, sated: false, known: 0,
+    });
+  }
+
+  // ---- while they are around you
+
+  #hunt(dt, hero, sense, news) {
+    const byFire = sense.fires.some((fire) => distance(fire, hero) < FIRE_PEACE);
+    this.nerve = clamp(this.nerve + this.#courage(hero, sense, byFire) * dt, 0, 1);
+    this.open = woodland(hero.x, hero.z) < WOODS_EDGE ? this.open + dt : 0;
+    this.stay -= dt;
+    this.wait -= dt;
+    this.mutter -= dt;
+    for (const wolf of this.pack) this.#decide(wolf, hero, sense, news, dt);
+    const left = this.pack.filter((wolf) => wolf.mood !== 'flee');
+    const closest = left.sort((a, b) => distance(a, hero) - distance(b, hero))[0];
+    const gap = closest ? distance(closest, hero) : Infinity;
+    if (this.known || gap < 16 || left.some((wolf) => !wolf.covered && distance(wolf, hero) < 33)) {
+      news.seen = !this.known;
+      this.known += dt;
+    }
+    news.smelled = sense.hidden && this.known > 4 && gap < 30;
+    const sated = this.sated && left.every((wolf) => wolf.mood !== 'back');
+    if (sense.safe || sense.trouble || this.stay < 0 || this.open > OPEN_SECONDS || this.nerve <= 0 || gap > LOST_TRACK || sated || this.driven >= Math.min(2, this.many - 1)) {
+      this.#leave(news);
+      return;
+    }
+    if (gap < 16 && this.mutter < 0) {
+      this.#cry(news, 'growl', closest, hero);
+      this.mutter = 4 + Math.random() * 4;
+    }
+    if (this.nerve < 1 || this.wait > 0 || byFire || left.some((wolf) => wolf.mood !== 'pace')) return;
+    // The one that darts in comes from behind, if it can.
+    const cost = (wolf) => distance(wolf, hero) + 6 * Math.cos(bearing(hero, wolf) - hero.yaw);
+    const bold = left.sort((a, b) => cost(a) - cost(b))[0];
+    if (distance(bold, hero) > 26) return;
+    const armed = sense.armed ? sense.friends.findIndex((friend) => distance(friend, hero) < COMPANY && Math.random() < FRIEND_PARRY) : -1;
+    Object.assign(bold, { mood: 'crouch', timer: 0, met: armed });
+    this.wait = 4;
+    this.mutter = 5;
+    this.#cry(news, 'growl', bold, hero);
+  }
+
+  #courage(hero, sense, byFire) {
+    if (byFire) return NERVE.fire;
+    const fast = sense.pace === 'run' || sense.pace === 'gallop';
+    const friends = sense.friends.filter((friend) => distance(friend, hero) < COMPANY).length;
+    return NERVE[sense.night ? 'night' : 'day'] + this.hunger * NERVE.hunger + NERVE.friends[friends] + (fast ? NERVE.fast : 0)
+      + (sense.pace === 'still' || sense.pace === 'sneak' ? NERVE.still : 0) + (3 - sense.hearts) * NERVE.hurt + (1 - sense.vigour) * NERVE.weary;
+  }
+
+  #decide(wolf, hero, sense, news, dt) {
+    const gap = distance(wolf, hero);
+    wolf.timer += dt;
+    if (wolf.mood === 'flee') return;
+    if (this.parry && gap < SWORD_REACH) {
+      this.#driveOff(wolf, news, hero);
+      return;
+    }
+    if (wolf.mood === 'crouch') {
+      Object.assign(wolf, { goal: hero, speed: LOPE.creep });
+      // Nobody creeps up on someone who runs.
+      if (wolf.timer > CROUCH_SECONDS || sense.pace === 'run' || sense.pace === 'gallop') Object.assign(wolf, { mood: 'dart', timer: 0 });
+    } else if (wolf.mood === 'dart') {
+      Object.assign(wolf, { goal: hero, speed: LOPE.run });
+      if (gap < SWORD_REACH && wolf.met >= 0) {
+        if (this.guards?.[wolf.met + 1]) this.guards[wolf.met + 1].swing = 1;
+        this.#driveOff(wolf, news, hero);
+      } else if (gap < BITE_REACH && Math.abs(hero.y - wolf.y) < 0.8) {
+        news.bite = wolf;
+        this.bites++;
+        this.nerve = 0.5;
+        // They want you out of their wood more than they want you.
+        this.sated = Math.random() < 0.45 * this.bites;
+        Object.assign(wolf, { mood: 'back', timer: 0 });
+      } else if (wolf.timer > DART_SECONDS) {
+        this.nerve = 0.7;
+        Object.assign(wolf, { mood: 'back', timer: 0 });
+      }
+    } else this.#pace(wolf, hero, dt);
+    if (wolf.mood === 'back' && wolf.timer > 3) Object.assign(wolf, { mood: 'pace', timer: 9 });
+  }
+
+  /** Trots up and down around you, stops, stares, and turns round. */
+  #pace(wolf, hero, dt) {
+    const ring = Math.max(PACING.least, lerp(PACING.wary, PACING.bold, this.nerve) + wolf.off - wolf.closer) + (wolf.mood === 'back' ? 6 : 0);
+    if (wolf.timer > 3 && wolf.mood === 'pace') {
+      wolf.timer = Math.random() * 1.5;
+      // They want to see you, and so you see them.
+      wolf.covered = covered(wolf, hero);
+      wolf.closer = wolf.covered ? Math.min(wolf.closer + 4, 10) : Math.max(wolf.closer - 1, 0);
+      // Spread out: away from the closest other wolf, most of the time.
+      const other = this.pack.filter((one) => one !== wolf).sort((a, b) => Math.abs(turnTo(a.at, wolf.at)) - Math.abs(turnTo(b.at, wolf.at)))[0];
+      const apart = other && Math.abs(turnTo(other.at, wolf.at)) < 1 ? Math.sign(turnTo(other.at, wolf.at)) || 1 : 0;
+      wolf.way = Math.random() < 0.3 ? 0 : apart && Math.random() < 0.7 ? apart : Math.random() < 0.5 ? 1 : -1;
+    }
+    wolf.at += (wolf.way * LOPE.walk * dt) / ring;
+    wolf.goal = around(hero, wolf.at, ring);
+    const off = distance(wolf, wolf.goal);
+    wolf.speed = off > 9 || wolf.mood === 'back' ? LOPE.run : off > 2.5 ? LOPE.trot : off > 0.5 ? LOPE.walk : 0;
+  }
+
+  #driveOff(wolf, news, hero) {
+    Object.assign(wolf, { mood: 'flee', timer: 0 });
+    this.driven++;
+    this.nerve = Math.max(0.05, this.nerve - 0.4);
+    this.wait = 3;
+    this.#cry(news, 'yelp', wolf, hero);
+  }
+
+  #leave(news) {
+    Object.assign(this, { mood: 'leaving', rest: PACK_REST });
+    for (const wolf of this.pack) if (wolf.mood !== 'flee') Object.assign(wolf, { mood: 'flee', timer: 0 });
+    news.gone = this.known > 0;
+  }
+
+  // ---- how they move
+
+  /** Where a wolf will step. One that flees also crosses open land. */
+  #allows(x, z, fleeing = false) {
+    return ground(x, z) > 0.1 && !onBridge(x, z) && creep(x, z) < 0.1 && (fleeing || woodland(x, z) > WOODS_EDGE)
+      && this.fires.every((fire) => Math.hypot(x - fire.x, z - fire.z) > FIRE_PEACE);
+  }
+
+  #move(wolf, hero, dt) {
+    const fleeing = wolf.mood === 'flee';
+    const fire = this.fires.find((one) => distance(one, wolf) < FIRE_PEACE + 0.5);
+    if (fleeing || fire) {
+      wolf.goal = around(wolf, bearing(fire ?? hero, wolf), 10);
+      wolf.speed = fleeing ? LOPE.run * 0.9 : LOPE.trot;
+    }
+    wolf.pace = damp(wolf.pace ?? 0, wolf.speed, 5, dt);
+    const before = { x: wolf.x, z: wolf.z };
+    const way = wolf.goal ? bearing(wolf, wolf.goal) : wolf.yaw;
+    const step = Math.min(wolf.pace * dt, wolf.goal ? distance(wolf, wolf.goal) : 0);
+    for (const turn of step > 0.0001 ? [0, 0.5, -0.5, 1, -1, 1.7, -1.7] : []) {
+      const next = around(wolf, way + turn, step);
+      if (!this.#allows(next.x, next.z, fleeing) && !(fire && distance(next, fire) > distance(wolf, fire))) continue;
+      this.#roundTrunks(next);
+      Object.assign(wolf, next);
+      break;
+    }
+    const moved = distance(before, wolf);
+    const speed = moved / Math.max(dt, 0.001);
+    const toHero = bearing(wolf, hero);
+    if (speed > 0.4) wolf.yaw = dampAngle(wolf.yaw, bearing(before, wolf), 7, dt);
+    else wolf.yaw = dampAngle(wolf.yaw, toHero, 2, dt);
+    wolf.y = damp(wolf.y, ground(wolf.x, wolf.z), 14, dt);
+    wolf.run = damp(wolf.run, clamp((speed - 4) / 5, 0, 1), 6, dt);
+    wolf.swing = damp(wolf.swing, clamp(speed / 3, 0, 1), 9, dt);
+    wolf.stride += moved / lerp(STRIDE.wolf, STRIDE.wolf * 2.2, wolf.run);
+    wolf.low = damp(wolf.low, wolf.mood === 'crouch' ? 1 : wolf.mood === 'pace' ? 0.35 + this.nerve * 0.3 : 0.3, 5, dt);
+    wolf.turn = damp(wolf.turn, fleeing ? 0 : clamp(turnTo(wolf.yaw, toHero), -1.2, 1.2), 6, dt);
+  }
+
+  #roundTrunks(next) {
+    for (const { x, z, solid } of this.solidsNear(next.x, next.z)) {
+      const gap = Math.hypot(next.x - x, next.z - z);
+      if (!solid || gap >= solid + 0.3 || gap < 0.001) continue;
+      next.x = x + ((next.x - x) / gap) * (solid + 0.3);
+      next.z = z + ((next.z - z) / gap) * (solid + 0.3);
+    }
   }
 }
 
@@ -5841,6 +6299,7 @@ const TALES = {
   pruned: ['Snip', 'The Creepwood closed in. Marrable the Pruner cut us out of it.'],
   bandits: ["The Ha'penny Toll", 'Three bandits, one stick, and a matter of apples.'],
   grubkins: ['Potatoes With Teeth', 'Grubkins came out of the grass for the apples.'],
+  wolves: ['Teeth Between the Trees', 'Wolves walked round us in the deep forest, and thought about it.'],
   swords: ['Four Short Swords', 'Wendle Clinker lent us iron, and some arithmetic.'],
   fight: ['Cutlery', "We stood our ground against Ha'penny Joss."],
   hermit: ['The Last Lit Window', 'Quill of Halfway knew the necklace, and knew my aunt.'],
@@ -6018,7 +6477,7 @@ class Game {
     if (this.mode !== 'title') {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
-          armed: Boolean(this.story.flags.swords), fighters: this.bandits.skirmish?.people ?? null,
+          armed: Boolean(this.story.flags.swords), fighters: this.bandits.skirmish?.people ?? this.wolves.guards,
           drawn: this.time - this.swungAt < SHEATHE, strike: clamp(1 - (this.time - this.swungAt) / SWING_TIME, 0, 1),
         } });
     }
@@ -6027,6 +6486,7 @@ class Game {
     this.creepwood.draw(batches, this.time, lamps);
     this.bandits.draw(batches, hero);
     this.grubkins.draw(batches);
+    this.wolves.draw(batches, renderer.dots, hero, night);
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
     if (necklace.moths > 0.05) lamps.push({ x: hero.x, y: hero.y + 1.2, z: hero.z, reach: 4 + necklace.moths * 7, color: [0.5, 0.55, 0.9].map((c) => c * necklace.moths) });
@@ -6088,7 +6548,7 @@ class Game {
     this.hud.update({ necklace, input });
     this.hud.hints(input, this.time < this.hintsUntil && !talking);
     this.sound.update(dt, {
-      river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: this.creepwood.dread,
+      river: riverDistance(hero.x, hero.z), height: hero.y, thresher: this.threshers.nearest(hero), dread: Math.max(this.creepwood.dread, this.wolves.threat),
       veil: necklace.veil, night: clock.isNight, calm: this.calmFor > 12 && this.creepwood.mood === 'quiet',
     });
     this.lastSave = (this.lastSave ?? 0) + dt;
@@ -6104,7 +6564,7 @@ class Game {
     const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
     this.chased = rode.chasing;
-    this.fear = damp(this.fear, rode.chasing ? 0.45 : 0, 2, dt);
+    this.fear = damp(this.fear, rode.chasing ? 0.45 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
     if (rode.sighted) this.#first('thresher', 'thresher');
     if (rode.balked) this.#first('river', 'balked');
@@ -6127,7 +6587,7 @@ class Game {
       this.#tell('fight');
     }
 
-    const grub = this.grubkins.update(dt, hero, { night: clock.isNight, apples: this.bag.count('apple'), hidden: necklace.worn, safe });
+    const grub = this.grubkins.update(dt, hero, { night: clock.isNight, apples: this.bag.count('apple'), hidden: necklace.worn, safe: safe || this.wolves.near });
     if (grub === 'seen') this.#first('grubkins', 'grubkins');
     if (grub === 'stole') {
       this.bag.take('apple');
@@ -6139,8 +6599,33 @@ class Game {
       this.sound.pick();
       this.#remark('squashed');
     }
-    const danger = rode.chasing || this.creepwood.mood !== 'quiet' || ['chasing', 'fighting'].includes(this.bandits.mood) || this.grubkins.pack.length;
-    this.calmFor = danger ? 0 : this.calmFor + dt;
+    const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || ['chasing', 'fighting'].includes(this.bandits.mood);
+    this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
+    this.calmFor = trouble || this.grubkins.pack.length || this.wolves.near ? 0 : this.calmFor + dt;
+  }
+
+  #meetWolves(dt, sense) {
+    const { party: { hero, friends }, story: { flags } } = this;
+    const pack = this.wolves.update(dt, hero, { ...sense, friends, hearts: this.hearts, vigour: this.weariness.vigour, armed: Boolean(flags.swords), fires: this.#fires() });
+    for (const { kind, x, z, near, delay } of pack.cries) this.sound[kind](near, this.#sideOf({ x, z }), delay);
+    if (pack.heard) this.#remark('howl');
+    if (pack.seen) {
+      this.#remark('wolves');
+      this.#tell('wolves');
+    }
+    if (pack.smelled && !flags.smelled) {
+      flags.smelled = true;
+      this.#remark('smelled');
+    }
+    if (pack.gone) this.#remark('wolvesGone');
+    if (pack.bite) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
+  }
+
+  /** Which side of you a sound comes from: -1 left, 1 right. */
+  #sideOf({ x, z }) {
+    const { hero } = this.party;
+    const right = ((x - hero.x) * Math.cos(this.camera.yaw) - (z - hero.z) * Math.sin(this.camera.yaw)) / Math.max(distance({ x, z }, hero), 1);
+    return clamp(right, -1, 1) * 0.8;
   }
 
   /** Soft ground. If you sink all the way, your friends pull you out, and that costs you. */
@@ -6160,10 +6645,7 @@ class Game {
   /** Hoofbeats, and what your friends make of them. */
   #hear(rode, safe) {
     const { hero, riding } = this.party;
-    for (const { x, z, gap } of rode.beats) {
-      const right = ((x - hero.x) * Math.cos(this.camera.yaw) - (z - hero.z) * Math.sin(this.camera.yaw)) / Math.max(gap, 1);
-      this.sound.hooves(1 - gap / HOOFBEATS, clamp(right, -1, 1) * 0.8);
-    }
+    for (const beat of rode.beats) this.sound.hooves(1 - beat.gap / HOOFBEATS, this.#sideOf(beat));
     if (safe || rode.chasing) return;
     if (rode.heard) this.#remark('hooves');
     if (rode.listens) this.#remark('listens');
@@ -6219,6 +6701,7 @@ class Game {
     this.sound.swish();
     if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight();
     bandits.skirmish?.strike();
+    this.wolves.strike();
     if (this.threshers.nearest(party.hero) < 5) this.#remark('strawSword');
     if (this.grubkins.strike(party.hero)) {
       this.bag.add('apple', 2);
@@ -6226,10 +6709,10 @@ class Game {
     }
   }
 
-  #hurt(from, force, ending) {
+  #hurt(from, force, ending, remark = 'hit') {
     this.party.dismount();
     this.party.knock(from.x, from.z, force);
-    if (this.#wound(ending)) this.#remark('hit');
+    if (this.#wound(ending)) this.#remark(remark);
   }
 
   /** You can take three. Returns false after the last. */
@@ -6247,6 +6730,7 @@ class Game {
     this.busy = true;
     await this.hud.fade(`${text} You wake where you last slept.`);
     this.threshers.scatter();
+    this.wolves.scatter();
     this.hearts = 3;
     this.bag.pockets.apple = Math.max(0, this.bag.pockets.apple - 2);
     this.necklace.worn = false;
@@ -6298,7 +6782,7 @@ class Game {
     const { camp, bag } = this;
     if (camp?.ready) {
       if (!camp.lit && bag.count('wood') >= FIREWOOD) offer(camp, 5, 'Light a fire', () => this.#lightFire());
-      offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
+      if (!this.wolves.near) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
     }
     if (!this.story.flags.together && !this.story.flags.fetched) offer(WAITING[0], 5, 'Talk to Brindle and Fig', () => this.#meetFriends());
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
@@ -6409,7 +6893,7 @@ class Game {
     const { hero } = this.party;
     return {
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), x: hero.x, chased: this.chased,
+      place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
 
@@ -6477,6 +6961,7 @@ class Game {
     const { hero } = this.party;
     this.wake = { x: hero.x, z: hero.z };
     this.threshers.scatter();
+    this.wolves.scatter();
     if (this.camp) this.camp.lit = false;
     this.save();
     await new Promise((done) => setTimeout(done, 1500));
@@ -6688,6 +7173,7 @@ class Game {
     this.bandits = new Bandits();
     this.grubkins = new Grubkins();
     this.mire = new Mire();
+    this.wolves = new Wolves((x, z) => this.#solidsNear(x, z));
     this.bag = new Bag();
     this.weariness = new Weariness();
     this.hunger = new Hunger();
@@ -6753,7 +7239,7 @@ class Game {
     for (const [name, shape] of Object.entries(SCENERY)) this.batches[name] = renderer.batch(shape, { castsShadow: !NO_SHADOW.has(name), scenery: true });
     const moving = { stalker: SCENERY.creep, loot: SCENERY.apples, campFire: SCENERY.campfire };
     for (const [name, figure] of Object.entries(FIGURES)) {
-      for (const part of ['body', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
+      for (const part of ['body', 'head', 'arm', 'leg']) if (figure[part]) moving[`${name}.${part}`] = figure[part];
     }
     Object.assign(moving, WEAPONS);
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
