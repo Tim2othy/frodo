@@ -1,0 +1,93 @@
+/** Puts the fixed things in the world: the town, the bridge, camps and landmarks. */
+
+import { TAU, placed } from '../core/math.js';
+import { BRIDGE, FALLS, height } from './land.js';
+import { HOME, LAMPS, TOWN_HUTS, placeById } from './places.js';
+
+const HUTS = ['hutA', 'hutB', 'hutC'];
+const LAMP_LIGHT = [1.5, 0.95, 0.45];
+const FIRE_LIGHT = [2.6, 1.2, 0.4];
+
+/**
+ * @returns {{solids: {x,z,solid}[], lights: object[], chimneys: object[], fires: object[]}}
+ *   lights with `night: true` only shine after dark
+ */
+export function furnish(batches) {
+  const solids = [];
+  const lights = [];
+  const chimneys = [];
+  const fires = [];
+  const put = (name, x, z, yaw = 0, size = 1, solid = 0, tall = size) => {
+    batches[name].add(placed(x, height(x, z), z, yaw, size, tall));
+    if (solid) solids.push({ x, z, solid });
+  };
+  const light = (x, z, up, reach, color, night = true) => lights.push({ x, y: height(x, z) + up, z, reach, color, night });
+  const fire = (x, z) => {
+    put('campfire', x, z, 0, 1, 0.7);
+    light(x, z, 0.9, 13, FIRE_LIGHT, false);
+    fires.push({ x, y: height(x, z) + 0.5, z });
+  };
+  const hut = (x, z, kind, size, yaw) => {
+    put(HUTS[kind], x, z, yaw, size, 2.95 * size);
+    const c = Math.cos(yaw) * size;
+    const s = Math.sin(yaw) * size;
+    chimneys.push({ x: x - 1.5 * c - 0.7 * s, y: height(x, z) + 4.5 * size, z: z + 1.5 * s - 0.7 * c });
+    light(x + Math.sin(yaw) * 3.6 * size, z + Math.cos(yaw) * 3.6 * size, 1.2, 7, LAMP_LIGHT);
+  };
+
+  // Puddlewick
+  for (const [x, z, kind, size] of TOWN_HUTS) hut(x, z, kind, size, Math.atan2(-x, -z));
+  put('homeWalls', HOME.x, HOME.z, HOME.door);
+  light(HOME.x, HOME.z, 1.3, 8, LAMP_LIGHT, false);
+  put('well', 0, 0, 0.5, 1, 1.15);
+  for (const [x, z] of LAMPS) {
+    put('lamp', x, z, x, 1, 0.2);
+    light(x, z, 2.2, 11, LAMP_LIGHT);
+  }
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * TAU;
+    const [x, z] = [Math.sin(a) * 60, Math.cos(a) * 60];
+    if (Math.abs(z) < 7 && x > 0) continue;
+    if (Math.abs(x) < 7) continue;
+    put('fence', x, z, a, 1.9);
+  }
+  put('bench', 5, -5, 2.4, 1, 0.8);
+
+  // The bridge
+  batches.bridge.add(placed(BRIDGE.x, 0, BRIDGE.z, BRIDGE.yaw));
+
+  // Five leaning rocks
+  const sitters = placeById('sitters');
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * TAU + 0.3;
+    put('sitter', sitters.x + Math.sin(a) * 7, sitters.z + Math.cos(a) * 7, a + Math.PI, 1 + (i % 3) * 0.2, 1);
+  }
+
+  // The falls
+  const foot = -0.2;
+  const top = height(FALLS.x - 5, FALLS.z);
+  batches.falls.add(placed(FALLS.x + 1.5, foot, FALLS.z, 0, 1, (top - foot) / 24.5));
+
+  // Ha'penny Camp
+  const camp = placeById('camp');
+  fire(camp.x, camp.z);
+  put('tent', camp.x - 4.5, camp.z + 2, 1.9, 1.1, 1.3);
+  put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
+
+  // Halfway Hut
+  const halfway = placeById('halfway');
+  hut(halfway.x, halfway.z, 1, 1, 0.2);
+  fire(halfway.x + 5.5, halfway.z + 4);
+
+  // Gull Bench looks west, over the sea
+  const bench = placeById('bench');
+  put('bench', bench.x, bench.z, -Math.PI / 2, 1, 0.8);
+
+  // Tinker's Door looks west, down the valley
+  const mine = placeById('mine');
+  put('mineDoor', mine.x + 4, mine.z, -Math.PI / 2, 1.2);
+  solids.push({ x: mine.x + 7.6, z: mine.z, solid: 4.2 }, { x: mine.x + 5.3, z: mine.z - 3.8, solid: 2 }, { x: mine.x + 5.3, z: mine.z + 3.8, solid: 2 });
+  light(mine.x + 2, mine.z, 2.2, 12, LAMP_LIGHT, false);
+
+  return { solids, lights, chimneys, fires };
+}

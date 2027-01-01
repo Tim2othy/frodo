@@ -1,0 +1,162 @@
+/** Trees, rocks and grass. Each square of land always grows the same things. */
+
+import { TAU, smoothstep } from '../core/math.js';
+import { createRng, hash2 } from '../core/rng.js';
+import { CREEPWOOD, TOWN, creep, desolation, ground, height, riverDistance, roadDistance, woodland } from './land.js';
+import { HOME, PLACES } from './places.js';
+
+const CELL = 64;
+const PATCH = 16;
+const PATCH_REACH = 3;
+
+const LEAVES = [[0.46, 0.60, 0.30], [0.62, 0.66, 0.30], [0.80, 0.55, 0.26], [0.74, 0.38, 0.28], [0.36, 0.52, 0.44]];
+const NEEDLES = [[0.24, 0.42, 0.36], [0.30, 0.47, 0.34], [0.22, 0.37, 0.40]];
+
+const clearings = PLACES.filter((p) => p.id !== 'creepwood' && p.id !== 'town');
+
+export class Scatter {
+  /** @param {Record<string, import('../gfx/gl.js').Batch>} batches by scenery name */
+  constructor(batches) {
+    this.batches = batches;
+    this.cells = new Map();
+    this.patches = new Map();
+    this.reach = 5;
+    this.grass = 1;
+  }
+
+  setDetail(reach, grass) {
+    Object.assign(this, { reach, grass, at: null, patchAt: null });
+  }
+
+  update(x, z) {
+    const at = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+    if (at !== this.at) this.#plantTrees(Math.floor(x / CELL), Math.floor(z / CELL));
+    this.at = at;
+    const patchAt = `${Math.floor(x / PATCH)},${Math.floor(z / PATCH)}`;
+    if (patchAt !== this.patchAt) this.#plantGrass(Math.floor(x / PATCH), Math.floor(z / PATCH));
+    this.patchAt = patchAt;
+  }
+
+  /** Things near a point, for collisions and picking apples. */
+  *near(x, z, reach = 4) {
+    const seen = new Set();
+    for (const [dx, dz] of [[-reach, -reach], [reach, -reach], [-reach, reach], [reach, reach]]) {
+      const key = [Math.floor((x + dx) / CELL), Math.floor((z + dz) / CELL)];
+      if (seen.has(`${key}`)) continue;
+      seen.add(`${key}`);
+      yield* this.#cell(...key);
+    }
+  }
+
+  #cell(cx, cz) {
+    const key = `${cx},${cz}`;
+    if (!this.cells.has(key)) {
+      if (this.cells.size > 900) this.cells.clear();
+      this.cells.set(key, growCell(cx, cz));
+    }
+    return this.cells.get(key);
+  }
+
+  #plantTrees(cx, cz) {
+    const names = ['round', 'apple', 'pine', 'dead', 'creep', 'roundFar', 'pineFar', 'bush', 'rock'];
+    for (const name of names) this.batches[name].clear();
+    for (let dz = -this.reach; dz <= this.reach; dz++) {
+      for (let dx = -this.reach; dx <= this.reach; dx++) {
+        const far = Math.hypot(dx, dz);
+        if (far > this.reach + 0.5) continue;
+        for (const item of this.#cell(cx + dx, cz + dz)) {
+          const simple = far > 2.3 ? { round: 'roundFar', apple: 'roundFar', pine: 'pineFar' }[item.name] : null;
+          if (far > 2.3 && item.name === 'bush') continue;
+          this.batches[simple ?? item.name].add(item.matrix, ...item.tint);
+        }
+      }
+    }
+  }
+
+  #plantGrass(px, pz) {
+    this.batches.tuft.clear();
+    this.batches.flower.clear();
+    for (let dz = -PATCH_REACH; dz <= PATCH_REACH; dz++) {
+      for (let dx = -PATCH_REACH; dx <= PATCH_REACH; dx++) {
+        const key = `${px + dx},${pz + dz}`;
+        if (!this.patches.has(key)) {
+          if (this.patches.size > 400) this.patches.clear();
+          this.patches.set(key, growPatch(px + dx, pz + dz));
+        }
+        const patch = this.patches.get(key);
+        for (const { name, matrix, tint } of patch.slice(0, patch.length * this.grass)) this.batches[name].add(matrix, ...tint);
+      }
+    }
+  }
+}
+
+function standing(x, y, z, yaw, size, tall) {
+  const c = Math.cos(yaw) * size;
+  const s = Math.sin(yaw) * size;
+  return [c, 0, s, x, 0, tall, 0, y, -s, 0, c, z];
+}
+
+function growCell(cx, cz) {
+  const rng = createRng(Math.floor(hash2(cx, cz, 77) * 4294967295));
+  const out = [];
+  for (let i = 0; i < 78; i++) {
+    const x = (cx + rng.next()) * CELL;
+    const z = (cz + rng.next()) * CELL;
+    const [roll, size, kind, yaw] = [rng.next(), rng.next(), rng.next(), rng.next() * TAU];
+    const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
+    if (fromTown < TOWN.radius + 4) continue;
+    const bare = desolation(x, z);
+    const woods = woodland(x, z);
+    const chance = Math.max(woods * 0.85, 0.075 * (1 - bare * 0.3), 0.05);
+    if (roll > chance) continue;
+    if (roadDistance(x, z) < 4.5 || riverDistance(x, z) < 19) continue;
+    if (clearings.some((p) => Math.hypot(x - p.x, z - p.z) < p.radius * 0.8)) continue;
+    const y = height(x, z);
+    if (y < 2 || y > 420) continue;
+    const haunted = Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) < CREEPWOOD.radius * 0.86;
+    const name = chooseKind({ kind, woods, bare, y, fromTown, haunted });
+    if (!name) continue;
+    const scale = { rock: 0.4 + size * size * 2.2, bush: 0.6 + size * 0.7 }[name] ?? 0.8 + size * 0.75;
+    const palette = name === 'pine' ? NEEDLES : LEAVES;
+    const leafy = ['round', 'apple', 'pine', 'bush'].includes(name);
+    const tint = leafy ? palette[Math.floor(hash2(i, cx, cz) * palette.length)] : [1, 1, 1];
+    out.push({
+      name, x, z, y, tint, id: `${cx},${cz},${i}`,
+      solid: { bush: 0, rock: scale * 0.8, creep: 0.6 * scale }[name] ?? 0.32 * scale,
+      matrix: standing(x, y - 0.1, z, yaw, scale, scale * (0.9 + hash2(cx, i, cz) * 0.35)),
+    });
+  }
+  return out;
+}
+
+function chooseKind({ kind, woods, bare, y, fromTown, haunted }) {
+  if (haunted) return kind < 0.72 ? 'creep' : kind < 0.9 ? 'dead' : 'rock';
+  if (y > 150) return kind < 0.5 ? 'rock' : y < 300 ? 'pine' : null;
+  if (kind < bare * 0.75) return kind < bare * 0.3 ? 'dead' : kind < bare * 0.62 ? 'rock' : 'bush';
+  if (woods > 0.4) return kind < 0.5 ? 'pine' : kind < 0.88 ? 'round' : 'bush';
+  if (fromTown < 420 && kind > 0.72) return 'apple';
+  return kind < 0.5 ? 'round' : kind < 0.62 ? 'pine' : kind < 0.9 ? 'bush' : 'rock';
+}
+
+function growPatch(px, pz) {
+  const rng = createRng(Math.floor(hash2(px, pz, 91) * 4294967295));
+  const out = [];
+  for (let i = 0; i < 95; i++) {
+    const x = (px + rng.next()) * PATCH;
+    const z = (pz + rng.next()) * PATCH;
+    const [size, yaw, pick] = [rng.next(), rng.next() * TAU, rng.next()];
+    const bare = desolation(x, z);
+    if (Math.hypot(x, z) < 15 || Math.hypot(x - HOME.x, z - HOME.z) < HOME.radius + 0.5 || roadDistance(x, z) < 2.6 || pick < bare * 0.55 + woodland(x, z) * 0.35) continue;
+    const y = ground(x, z);
+    if (y < 2.2 || y > 230) continue;
+    const flowering = pick > 0.95 && bare < 0.6;
+    const dry = smoothstep(0.2, 0.8, bare);
+    const shade = (0.85 + size * 0.3) * (1 - 0.6 * creep(x, z));
+    const tint = flowering
+      ? [[0.95, 0.9, 0.7], [0.85, 0.5, 0.6], [0.6, 0.62, 0.9]][Math.floor(size * 3)]
+      : [(0.5 + dry * 0.18) * shade, (0.64 - dry * 0.08) * shade, (0.29 + dry * 0.1) * shade];
+    const scale = 0.7 + size * 0.7;
+    out.push({ name: flowering ? 'flower' : 'tuft', tint, matrix: standing(x, y - 0.03, z, yaw, scale, scale) });
+  }
+  return out;
+}

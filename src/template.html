@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mothwander</title>
+<link rel="icon" href="data:,">
+<style>
+/* STYLE */
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div class="corner top-left">
+    <div id="dial"><i id="sun"></i></div>
+    <div><strong id="when"></strong><span id="day"></span></div>
+  </div>
+  <div class="corner bottom-left">
+    <div id="hearts" aria-label="Health"></div>
+    <div id="apples"></div>
+    <div id="breath"><i></i></div>
+  </div>
+  <div class="corner bottom-right">
+    <div id="charm">
+      <svg viewBox="0 0 60 60" aria-hidden="true">
+        <circle class="track" cx="30" cy="30" r="26"></circle>
+        <circle class="fill" cx="30" cy="30" r="26"></circle>
+        <path class="moth" d="M30 24c-4-7-13-8-15-4s1 10 7 11c-4 2-6 7-3 9s8-1 11-7c3 6 8 9 11 7s1-7-3-9c6-1 9-7 7-11s-11-3-15 4z"></path>
+      </svg>
+      <span id="charm-key"></span>
+    </div>
+  </div>
+  <div id="place"><strong></strong><span></span></div>
+  <div id="remark"></div>
+  <div id="prompt"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="dialogue" hidden>
+  <div class="speaker"></div>
+  <p class="line"></p>
+  <div class="choices"></div>
+  <div class="next" aria-hidden="true"></div>
+</div>
+
+<section id="map" hidden>
+  <canvas></canvas>
+  <aside><h2>Places</h2><ul id="places"></ul><h2>Tales</h2><ul id="tales"></ul></aside>
+  <p class="keys">Drag to move, scroll to zoom</p>
+</section>
+
+<section id="title" class="menu">
+  <h1>Mothwander</h1>
+  <p class="tagline">A necklace that hides you. Moths that don't.</p>
+  <div class="buttons">
+    <button id="continue" hidden>Continue</button>
+    <button id="new">Set out</button>
+  </div>
+  <p id="loading">Growing the world</p>
+</section>
+
+<section id="pause" class="menu" hidden>
+  <h2>Paused</h2>
+  <div class="buttons"><button id="resume">Back to the road</button><button id="home">Quit to title</button></div>
+  <div class="settings">
+    <label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+    <label>Detail <select id="detail"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <label>Pixels <select id="pixels"><option value="220">Chunky</option><option value="300">Medium</option><option value="420">Fine</option></select></label>
+  </div>
+  <h3>Keys</h3>
+  <div id="bindings"></div>
+  <button id="reset-keys" class="quiet">Reset keys</button>
+</section>
+
+<div id="fade"><p></p></div>
+<script type="module">
+/* SCRIPT */
+</script>
+</body>
+</html>

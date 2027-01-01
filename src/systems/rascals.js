@@ -1,0 +1,149 @@
+/** Small trouble: the Ha'penny bandits by the road, and grubkins after dark. */
+
+import { TAU, damp, dampAngle, distance } from '../core/math.js';
+import { STRIDE, poseFigure } from '../actors/figures.js';
+import { TOWN, creep, deepWater, ground } from '../world/land.js';
+import { placeById } from '../world/places.js';
+
+function walk(who, to, speed, dt) {
+  const gap = distance(who, to);
+  const step = Math.min(speed * dt, gap);
+  if (gap > 0.05) {
+    who.yaw = dampAngle(who.yaw, Math.atan2(to.x - who.x, to.z - who.z), 10, dt);
+    const [x, z] = [who.x + ((to.x - who.x) / gap) * step, who.z + ((to.z - who.z) / gap) * step];
+    if (!deepWater(x, z)) Object.assign(who, { x, z });
+  }
+  who.stride += step / STRIDE.folk;
+  who.swing = damp(who.swing, step > 0.001 ? 1 : 0, 10, dt);
+}
+
+export class Bandits {
+  /** waiting, talking, chasing, fleeing, friendly */
+  mood = 'waiting';
+  timer = 0;
+  wait = 0;
+
+  constructor() {
+    const camp = placeById('camp');
+    this.camp = camp;
+    this.gang = [0, 1, 2].map((i) => {
+      const a = i * 1.9 + 2.2;
+      const seat = { x: camp.x + Math.sin(a) * 2.3, z: camp.z + Math.cos(a) * 2.3 };
+      return { ...seat, seat, yaw: a + Math.PI, stride: 0, swing: 0 };
+    });
+  }
+
+  /** @returns {null|'stop'|'hit'} */
+  update(dt, hero, hidden) {
+    this.wait = Math.max(0, this.wait - dt);
+    const gap = distance(hero, this.camp);
+    if (gap > 160) {
+      if (this.mood === 'chasing' || this.mood === 'fleeing') this.#sitDown();
+      return null;
+    }
+    if (this.mood === 'waiting' && gap < 19 && !hidden) {
+      this.mood = 'talking';
+      return 'stop';
+    }
+    let news = null;
+    this.gang.forEach((bandit, i) => {
+      if (this.mood === 'chasing') {
+        walk(bandit, hidden ? bandit : hero, 6.1 + i * 0.35, dt);
+        if (!this.wait && !hidden && distance(bandit, hero) < 0.9) {
+          this.wait = 2;
+          news = 'hit';
+        }
+      } else if (this.mood === 'fleeing') {
+        const away = { x: bandit.x * 2 - hero.x, z: bandit.z * 2 - hero.z };
+        walk(bandit, away, 7.5, dt);
+      } else {
+        walk(bandit, bandit.seat, 3, dt);
+        if (distance(bandit, bandit.seat) < 0.2) bandit.yaw = dampAngle(bandit.yaw, Math.atan2((gap < 22 && !hidden ? hero : this.camp).x - bandit.x, (gap < 22 && !hidden ? hero : this.camp).z - bandit.z), 4, dt);
+      }
+    });
+    if (this.mood === 'chasing') {
+      this.timer += dt;
+      if (this.timer > 16 || gap > 75) this.#sitDown();
+    }
+    return news;
+  }
+
+  chase() {
+    this.mood = 'chasing';
+    this.timer = 0;
+  }
+
+  flee() {
+    this.mood = 'fleeing';
+  }
+
+  befriend() {
+    this.mood = 'friendly';
+  }
+
+  draw(batches, hero) {
+    if (distance(hero, this.camp) > 260) return;
+    for (const bandit of this.gang) poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12 });
+  }
+
+  #sitDown() {
+    this.mood = this.mood === 'fleeing' ? 'friendly' : 'waiting';
+    for (const bandit of this.gang) Object.assign(bandit, bandit.seat);
+    this.wait = 30;
+  }
+}
+
+export class Grubkins {
+  pack = [];
+  rest = 20;
+
+  /** @returns {null|'seen'|'stole'|'squashed'} */
+  update(dt, hero, { night, apples, hidden, safe }) {
+    this.rest -= dt;
+    const abroad = Math.hypot(hero.x - TOWN.x, hero.z - TOWN.z) > 120 && !safe && creep(hero.x, hero.z) < 0.1;
+    if (night && abroad && !this.pack.length && this.rest < 0) this.#spawn(hero);
+    let news = null;
+    for (const grub of this.pack) {
+      const gap = distance(grub, hero);
+      if (!grub.fleeing && hero.vy < -0.5 && gap < 0.8) {
+        grub.gone = true;
+        news = 'squashed';
+      } else if (!grub.fleeing && gap < 0.7 && hero.grounded) {
+        grub.fleeing = true;
+        if (apples > 0 && news !== 'stole') {
+          grub.loot = true;
+          news = 'stole';
+        }
+      } else if (gap < 14 && !this.noticed) {
+        this.noticed = true;
+        news ??= 'seen';
+      }
+      const shy = grub.fleeing || !night || safe;
+      const goal = shy ? { x: grub.x * 2 - hero.x, z: grub.z * 2 - hero.z } : hidden ? grub.home : hero;
+      walk(grub, goal, shy ? 6.6 : gap > 9 ? 3.6 : 2.5, dt);
+    }
+    this.pack = this.pack.filter((grub) => !grub.gone && distance(grub, hero) < 60);
+    if (!this.pack.length && this.noticed) {
+      this.noticed = false;
+      this.rest = 70;
+    }
+    return news;
+  }
+
+  draw(batches) {
+    for (const grub of this.pack) {
+      const y = ground(grub.x, grub.z);
+      poseFigure(batches, 'grubkin', { ...grub, y });
+      if (grub.loot) batches.loot.add([1, 0, 0, grub.x, 0, 1, 0, y + 0.66, 0, 0, 1, grub.z]);
+    }
+  }
+
+  #spawn(hero) {
+    const a = Math.random() * TAU;
+    this.pack = [0, 1, 2].map((i) => {
+      const home = { x: hero.x + Math.sin(a + i * 0.12) * (30 + i * 2), z: hero.z + Math.cos(a + i * 0.12) * (30 + i * 2) };
+      return { ...home, home, yaw: a, stride: i, swing: 0, size: 0.85 + i * 0.15 };
+    }).filter((grub) => ground(grub.x, grub.z) > 0.5);
+    this.rest = 60;
+  }
+}
