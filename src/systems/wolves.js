@@ -101,8 +101,8 @@ export class Wolves {
     if (this.mood === 'leaving' && !this.pack.length) this.mood = 'quiet';
     if (!sense.armed || !this.near) this.guards = null;
     else {
-      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, swing: 0 }));
-      for (const guard of this.guards) guard.swing = Math.max(0, guard.swing - dt * 2);
+      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, pose: { blow: 0 } }));
+      for (const { pose } of this.guards) if (pose.blow) pose.blow = pose.blow + dt * 2 < 1 ? pose.blow + dt * 2 : 0;
     }
     return news;
   }
@@ -110,7 +110,6 @@ export class Wolves {
   /** You swing your sword. Whatever comes within reach now thinks better of it. */
   strike() {
     this.parry = PARRY_SECONDS;
-    if (this.guards) this.guards[0].swing = 1;
   }
 
   /** Sends them all away at once. */
@@ -253,7 +252,7 @@ export class Wolves {
     } else if (wolf.mood === 'dart') {
       Object.assign(wolf, { goal: hero, speed: LOPE.run });
       if (gap < SWORD_REACH && wolf.met >= 0) {
-        if (this.guards?.[wolf.met + 1]) this.guards[wolf.met + 1].swing = 1;
+        if (this.guards?.[wolf.met + 1]) this.guards[wolf.met + 1].pose.blow = 0.4;
         this.#driveOff(wolf, news, hero);
       } else if (gap < BITE_REACH && Math.abs(hero.y - wolf.y) < 0.8) {
         news.bite = wolf;

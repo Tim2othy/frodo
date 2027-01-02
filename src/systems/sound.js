@@ -137,6 +137,8 @@ export class Sound {
   }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
+  /** A blow that lands on somebody. */
+  thwack() { this.#thud(700, 0.5, 0.08); this.#tone(150, 0.12, 0.1, 'triangle', 80); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
   chirp() { for (let i = 0; i < 4; i++) this.#tone(4300, 0.008, 0.04, 'sine', null, i * 0.07); }
 

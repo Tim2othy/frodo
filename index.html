@@ -370,7 +370,7 @@ function course(corners, more) {
 }
 
 // ---- core/input.js
-/** Keyboard and mouse, turned into named actions that can be rebound. */
+/** Keyboard and mouse, turned into named actions. Keys can be rebound, mouse buttons stay. */
 
 const KEYS_STORED_AT = 'mothwander.keys';
 const DOUBLE_TAP_MS = 320;
@@ -385,10 +385,17 @@ const ACTIONS = {
   jump: { label: 'Jump', keys: ['Space'] },
   run: { label: 'Run', keys: ['ShiftLeft', 'ShiftRight'] },
   interact: { label: 'Talk or use', keys: ['KeyE', 'Enter'] },
-  swing: { label: 'Swing sword', keys: ['KeyF'] },
+  swing: { label: 'Strike', keys: ['KeyF'], button: 0 },
+  block: { label: 'Block', keys: ['KeyR'], button: 2 },
   wheel: { label: 'Choices', keys: ['KeyQ'] },
   pause: { label: 'Pause', keys: ['Escape'] },
 };
+
+const BUTTONS = { 0: 'Left click', 2: 'Right click' };
+/** A click that moves the mouse further than this was meant to turn the camera. */
+const CLICK_SLIP = 6;
+
+const buttonCode = (button) => `Mouse${button}`;
 
 function keyName(code) {
   return code
@@ -429,6 +436,9 @@ class Input {
     this.dash = false;
     /** Set while the menu waits for a key. Receives the key's code. */
     this.capture = null;
+    /** Set while somebody is after you: the left button then works at once, and not only as a click. */
+    this.eager = false;
+    this.slip = 0;
 
     addEventListener('keydown', (event) => this.#onKeyDown(event));
     addEventListener('keyup', (event) => this.held.delete(event.code));
@@ -440,20 +450,37 @@ class Input {
     });
     dragSurface.addEventListener('pointermove', (event) => {
       if (!event.buttons) return;
+      this.slip += Math.abs(event.movementX) + Math.abs(event.movementY);
       this.drag.x += event.movementX;
       this.drag.y += event.movementY;
     });
+    // Pointer events tell only of the first of two buttons, mouse events of both.
+    dragSurface.addEventListener('mousedown', ({ button }) => {
+      this.slip = 0;
+      this.held.add(buttonCode(button));
+      if (this.eager) this.pressed.add(buttonCode(button));
+    });
+    addEventListener('mouseup', ({ button }) => {
+      const began = this.held.delete(buttonCode(button));
+      if (began && !this.eager && this.slip < CLICK_SLIP) this.pressed.add(buttonCode(button));
+    });
+    addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
   isHeld(action) {
-    return this.bindings[action].some((code) => this.held.has(code));
+    return this.#codes(action).some((code) => this.held.has(code));
   }
 
   /** True once per key press. Whoever asks first gets the press, so it never does two things. */
   wasPressed(action) {
-    const codes = this.bindings[action].filter((code) => this.pressed.has(code));
+    const codes = this.#codes(action).filter((code) => this.pressed.has(code));
     for (const code of codes) this.pressed.delete(code);
     return codes.length > 0;
+  }
+
+  #codes(action) {
+    const { button } = ACTIONS[action];
+    return button === undefined ? this.bindings[action] : [...this.bindings[action], buttonCode(button)];
   }
 
   /** Movement as `x` (right) and `y` (forward), at most 1 long. */
@@ -487,7 +514,13 @@ class Input {
   }
 
   label(action) {
-    return keyName(this.bindings[action][0]);
+    return this.names(action)[0];
+  }
+
+  /** Everything that does this, the mouse first. */
+  names(action) {
+    const { button } = ACTIONS[action];
+    return [...(button === undefined ? [] : [BUTTONS[button]]), ...new Set(this.bindings[action].map(keyName))];
   }
 
   /** Gives `action` one new key. An action that loses its only key gets the old one of `action`. */
@@ -2053,7 +2086,7 @@ const TROUBLE_SCENES = {
       { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [
         ['goblin', 'Food! Food that was not in a ditch first! Cross. Cross any time. Nib says so, and Nib is the one with the spoon.'],
       ] },
-      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Those are SHARP spoons. Why do they all have sharp spoons?']] },
+      { label: 'Draw your sword', effect: 'fightGoblins', when: (c) => c.flags.swords, lines: [['goblin', 'That is a SHARP spoon. Get the sticks! GET THE STICKS!']] },
       { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'They are running! That means it is GOOD food!']] },
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'It popped! The small one POPPED! Nobody stand where it was standing!']] },
     ],
@@ -2066,7 +2099,7 @@ const TROUBLE_SCENES = {
     ],
     choices: [
       { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [['goblin', 'Bread that has never been under a rock! Go through. Go through all you like.']] },
-      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Four sharp spoons! Nobody said four!']] },
+      { label: 'Draw your sword', effect: 'fightGoblins', when: (c) => c.flags.swords, lines: [['goblin', 'Sharp spoons! Nobody said anything about sharp spoons! Sticks, everybody!']] },
       { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'Running in OUR gap!']] },
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'The mountain ate it! Leave, leave, it is hungry!']] },
     ],
@@ -3157,29 +3190,43 @@ const FIGURES = {
 };
 
 /**
+ * One blow with the right hand, `p` from 0 to 1: drawn back, through at about 0.6, and home again.
+ * From above, or from the side if it is a `slash`. The whole upper body turns with it.
+ */
+function blowAt(p, slash) {
+  const back = smoothstep(0, 0.45, p) * (1 - smoothstep(0.5, 0.66, p));
+  const through = smoothstep(0.5, 0.66, p) * (1 - smoothstep(0.76, 1, p));
+  if (slash) return { lift: -1 - 0.55 * back - 0.5 * through, out: 0.22 + 1.1 * back - 0.8 * through, twist: 0.85 * back - 0.95 * through, bow: 0.12 * through };
+  return { lift: -1 - 1.9 * back + 0.55 * through, out: 0.22, twist: 0.45 * back - 0.4 * through, bow: -0.14 * back + 0.3 * through };
+}
+
+/**
  * Adds a walking figure to its batches.
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
- *   `strike` runs from 1 to 0 during one blow. `arms` are two pitches, for hands that hold something:
+ *   `blow` runs from 0 to 1 during one blow, which comes from the side if it is a `slash`. `guard` is how far the
+ *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1. `arms` are two pitches, for hands that hold something:
  *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
  * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0, arms = null, spread = 0.22, bow = 0 }) {
+function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
   size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
   const root = placed(x, y + bob, z, yaw, size);
-  const body = jointed(root, 0, 0, 0, swing * 0.1 + bow, Math.sin(stride) * 0.05 * swing);
+  const hit = blowAt(blow, slash);
+  const trunk = blow ? placed(x, y + bob, z, yaw + hit.twist, size) : root;
+  const body = jointed(trunk, 0, 0, 0, swing * 0.1 + bow + hit.bow - flinch * 0.4, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;
   const [sx, sy] = figure.shoulder;
   for (const side of [-1, 1]) {
     batches[`${name}.leg`].add(jointed(root, side * figure.stance, figure.hip, 0, seated ? -1.1 : side * step, seated ? side * 0.45 : 0), 1, 1, 1, alpha);
     const armed = side > 0 && weapon && drawn;
-    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
-    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * spread);
+    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? lerp(hit.lift, -1.5, guard) : guard ? lerp(-side * step * 0.9, -1.25, guard) : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
+    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * (armed ? lerp(hit.out, -0.5, guard) : spread));
     batches[`${name}.arm`].add(arm, 1, 1, 1, alpha);
-    if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, 1.25), 1, 1, 1, alpha);
+    if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, lerp(1.25, 0.35, guard), guard * 1.35), 1, 1, 1, alpha);
   }
   if (weapon && !drawn) batches[weapon].add(jointed(body, 0.16, 0.86, -0.24, 0, 2.55), 1, 1, 1, alpha);
   return { root, body };
@@ -3655,14 +3702,19 @@ class Party {
     this.riding = true;
   }
 
-  knock(fromX, fromZ, force) {
+  /** @param {number} [hop] how fast you go up. Without it you keep your feet. */
+  knock(fromX, fromZ, force, hop = 3) {
     const length = Math.hypot(this.hero.x - fromX, this.hero.z - fromZ) || 1;
     this.push = { x: ((this.hero.x - fromX) / length) * force, z: ((this.hero.z - fromZ) / length) * force };
-    this.hero.vy = 3;
+    if (!hop) return;
+    this.hero.vy = hop;
     this.hero.grounded = false;
   }
 
-  /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
+  /**
+   * @param {{armed:boolean, drawn:boolean, pose:object, facing:number|null, fighters:object[]|null}} arms who has a sword
+   *   out, how you hold yours, which way you turn in a fight, and how it goes for your friends
+   */
   draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
     const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
@@ -3672,8 +3724,8 @@ class Party {
       if (!this.riding) {
         const down = fighter && fighter.health <= 0;
         poseFigure(batches, rider.name, {
-          ...rider, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
-          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), strike: fighter?.swing ?? (i ? 0 : arms.strike),
+          ...rider, yaw: i ? rider.yaw : arms.facing ?? rider.yaw, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
+          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
         });
         return;
       }
@@ -6442,99 +6494,230 @@ function strideTo(who, goal, speed, dt, { allows, solidsNear, girth, stride }) {
   who.swing = damp(who.swing, clamp(moved / Math.max(dt, 0.001) / 3.5, 0, 1), 9, dt);
 }
 
+// ---- systems/guard.js
+/** Holding a sword or a stick up against blows. The arm behind it tires. */
+
+
+/** The first block always works. Each one after it makes the next less sure, by less and less, down to `least`. */
+const SURE = { least: 0.7, tiring: 0.82 };
+/** Seconds after which a block no longer weighs on your arm. */
+const RESTED = 60;
+
+class Guard {
+  up = false;
+  /** How far up it is drawn, from 0 to 1. */
+  shown = 0;
+  #blocks = [];
+
+  /** How likely the next block is to work. */
+  get chance() {
+    return SURE.least + (1 - SURE.least) * SURE.tiring ** this.#blocks.length;
+  }
+
+  update(dt) {
+    this.shown = damp(this.shown, this.up ? 1 : 0, 18, dt);
+    this.#blocks = this.#blocks.map((age) => age + dt).filter((age) => age < RESTED);
+  }
+
+  /** @param {number} weight how many blocks a blow counts for @returns {boolean} whether it was stopped */
+  stops(weight = 1) {
+    if (!this.up) return false;
+    const stopped = Math.random() < this.chance;
+    for (let i = 0; i < weight; i++) this.#blocks.push(0);
+    return stopped;
+  }
+}
+
 // ---- systems/skirmish.js
 /**
- * A fight, settled by numbers. Everyone picks a foe nobody else has yet, and wears them
- * down. One bandit is a little stronger than one of you, so alone you lose, and four of
- * you beat three. Other gangs bring their own strength.
+ * A fight, blow by blow. A blow is drawn back, and lands a moment later on whoever is still in
+ * reach and has no guard up. You strike and block yourself. Everyone else picks a foe nobody
+ * else has yet, and only one at a time goes for the same person.
  */
 
 
-/** Damage per second, and how much someone can take. */
-const OURS = { force: 1, health: 10 };
-const THEIRS = { force: 1.15, health: 11.5 };
-const ARMS_LENGTH = 1.9;
-const SWING_SECONDS = 0.5;
-/** How much harder you hit while you swing your sword yourself, and how long one press counts. */
-const EFFORT = 1.5;
-const EFFORT_SECONDS = 0.8;
+/**
+ * `force` is what one blow takes from the `health` of whoever it hits, and `every` the seconds from
+ * one to the next. `wind` is how long it is drawn back, `wary` how often they raise their guard
+ * afterwards, and `weight` how many blocks it takes out of an arm.
+ */
+const USUAL = { reach: 1.9, wind: 0.6, wary: 0.35, weight: 1, effort: 1, fickle: false };
+const FRIEND = { ...USUAL, force: 1.7, health: 10, every: 1.7, wind: 0.45 };
+const BANDIT = { force: 1.9, health: 11.5, every: 1.6, wary: 0.5 };
+const YOU = { ...FRIEND, force: 1.2 };
+/** Seconds your own blow takes, and the share of any blow that is over when it lands. */
+const SWING_TIME = 0.5;
+const LANDS = 0.62;
+const FOLLOW_THROUGH = 0.3;
+/** You can be this much further away when it lands than when it began. */
+const STRETCH = 0.35;
+/** Seconds a guard stays up, and how long a stopped blow throws off whoever struck it. */
+const GUARD_SECONDS = { least: 0.6, more: 0.8 };
+const THROWN_OFF = 0.6;
 /** You take a wound each time this much of your health is gone. */
-const WOUND = OURS.health / 3;
+const WOUND = YOU.health / 3;
+/** Radians between two who stand around the same foe. */
+const ELBOW_ROOM = 0.75;
 
-/** What a gang may do differently: how far they reach, how often they strike, and how much your own effort tells on them. */
-const USUAL = { reach: ARMS_LENGTH, every: SWING_SECONDS, effort: EFFORT, fickle: false };
+const noNews = () => ({ parried: false, struck: false, blocked: null, hitBy: null });
 
-const fighter = (body, { health }, i) => ({ body, health, foe: null, swing: 0, next: i * 0.17 });
+class Fighter {
+  foe = null;
+  winding = false;
+  /** Seconds since the last blow landed. */
+  since = 9;
+  /** Every other blow comes from the side. */
+  slash = false;
+  /** From 1 to 0 after being hit. */
+  flinch = 0;
+  guarding = 0;
+
+  constructor(body, kind, guard = new Guard()) {
+    Object.assign(this, { body, kind, guard, health: kind.health, next: kind.wind + Math.random() * kind.every });
+  }
+
+  get up() {
+    return this.health > 0;
+  }
+
+  /** How far through a blow, from 0 to 1. 0 between blows. */
+  get blow() {
+    if (this.winding) return clamp(1 - this.next / this.kind.wind, 0.01, 1) * LANDS;
+    return this.since < FOLLOW_THROUGH ? LANDS + (1 - LANDS) * (this.since / FOLLOW_THROUGH) : 0;
+  }
+
+  /** What `poseFigure` needs to draw all this. */
+  get pose() {
+    return { blow: this.up ? this.blow : 0, slash: this.slash, guard: this.up ? this.guard.shown : 0, flinch: this.flinch };
+  }
+}
 
 class Skirmish {
+  #news = noNews();
+
   /**
-   * @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang
-   * @param {{force:number, health:number, reach?:number, every?:number, effort?:number, fickle?:boolean}} might
-   *   of each in the gang. One that is `fickle` turns on somebody else after every blow.
+   * @param {{x,z}[]} people you first, then your friends @param {{x,z}[]} gang @param {Guard} guard yours
+   * @param {object} might what is different about each in the gang, see `USUAL`. `effort` is how much
+   *   more your own blows count. One that is `fickle` turns on somebody else after every blow.
    */
-  constructor(people, gang, might = THEIRS) {
+  constructor(people, gang, guard, might = BANDIT) {
     this.might = { ...USUAL, ...might };
-    this.people = people.map((body, i) => fighter(body, OURS, i));
-    this.gang = gang.map((body, i) => fighter(body, might, i));
+    this.people = people.map((body, i) => new Fighter(body, { ...(i ? FRIEND : YOU), reach: this.might.reach }, i ? undefined : guard));
+    this.gang = gang.map((body) => new Fighter(body, this.might));
     this.wounds = 0;
-    this.effort = 0;
   }
 
   get won() {
-    return this.gang.every((one) => one.health <= 0);
+    return this.gang.every((one) => !one.up);
+  }
+
+  /** What happened since you last asked. `blocked` is who struck your guard, `hitBy` who hit you. */
+  takeNews() {
+    const news = this.#news;
+    this.#news = noNews();
+    return news;
   }
 
   /** Who this one fights. Foes that nobody is busy with come first, then close ones. */
   foeOf(one) {
-    if (one.health > 0 && one.foe?.health > 0) return one.foe;
-    const [mates, foes] = this.people.includes(one) ? [this.people, this.gang] : [this.gang, this.people];
-    const cost = (foe) => distance(foe.body, one.body) + 6 * mates.filter((mate) => mate !== one && mate.health > 0 && mate.foe === foe).length;
-    one.foe = foes.filter((foe) => foe.health > 0).sort((a, b) => cost(a) - cost(b))[0] ?? null;
+    if (one.up && one.foe?.up) return one.foe;
+    const [mates, foes] = this.#sides(one);
+    const cost = (foe) => distance(foe.body, one.body) + 6 * mates.filter((mate) => mate !== one && mate.up && mate.foe === foe).length;
+    one.foe = foes.filter((foe) => foe.up).sort((a, b) => cost(a) - cost(b))[0] ?? null;
     return one.foe;
   }
 
-  /** You put your back into it. */
-  strike() {
-    this.effort = EFFORT_SECONDS;
+  /** Where to stand, `length` away from the foe and not in front of anybody else. */
+  footing(one, length) {
+    const foe = this.foeOf(one);
+    if (!foe) return one.body;
+    const around = (who) => Math.atan2(who.body.x - foe.body.x, who.body.z - foe.body.z);
+    let a = around(one);
+    for (const mate of this.#sides(one)[0]) {
+      if (mate === one || !mate.up || mate.foe !== foe) continue;
+      const apart = Math.atan2(Math.sin(a - around(mate)), Math.cos(a - around(mate)));
+      if (Math.abs(apart) < ELBOW_ROOM) a += (apart < 0 ? -1 : 1) * (ELBOW_ROOM - Math.abs(apart)) * 0.5;
+    }
+    return { x: foe.body.x + Math.sin(a) * length, z: foe.body.z + Math.cos(a) * length };
   }
 
-  /** @returns {{clash:boolean, wounded:boolean}} */
+  /** Whom you turn to: whoever is about to hit you, or else the closest. */
+  facing() {
+    const [you] = this.people;
+    const close = this.gang.filter((one) => one.up).sort((a, b) => distance(a.body, you.body) - distance(b.body, you.body));
+    return (close.find((one) => one.winding && one.foe === you) ?? close[0])?.body ?? null;
+  }
+
+  /** You strike. It lands in a moment. */
+  strike() {
+    Object.assign(this.people[0], { winding: true, next: SWING_TIME * LANDS });
+  }
+
+  /** @returns {{wounded:boolean}} */
   update(dt) {
-    const news = { clash: false, wounded: false };
-    this.effort = Math.max(0, this.effort - dt);
+    const [you] = this.people;
     for (const one of [...this.people, ...this.gang]) {
-      one.swing = Math.max(0, one.swing - dt / SWING_SECONDS);
-      if (one.health <= 0) continue;
-      one.next -= dt;
-      if (one.next > 0) continue;
-      const theirs = this.gang.includes(one);
-      one.next = theirs ? this.might.every : SWING_SECONDS;
-      const landed = this.#land(one, (theirs ? this.might.force : OURS.force) * one.next);
-      if (theirs && this.might.fickle) one.foe = this.#anyone(one.foe);
-      if (!landed) continue;
-      one.swing = 1;
-      news.clash = true;
+      one.since += dt;
+      one.flinch = damp(one.flinch, 0, 6, dt);
+      // Yours is looked after in src/game.js: you can hold it up without a fight.
+      if (one !== you) {
+        one.guarding = Math.max(0, one.guarding - dt);
+        one.guard.up = one.up && one.guarding > 0;
+        one.guard.update(dt);
+      }
+      if (!one.up) one.winding = false;
+      else if (one === you ? one.winding : one.winding || this.#begins(one, dt)) {
+        one.next -= dt;
+        if (one.next <= 0) this.#land(one);
+      }
     }
-    const wounds = Math.floor((OURS.health - this.people[0].health) / WOUND + 0.001);
-    news.wounded = wounds > this.wounds;
+    const wounds = Math.floor((YOU.health - you.health) / WOUND + 0.001);
+    const wounded = wounds > this.wounds;
     this.wounds = wounds;
-    return news;
+    return { wounded };
+  }
+
+  /** True once this one draws back for a blow: rested, in reach, and nobody else is at it. */
+  #begins(one, dt) {
+    const foe = this.foeOf(one);
+    one.next = Math.max(one.next - dt, one.kind.wind);
+    if (!foe || one.next > one.kind.wind || one.guarding || distance(foe.body, one.body) > one.kind.reach) return false;
+    if (this.#sides(one)[0].some((mate) => mate.winding && mate.foe === foe && mate !== this.people[0])) return false;
+    Object.assign(one, { winding: true, slash: Math.random() < 0.5 });
+    return true;
+  }
+
+  #land(one) {
+    const { kind } = one;
+    const [you] = this.people;
+    // You hit whoever is closest.
+    if (one === you) one.foe = this.gang.filter((foe) => foe.up).sort((a, b) => distance(a.body, one.body) - distance(b.body, one.body))[0] ?? null;
+    const { foe } = one;
+    Object.assign(one, { winding: false, since: 0, next: kind.every * (0.8 + Math.random() * 0.4) });
+    if (one !== you && Math.random() < kind.wary) one.guarding = GUARD_SECONDS.least + Math.random() * GUARD_SECONDS.more;
+    if (kind.fickle) one.foe = this.#anyone(foe);
+    if (!foe?.up || distance(foe.body, one.body) > kind.reach + STRETCH) return;
+    if (foe.guard.stops(kind.weight)) {
+      one.next += THROWN_OFF;
+      this.#news.parried = true;
+      if (foe === you) this.#news.blocked = one.body;
+      return;
+    }
+    foe.health -= kind.force * (one === you ? this.might.effort : 1);
+    foe.flinch = 1;
+    this.#news.struck = true;
+    if (foe === you) this.#news.hitBy = one.body;
+  }
+
+  #sides(one) {
+    return this.people.includes(one) ? [this.people, this.gang] : [this.gang, this.people];
   }
 
   /** Somebody else who still stands, if there is anybody. */
   #anyone(last) {
-    const up = this.people.filter((one) => one.health > 0);
+    const up = this.people.filter((one) => one.up);
     const others = up.filter((one) => one !== last);
     return others[Math.floor(Math.random() * others.length)] ?? up[0] ?? null;
-  }
-
-  #land(one, harm) {
-    // You choose your foe by where you stand.
-    if (one === this.people[0]) one.foe = this.gang.filter((foe) => foe.health > 0).sort((a, b) => distance(a.body, one.body) - distance(b.body, one.body))[0] ?? null;
-    const foe = this.foeOf(one);
-    if (!foe || distance(foe.body, one.body) > this.might.reach) return false;
-    foe.health -= harm * (one === this.people[0] && this.effort ? this.might.effort : 1);
-    return true;
   }
 }
 
@@ -6542,7 +6725,8 @@ class Skirmish {
 /**
  * The six goblins of Gnawbone Hollow, beside a bridge over the Mickle. They sleep by day, all in
  * a heap, and not deeply. Awake they are quick, nosy and weak: they want what is in your bag far
- * more than they want you. Swords and fire put them off, and three things to eat make friends.
+ * more than they want you, until you carry a sword: then they come with sticks. Fire puts them off,
+ * and three things to eat make friends.
  */
 
 
@@ -6573,8 +6757,7 @@ const NASTY = 1 / 10;
 const BORED = 9;
 /** A sword swung this close makes them jump. */
 const STARTLE = 3.6;
-/** In a fight with four of you. Alone you only make them jump. */
-const GOBLIN_MIGHT = { force: 0.25, health: 3 };
+const GOBLIN_MIGHT = { force: 0.8, health: 4, every: 1.9, wind: 0.5, wary: 0.15 };
 /** What they ask for the bridge. */
 const GOBLIN_PRICE = 3;
 
@@ -6649,10 +6832,10 @@ class Goblins {
    * @param {{night:boolean, hidden:boolean, pace:string, riding:boolean, thicket:boolean, vigour:number, things:string[], bites:number, fires:{x,z}[]}} sense
    *   `things` is all you carry, one by one, `bites` how much of it is food, and `fires` are those of your own camp
    * @returns {{cries:{kind:string,x,z,near:number}[], remark:string|null, hail:boolean, stole:string|null, pinch:object|null, hit:object|null,
-   *   clash:boolean, wounded:boolean, won:boolean}} `hail` is true when one of them wants a word with you
+   *   wounded:boolean, won:boolean}} `hail` is true when one of them wants a word with you
    */
   update(dt, hero, sense) {
-    const news = { cries: [], remark: null, hail: false, stole: null, pinch: null, hit: null, clash: false, wounded: false, won: false };
+    const news = { cries: [], remark: null, hail: false, stole: null, pinch: null, hit: null, wounded: false, won: false };
     const gap = distance(hero, this.camp);
     if (gap > GOBLIN_FAR) {
       if (this.mood !== 'asleep' || this.seen) this.#settle();
@@ -6687,9 +6870,9 @@ class Goblins {
     Object.assign(this, { mood: 'chasing', timer: 0, lost: 0, pinches: 0, refused: true });
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(people) {
-    Object.assign(this, { mood: 'fighting', timer: 0, skirmish: new Skirmish(people, this.gang, GOBLIN_MIGHT) });
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(people, guard) {
+    Object.assign(this, { mood: 'fighting', timer: 0, skirmish: new Skirmish(people, this.gang, guard, GOBLIN_MIGHT) });
   }
 
   /** From now on you may pass. */
@@ -6713,7 +6896,10 @@ class Goblins {
     this.gang.forEach((goblin, i) => {
       const { look, x, y, z, size } = goblin;
       if (this.mood === 'asleep') poseSleeper(batches, look, { ...goblin, breath: Math.sin(this.breath * 2.1 + i * 1.3) });
-      else poseFigure(batches, look, { ...goblin, wave: this.mood === 'talking' && i === this.lead ? this.timer + 1 : 0 });
+      else poseFigure(batches, look, {
+        ...goblin, wave: this.mood === 'talking' && i === this.lead ? this.timer + 1 : 0,
+        weapon: this.skirmish && 'stick', drawn: true, ...this.skirmish?.gang[i].pose,
+      });
       if (goblin.loaded) batches.bundle.add([size, 0, 0, x, 0, size, 0, y + 1.02 * size, 0, 0, size, z]);
     });
   }
@@ -6819,7 +7005,10 @@ class Goblins {
     for (const one of skirmish.gang) {
       const foe = skirmish.foeOf(one)?.body ?? hero;
       if (one.health <= 0) this.#go(one.body, this.#awayFrom(one.body, hero), GOBLIN_PACE.flee, dt);
-      else this.#go(one.body, foe, distance(one.body, foe) > 1.2 ? SCAMPER[3] : 0, dt, foe);
+      else {
+        const spot = skirmish.footing(one, 1.1);
+        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[3] : 0, dt, foe);
+      }
     }
     if (skirmish.won) {
       this.skirmish = null;
@@ -7276,7 +7465,7 @@ class Bandits {
     });
   }
 
-  /** @returns {null|'stop'|'hit'|'clash'|'wounded'|'won'} */
+  /** @returns {null|'stop'|'hit'|'wounded'|'won'} */
   update(dt, hero, hidden) {
     this.wait = Math.max(0, this.wait - dt);
     const gap = distance(hero, this.camp);
@@ -7317,23 +7506,25 @@ class Bandits {
     this.timer = 0;
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(people) {
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(people, guard) {
     this.mood = 'fighting';
-    this.skirmish = new Skirmish(people, this.gang);
+    this.skirmish = new Skirmish(people, this.gang, guard);
   }
 
   #fight(dt, hero, gap) {
     const { skirmish } = this;
-    const { clash, wounded } = skirmish.update(dt);
+    const { wounded } = skirmish.update(dt);
     for (const one of skirmish.gang) {
       const foe = skirmish.foeOf(one)?.body ?? hero;
       const beaten = one.health <= 0;
       if (beaten) walk(one.body, { x: one.body.x * 2 - hero.x, z: one.body.z * 2 - hero.z }, 6.5, dt);
-      else if (distance(one.body, foe) > 1.25) walk(one.body, foe, 4.4, dt);
       else {
-        one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 9, dt);
-        one.body.swing = damp(one.body.swing, 0, 8, dt);
+        const spot = skirmish.footing(one, 1.25);
+        if (distance(one.body, spot) > 0.3) walk(one.body, spot, 4.4, dt);
+        else one.body.swing = damp(one.body.swing, 0, 8, dt);
+        // Close by they never take their eyes off you, even on the way round.
+        if (distance(one.body, foe) < 4) one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 18, dt);
       }
     }
     if (skirmish.won) {
@@ -7342,7 +7533,7 @@ class Bandits {
       return 'won';
     }
     if (gap > 60) this.#sitDown();
-    return wounded ? 'wounded' : clash ? 'clash' : null;
+    return wounded ? 'wounded' : null;
   }
 
   flee() {
@@ -7361,8 +7552,7 @@ class Bandits {
   draw(batches, hero) {
     if (distance(hero, this.camp) > 260) return;
     this.gang.forEach((bandit, i) => {
-      const strike = this.skirmish?.gang[i].swing ?? 0;
-      poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12, weapon: 'stick', drawn: this.mood === 'fighting' || this.mood === 'chasing', strike });
+      poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12, weapon: 'stick', drawn: this.mood === 'fighting' || this.mood === 'chasing', ...this.skirmish?.gang[i].pose });
     });
   }
 
@@ -7610,6 +7800,8 @@ class Sound {
   }
   snip() { [0, 0.28, 0.5].forEach((t) => { this.#thud(5200, 0.5, 0.05, t); this.#tone(2300, 0.09, 0.12, 'square', 1500, t); }); }
   swish() { this.#thud(2600, 0.16, 0.09); }
+  /** A blow that lands on somebody. */
+  thwack() { this.#thud(700, 0.5, 0.08); this.#tone(150, 0.12, 0.1, 'triangle', 80); }
   clash() { this.#tone(1500 + Math.random() * 500, 0.035, 0.12, 'square', 900); this.#thud(3200, 0.25, 0.05); }
   chirp() { for (let i = 0; i < 4; i++) this.#tone(4300, 0.008, 0.04, 'sine', null, i * 0.07); }
 
@@ -8086,8 +8278,8 @@ const FULL_HOURS = 24;
 /** You can hand it something from this far. */
 const TOSS = 8;
 const PONY_FRIGHT = 12;
-/** In a fight. Four of you win it, just, if you help. */
-const TROLL_MIGHT = { force: 1.7, health: 93, reach: 3, every: 1.6, effort: 3, fickle: true };
+/** In a fight. Four of you win it if you help. Its fists shake your arm more than a stick does. */
+const TROLL_MIGHT = { force: 2.8, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true };
 const FIGHT_LOST = 45;
 const TROLL_GIRTH = 0.75;
 const TROLL_STRIDE = 0.8;
@@ -8181,10 +8373,10 @@ class Trolls {
     return this.trolls.find((troll) => troll.mood === 'hunting' && distance(troll, hero) < 7) ?? null;
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(troll, people) {
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(troll, people, guard) {
     Object.assign(troll, { mood: 'fighting', timer: 0, blow: null });
-    this.skirmish = new Skirmish(people, [troll], TROLL_MIGHT);
+    this.skirmish = new Skirmish(people, [troll], guard, TROLL_MIGHT);
   }
 
   /** Ends any chase or fight, and sends all of them to bed. */
@@ -8318,9 +8510,8 @@ class Trolls {
     const { skirmish } = this;
     const [me] = skirmish.gang;
     const foe = skirmish.foeOf(me)?.body ?? hero;
-    const blows = me.swing;
     Object.assign(news, skirmish.update(dt));
-    if (me.swing > blows) {
+    if (me.since === 0) {
       Object.assign(troll, { raise: 0, bent: 1 });
       this.#cry(news, 'stomp', troll, gap, 1.6);
     }
@@ -8398,7 +8589,7 @@ class Trolls {
     troll.munch = damp(troll.munch, mood === 'eating' && timer > 1 ? 0.75 + 0.25 * Math.sin(timer * 5) : 0, 8, dt);
     troll.bent = damp(troll.bent, 0, 2.2, dt);
     if (mood === 'asleep') troll.swing = 0;
-    const next = mood === 'fighting' ? this.skirmish?.gang[0].next ?? 9 : troll.blow === 'raise' ? BLOW.raise - timer : 9;
+    const next = mood === 'fighting' ? (this.skirmish?.gang[0].winding ? this.skirmish.gang[0].next : 9) : troll.blow === 'raise' ? BLOW.raise - timer : 9;
     troll.raise = next < BLOW.raise ? smoothstep(0, 0.5, 1 - next / BLOW.raise) : damp(troll.raise, 0, 20, dt);
   }
 
@@ -8955,8 +9146,8 @@ class Wolves {
     if (this.mood === 'leaving' && !this.pack.length) this.mood = 'quiet';
     if (!sense.armed || !this.near) this.guards = null;
     else {
-      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, swing: 0 }));
-      for (const guard of this.guards) guard.swing = Math.max(0, guard.swing - dt * 2);
+      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, pose: { blow: 0 } }));
+      for (const { pose } of this.guards) if (pose.blow) pose.blow = pose.blow + dt * 2 < 1 ? pose.blow + dt * 2 : 0;
     }
     return news;
   }
@@ -8964,7 +9155,6 @@ class Wolves {
   /** You swing your sword. Whatever comes within reach now thinks better of it. */
   strike() {
     this.parry = PARRY_SECONDS;
-    if (this.guards) this.guards[0].swing = 1;
   }
 
   /** Sends them all away at once. */
@@ -9107,7 +9297,7 @@ class Wolves {
     } else if (wolf.mood === 'dart') {
       Object.assign(wolf, { goal: hero, speed: LOPE.run });
       if (gap < SWORD_REACH && wolf.met >= 0) {
-        if (this.guards?.[wolf.met + 1]) this.guards[wolf.met + 1].swing = 1;
+        if (this.guards?.[wolf.met + 1]) this.guards[wolf.met + 1].pose.blow = 0.4;
         this.#driveOff(wolf, news, hero);
       } else if (gap < BITE_REACH && Math.abs(hero.y - wolf.y) < 0.8) {
         news.bite = wolf;
@@ -9254,7 +9444,7 @@ class Hud {
     const value = visible ? `on ${armed}` : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Talk', input.label('interact')], ...(armed ? [['Sword', input.label('swing')]] : []), ['Choices', input.label('wheel')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Talk', input.label('interact')], ...(armed ? [['Strike', input.label('swing')], ['Block', input.label('block')]] : []), ['Choices', input.label('wheel')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
@@ -9535,7 +9725,7 @@ class Menus {
   #listKeys() {
     $('#bindings').replaceChildren(...Object.entries(ACTIONS).map(([action, { label }]) => {
       const button = element('button', label);
-      const key = element('kbd', [...new Set(this.input.bindings[action].map(keyName))].slice(0, 2).join(' / '));
+      const key = element('kbd', this.input.names(action).slice(0, 2).join(' / '));
       button.append(key);
       button.addEventListener('click', () => {
         key.textContent = 'press a key';
@@ -15155,7 +15345,12 @@ const CAVERN = { radius: 3.6 };
 const TORCH_SECONDS = 180;
 /** Until your friends have joined you, ponies further away than this are not worth calling. */
 const PONIES_APART = 60;
-const SWING_TIME = 0.5;
+/** A click this long before you can strike again still counts. */
+const EARLY_CLICK = 0.3;
+/** With swords out, nobody who is after you gets closer than this without a fight. */
+const DRAW_AT = 5;
+/** How many blocks a troll's fists count for. */
+const FISTS = 3;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
 /** How long each loading frame may take. */
@@ -15168,15 +15363,6 @@ function newHunch() {
   const a = Math.random() * TAU;
   const off = Math.sqrt(Math.random()) * HUNCH.off;
   return [Math.round(Math.sin(a) * off), Math.round(Math.cos(a) * off)];
-}
-
-/** Where a friend stands to fight: an arm's length from the foe, or where they are if they are down. */
-function besideFoe({ body, health }, foe, length) {
-  const { x, z, yaw } = body;
-  if (!foe || health <= 0) return { x, z, yaw, pace: 0 };
-  const gap = distance(body, foe.body) || 1;
-  const share = Math.max(0, gap - length) / gap;
-  return { x: x + (foe.body.x - x) * share, z: z + (foe.body.z - z) * share, yaw: Math.atan2(foe.body.x - x, foe.body.z - z), pace: 5.5 };
 }
 
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
@@ -15339,7 +15525,8 @@ class Game {
       party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
         arms: {
           armed: Boolean(this.story.flags.swords), fighters: this.skirmish?.people ?? this.wolves.guards,
-          drawn: this.time - this.swungAt < SHEATHE, strike: clamp(1 - (this.time - this.swungAt) / SWING_TIME, 0, 1),
+          drawn: this.time - this.swungAt < SHEATHE || this.guard.shown > 0.05, facing: this.facing,
+          pose: { blow: this.swinging ? (this.time - this.swungAt) / SWING_TIME : 0, slash: this.slash, guard: this.guard.shown, flinch: this.skirmish?.people[0].flinch ?? 0 },
         } });
     }
     this.#drawFolk();
@@ -15377,6 +15564,10 @@ class Game {
     return this.bandits.skirmish ?? this.goblins.skirmish ?? this.gapGoblins.skirmish ?? this.trolls.skirmish;
   }
 
+  get swinging() {
+    return this.time - this.swungAt < SWING_TIME;
+  }
+
   /** The two lots of goblins. */
   get bands() {
     return [this.goblins, this.gapGoblins];
@@ -15408,7 +15599,7 @@ class Game {
       this.torch -= dt;
       if (this.torch <= 0) this.#remark('torchOut');
     }
-    if (free && input.wasPressed('swing')) this.#swing();
+    this.#wield(dt, free);
     const wasUp = !hero.grounded;
     const jump = free && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
@@ -15420,7 +15611,8 @@ class Game {
     const way = free ? input.direction() : { x: 0, y: 0 };
     const run = input.isHeld('run') || input.dashing;
     this.tread.update(run && Boolean(way.x || way.y), party.riding);
-    party.update(dt, way, this.camera.yaw, { run, sneak: this.tread.soft, jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
+    party.update(dt, way, this.camera.yaw, { run: run && !this.guard.up, sneak: this.tread.soft, jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
+    this.#turnToFoe(dt);
     if (wasUp && hero.grounded) this.sound.land();
     if (party.stepped > (party.riding ? 1.5 : 0.95)) {
       party.stepped = 0;
@@ -15477,10 +15669,11 @@ class Game {
       this.hud.remark(null, 'The branches close.');
     }
 
+    this.#drawOn();
+    const fight = this.skirmish;
     const robbed = this.bandits.update(dt, hero, necklace.worn);
     if (robbed === 'stop') this.#meetBandits();
     if (robbed === 'hit') this.#hurt(this.bandits.gang[0], 6, 'Robbed, bruised, and out of apples.');
-    if (robbed === 'clash' || robbed === 'wounded') this.sound.clash();
     if (robbed === 'wounded') this.#wound('Too many sticks, and not enough of you.');
     if (robbed === 'won') {
       this.bag.add('apple', 3);
@@ -15503,6 +15696,7 @@ class Game {
     Object.assign(sense, { thicket: inThicket(hero.x, hero.z), vigour: this.weariness.vigour * this.hunger.vigour });
     this.#meetTrolls(dt, { ...sense, now: clock.day * 24 + clock.hour });
     for (const band of this.bands) this.#meetGoblins(band, dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
+    if (fight) this.#blows(fight.takeNews());
     const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || this.hunted;
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
     this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
@@ -15521,8 +15715,7 @@ class Game {
       party.dismount();
       this.#remark('trollPonies');
     }
-    if (news.hit) this.#hurt(news.hit, 17, 'Two fists like boulders, and then the sky, and then nothing.', 'trollHit');
-    if (news.clash) this.sound.clash();
+    if (news.hit && !this.#blocked(news.hit, FISTS)) this.#hurt(news.hit, 17, 'Two fists like boulders, and then the sky, and then nothing.', 'trollHit');
     if (news.wounded) this.#wound('You can wear down a hill, but not today.');
     if (news.won) {
       this.bag.add('cheese', 2);
@@ -15547,7 +15740,6 @@ class Game {
       this.#remark('goblinsPinch');
     }
     if (news.hit) this.#hurt(news.hit, 5, 'Twelve small hands, and a good many elbows.', 'goblinsPinch');
-    if (news.clash) this.sound.clash();
     if (news.wounded) this.#wound('Brought down by a heap of ears.');
     if (news.won) this.#remark('goblinsBeaten');
   }
@@ -15597,7 +15789,7 @@ class Game {
       this.#remark('smelled');
     }
     if (pack.gone) this.#remark('wolvesGone');
-    if (pack.bite) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
+    if (pack.bite && !this.#blocked(pack.bite)) this.#hurt(pack.bite, 5, 'Something grey has you by the coat, and the ground comes up.', 'bitten');
   }
 
   /** People who go about their own business, also while you talk to one of them. */
@@ -15697,24 +15889,74 @@ class Game {
   #fight(gang, troll) {
     const people = [this.party.hero, ...this.party.friends];
     this.party.dismount();
-    if (troll) gang.fight(troll, people);
-    else gang.fight(people);
+    if (troll) gang.fight(troll, people, this.guard);
+    else gang.fight(people, this.guard);
   }
 
-  /** F: a blow with your sword, if you have one. */
+  /** Whoever chases you while you have a sword gets a fight, not a pocket to pick. */
+  #drawOn() {
+    const { party, story } = this;
+    if (!story.flags.swords || party.riding || this.necklace.worn || this.skirmish) return;
+    const gang = [this.bandits, ...this.bands].find(({ mood, gang: all }) => mood === 'chasing' && all.some((one) => distance(one, party.hero) < DRAW_AT));
+    if (gang) this.#fight(gang);
+  }
+
+  /** What the mouse does with your sword: left strikes, right holds it up. */
+  #wield(dt, free) {
+    const { input, guard, party } = this;
+    const armed = Boolean(this.story.flags.swords) && !party.riding;
+    input.eager = armed && Boolean(this.skirmish || this.trolls.hunting || [this.bandits, ...this.bands].some(({ mood }) => mood === 'chasing') || this.wolves.near || this.grubkins.bother(party.hero));
+    this.wish = free && input.wasPressed('swing') ? EARLY_CLICK : Math.max(0, this.wish - dt);
+    if (this.wish && !this.swinging) {
+      this.wish = 0;
+      this.#swing();
+    }
+    guard.up = free && armed && !this.swinging && input.isHeld('block');
+    guard.update(dt);
+  }
+
+  /** In a fight you look at whoever you strike or block, wherever you walk. */
+  #turnToFoe(dt) {
+    const { hero } = this.party;
+    const foe = this.guard.up || this.swinging ? this.skirmish?.facing() : null;
+    if (!foe && this.facing === null) return;
+    const goal = foe ? Math.atan2(foe.x - hero.x, foe.z - hero.z) : hero.yaw;
+    this.facing = dampAngle(this.facing ?? hero.yaw, goal, 16, dt);
+    if (!foe && Math.cos(this.facing - goal) > 0.995) this.facing = null;
+  }
+
+  /** What the last moment of a fight sounds and feels like. */
+  #blows({ parried, struck, blocked, hitBy }) {
+    if (parried) this.sound.clash();
+    if (struck) this.sound.thwack();
+    if (blocked) this.party.knock(blocked.x, blocked.z, 1.5, 0);
+    if (!hitBy) return;
+    this.party.knock(hitBy.x, hitBy.z, 3.5, 0);
+    this.hurtGlow = Math.max(this.hurtGlow, 0.5);
+  }
+
+  /** True if your sword was up in time, outside of a fight. */
+  #blocked({ x, z }, weight = 1) {
+    if (!this.guard.stops(weight)) return false;
+    this.sound.clash();
+    this.party.knock(x, z, 2 * weight, 0);
+    return true;
+  }
+
+  /** One blow with your sword, if you have one. */
   #swing() {
     const { bandits, trolls, party } = this;
     if (!this.story.flags.swords) {
-      this.#remark('noSword');
+      if (this.hunted) this.#remark('noSword');
       return;
     }
-    if (party.riding || this.time - this.swungAt < SWING_TIME) return;
+    if (party.riding) return;
     this.swungAt = this.time;
+    this.slash = !this.slash;
     this.sound.swish();
     if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight(bandits);
-    // Goblins stand and fight only when four swords come at them.
     for (const goblins of this.bands) {
-      if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
+      if (['chasing', 'curious'].includes(goblins.mood) && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
       else goblins.startle(party.hero);
       goblins.rouse(party.hero);
     }
@@ -15995,7 +16237,7 @@ class Game {
     if (script.effect === 'giveSwords') {
       this.story.flags.swords = true;
       this.#tell('swords');
-      this.hud.remark(null, `Press ${this.input.label('swing')} to swing your sword.`);
+      this.hud.remark(null, `${this.input.label('swing')} strikes. Hold ${this.input.label('block').toLowerCase()} to block. Blocks get less sure the more of them you need.`);
     }
     if (script.effect === 'metHermit') {
       this.story.flags.hermit = true;
@@ -16071,7 +16313,7 @@ class Game {
     return {
       ...bearings(hero), z: hero.z, heading: Math.sin(hero.yaw) > 0.7 ? 'east' : Math.sin(hero.yaw) < -0.7 ? 'west' : null, knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.bands.some((band) => band.hunting),
+      bites: this.bag.bites, troll: this.trolls.hunting, goblins: this.bands.some((band) => band.hunting),
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
@@ -16139,7 +16381,12 @@ class Game {
     const near = camp && !party.riding && distance(party.hero, camp) < CAMP_REACH;
     const { skirmish } = this;
     if (skirmish) {
-      party.stations = skirmish.people.slice(1).map((one) => besideFoe(one, skirmish.foeOf(one), skirmish.might.reach - 0.7));
+      party.stations = skirmish.people.slice(1).map((one) => {
+        const { body } = one;
+        const foe = one.up && skirmish.foeOf(one)?.body;
+        if (!foe) return { x: body.x, z: body.z, yaw: body.yaw, pace: 0 };
+        return { ...skirmish.footing(one, skirmish.might.reach - 0.7), yaw: Math.atan2(foe.x - body.x, foe.z - body.z), pace: 5.5 };
+      });
       return;
     }
     party.stations = near ? party.friends.map((_, i) => camp.mat(i + 1)) : null;
@@ -16460,7 +16707,7 @@ class Game {
     this.scatter.keepClear(null);
     this.creepwood.gloom = 0;
     this.story = { flags: { hunch: newHunch() }, found: new Set(), heard: new Set(), tales: [] };
-    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
+    Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, slash: false, wish: 0, facing: null, guard: new Guard(), fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
     this.wake = { x: HOME.x, z: HOME.z };
     Object.assign(this.party.hero, { breath: 1, winded: false });
     this.party.dismount();

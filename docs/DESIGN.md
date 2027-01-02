@@ -233,16 +233,24 @@ last slept, two apples poorer. Nothing else is lost.
 
 ## Swords
 
-The smith lends you four short swords. They do nothing to threshers. Against bandits a
-fight is settled by numbers: everyone picks a foe and wears them down. One bandit is a
-little stronger than one of you, so you lose alone, and also two or three against three.
-Four against three wins. You fight by yourself when close; pressing F makes you hit half
-as hard again. Friends who go down sit out the rest of the fight.
+The smith lends you four short swords. They do nothing to threshers. Left click strikes, and
+holding the right button blocks. In a fight you turn to your foe by yourself, and you walk while
+you block. Dragging still turns the camera. F and R do the same as the two buttons.
 
-A troll takes all four of you, and your own blows count three times there: in 40 fights without
-F you lose all, in 40 with F you win 37. Fewer than four lose. A beaten troll never bothers you
-again, and leaves two cheeses. Goblins run from four swords after five seconds. With fewer of
-you, a swing only makes those close to you jump back.
+- **Blows** are drawn back first, so you see them coming: bandits take 0.6 seconds, goblins half a
+  second, trolls nearly one. A blow misses if you have stepped out of reach when it lands.
+- **Blocks**: the first always works. Each one makes the next less sure: 100, 95, 90, 87, 84 percent
+  and so on, never below 70. A block no longer counts after a minute. A stopped blow throws off
+  whoever struck it. Troll fists count as three blocks. Wolf bites can be blocked too.
+- **Everyone else** fights by the same rules, and friends, bandits and goblins also raise their guard
+  for a moment. Strike when it is down. Only one at a time goes for the same person.
+- **Who starts**: bandits and goblins who chase you attack as soon as they are close, if you have a
+  sword. Without one, bandits rob you and goblins steal, as before.
+
+Every third of your health that is gone counts as one hit. Friends who go down sit out the rest of
+the fight. In simulated fights, four of you beat three bandits if you take part. Alone against three
+you nearly always lose, and alone against the six goblins about half the time. A troll takes all
+four of you, or three who fight well. A beaten troll never bothers you again, and leaves two cheeses.
 
 ## One key for the rest
 

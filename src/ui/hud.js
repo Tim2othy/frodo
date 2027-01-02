@@ -1,7 +1,7 @@
 /** The interface over the game: necklace, prompts, remarks, talking, the bag and menus. */
 
 import { clamp, distance } from '../core/math.js';
-import { ACTIONS, keyName } from '../core/input.js';
+import { ACTIONS } from '../core/input.js';
 import { NAMES } from '../content/talk.js';
 import { GOODS, STORES } from '../systems/bag.js';
 import { PLACES } from '../world/places.js';
@@ -50,7 +50,7 @@ export class Hud {
     const value = visible ? `on ${armed}` : 'off';
     if (this.last.hints === value) return;
     this.last.hints = value;
-    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Talk', input.label('interact')], ...(armed ? [['Sword', input.label('swing')]] : []), ['Choices', input.label('wheel')]];
+    const rows = [['Walk', 'Arrows'], ['Run', `${input.label('up')} twice`], ['Jump', input.label('jump')], ['Talk', input.label('interact')], ...(armed ? [['Strike', input.label('swing')], ['Block', input.label('block')]] : []), ['Choices', input.label('wheel')]];
     $('#hint').replaceChildren(...(visible ? rows : []).map(([label, key]) => {
       const row = element('div', label);
       row.append(element('kbd', key));
@@ -331,7 +331,7 @@ export class Menus {
   #listKeys() {
     $('#bindings').replaceChildren(...Object.entries(ACTIONS).map(([action, { label }]) => {
       const button = element('button', label);
-      const key = element('kbd', [...new Set(this.input.bindings[action].map(keyName))].slice(0, 2).join(' / '));
+      const key = element('kbd', this.input.names(action).slice(0, 2).join(' / '));
       button.append(key);
       button.addEventListener('click', () => {
         key.textContent = 'press a key';

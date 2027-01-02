@@ -25,7 +25,7 @@ export const TROUBLE_SCENES = {
       { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [
         ['goblin', 'Food! Food that was not in a ditch first! Cross. Cross any time. Nib says so, and Nib is the one with the spoon.'],
       ] },
-      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Those are SHARP spoons. Why do they all have sharp spoons?']] },
+      { label: 'Draw your sword', effect: 'fightGoblins', when: (c) => c.flags.swords, lines: [['goblin', 'That is a SHARP spoon. Get the sticks! GET THE STICKS!']] },
       { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'They are running! That means it is GOOD food!']] },
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'It popped! The small one POPPED! Nobody stand where it was standing!']] },
     ],
@@ -38,7 +38,7 @@ export const TROUBLE_SCENES = {
     ],
     choices: [
       { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [['goblin', 'Bread that has never been under a rock! Go through. Go through all you like.']] },
-      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Four sharp spoons! Nobody said four!']] },
+      { label: 'Draw your sword', effect: 'fightGoblins', when: (c) => c.flags.swords, lines: [['goblin', 'Sharp spoons! Nobody said anything about sharp spoons! Sticks, everybody!']] },
       { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'Running in OUR gap!']] },
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'The mountain ate it! Leave, leave, it is hungry!']] },
     ],
