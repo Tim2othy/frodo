@@ -7,7 +7,7 @@ import { NEIGHBOURS, SIGNED, SIGNS } from './content/village.js';
 import { MOUNTAIN_FOLK } from './content/mountains.js';
 import { TEST_SPOTS } from './systems/testing.js';
 import { CAVE_ENTRY, CAVE_EXIT, CAVE_RUBBLE, underground } from './world/caves.js';
-import { FRIEND_TALK, HERMIT, INTRO, NAMES, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
+import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
 import { ROLES } from './online/wire.js';
@@ -1603,7 +1603,6 @@ export class Game {
       party.moveTo(x + Math.cos(yaw) * 1.5, z - Math.sin(yaw) * 1.5, yaw);
       this.camera.yaw = yaw + Math.PI;
       this.wake = { x, z };
-      this.hud.remark(null, 'You have joined your friend.');
     }
     if (Math.abs(this.clock.hour - hour) > CLOCK_SLIP || this.clock.day !== day) this.clock = new Clock(hour, day);
     if (flags?.swords) this.story.flags.swords = true;
@@ -1619,11 +1618,9 @@ export class Game {
 
   #joined(name) {
     this.party.lend(name);
-    if (this.company.players.includes(name)) this.hud.remark(null, name === 'pell' ? 'There is your friend.' : `A friend has joined you. They are ${NAMES[name]}.`);
   }
 
   #parted(name) {
-    this.hud.remark(null, `The friend who was ${NAMES[name]} has left.`);
     this.party.takeBack(name);
   }
 
@@ -1640,7 +1637,7 @@ export class Game {
       const { x, y, z } = party.hero;
       company.update(dt, this.#figures(), () => this.#world(), { at: [x, y + 1.3, z], look: this.look });
     }
-    this.hud.company(company, input.label('speak'));
+    this.hud.company(company);
   }
 
   // ---- camera

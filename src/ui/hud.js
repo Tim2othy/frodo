@@ -41,15 +41,11 @@ export class Hud {
     $('#charm .fill').style.strokeDashoffset = 163.4 * (1 - necklace.moths);
   }
 
-  /** Who plays with you, and whether they can hear you. */
-  company({ on, players, voice }, key) {
-    $('#company').classList.toggle('speaking', on && voice.talking);
-    const friends = players.length === 1 ? '1 friend here' : `${players.length || 'No'} friends here`;
-    const value = on ? `${friends}. Microphone ${voice.on ? 'on' : 'off'} (${key})` : '';
-    if (this.last.company === value) return;
-    this.last.company = value;
+  /** A small sign for your microphone, while you play with friends. */
+  company({ on, voice }) {
     $('#company').hidden = !on;
-    $('#company').textContent = value;
+    $('#company').classList.toggle('speaking', on && voice.talking);
+    $('#company').classList.toggle('off', !voice.on);
   }
 
   prompt(key, text) {
@@ -318,7 +314,7 @@ export class Menus {
     $('#invite-open').addEventListener('click', async () => {
       const link = await onInvite();
       const copied = await navigator.clipboard.writeText(link).then(() => true, () => false);
-      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. The link stays the same: ${link}`;
+      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. T turns your microphone off. The link stays the same: ${link}`;
       $('#pause h2').textContent = MENU_ONLINE;
     });
     $('#resume').addEventListener('click', onResume);

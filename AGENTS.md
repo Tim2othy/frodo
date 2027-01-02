@@ -1,10 +1,13 @@
 # Guide for coding agents
 
-Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
+Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays, and its section on
+philosophy before adding anything the player sees or hears.
 
 ## Ground rules
 
-- Mothwander is an original work. Names, characters, places, plot and art are its own.
+- The game is called The Long Journey. Inside the code it still has its old name, `mothwander`,
+  also where journeys are stored: leave that alone, or saved journeys are lost.
+- It is an original work. Names, characters, places, plot and art are its own.
   Don't bring in material from existing books, films or games.
 - The player is always Pell, except for friends who join online: each takes over a companion
   (`party.self`). `party.friends` are only the companions this browser moves; figures of other

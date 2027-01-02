@@ -41,8 +41,10 @@ kbd { display: inline-block; min-width: 25px; padding: 1px 7px; margin-right: 6p
 #softly.show { opacity: 0.85; }
 #softly svg { width: 24px; fill: none; stroke: var(--cream); stroke-width: 2; stroke-linejoin: round; }
 
-#company { position: absolute; bottom: 92px; right: 24px; padding: 8px 15px; border-radius: 99px; background: var(--panel); font: 15px/1 var(--sans); opacity: 0.85; }
-#company.speaking { box-shadow: 0 0 0 2px var(--gold); }
+#company { position: absolute; bottom: 92px; right: 40px; width: 28px; opacity: 0.5; }
+#company svg { fill: none; stroke: var(--cream); stroke-width: 2.4; stroke-linecap: round; }
+#company.speaking { opacity: 1; }
+#company:not(.off) .off { display: none; }
 #invite { display: grid; justify-items: center; gap: 8px; }
 #invite-words { max-width: 560px; user-select: text; }
 

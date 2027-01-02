@@ -27,8 +27,8 @@ The free plan is enough. `wrangler.jsonc` holds the settings, and Cloudflare bui
 GitHub, so nothing has to be installed.
 
 1. In the Cloudflare dashboard open **Workers & Pages**, then **Create**, and import this repository.
-2. Keep the name `mothwander` and the suggested deploy command `npx wrangler deploy`. Leave the build command empty.
-3. The address is then `https://mothwander.<your subdomain>.workers.dev`. It never changes, and
+2. Keep the name `the-long-journey` and the suggested deploy command `npx wrangler deploy`. Leave the build command empty.
+3. The address is then `https://the-long-journey.<your subdomain>.workers.dev`. It never changes, and
    every push to `main` puts the new version there.
 
 The free plan allows 100,000 requests a day, and 20 messages from a player count as one. Four

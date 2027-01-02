@@ -1,10 +1,10 @@
-# Mothwander
+# The Long Journey
 
 A small open-world fantasy game for the browser, drawn in chunky pixels. You are
 Pell, you have a necklace that makes you invisible, and your friends walk behind
 you. Far to the east there is a door in a mountain. Nobody makes you hurry.
 
-Mothwander is an original world with its own characters, places and story.
+This is an original world with its own characters, places and story.
 
 ## Play
 

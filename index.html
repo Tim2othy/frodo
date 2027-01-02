@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mothwander</title>
+<title>The Long Journey</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
@@ -49,8 +49,10 @@ kbd { display: inline-block; min-width: 25px; padding: 1px 7px; margin-right: 6p
 #softly.show { opacity: 0.85; }
 #softly svg { width: 24px; fill: none; stroke: var(--cream); stroke-width: 2; stroke-linejoin: round; }
 
-#company { position: absolute; bottom: 92px; right: 24px; padding: 8px 15px; border-radius: 99px; background: var(--panel); font: 15px/1 var(--sans); opacity: 0.85; }
-#company.speaking { box-shadow: 0 0 0 2px var(--gold); }
+#company { position: absolute; bottom: 92px; right: 40px; width: 28px; opacity: 0.5; }
+#company svg { fill: none; stroke: var(--cream); stroke-width: 2.4; stroke-linecap: round; }
+#company.speaking { opacity: 1; }
+#company:not(.off) .off { display: none; }
 #invite { display: grid; justify-items: center; gap: 8px; }
 #invite-words { max-width: 560px; user-select: text; }
 
@@ -171,7 +173,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 17c-3-4-3-11 1-12 4 0 4 7 2 12zM9 20h3c0 5-3 5-3 0M20 21c-2-5-2-12 2-12 4 1 4 8 1 12zM20 24h3c0 5-3 5-3 0"></path></svg>
     Treading softly
   </div>
-  <div id="company" hidden></div>
+  <div id="company" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 8a4 4 0 0 1 8 0v8a4 4 0 0 1-8 0zM8 15c0 11 16 11 16 0M16 23v5"></path><path class="off" d="M6 5l20 22"></path></svg></div>
 </div>
 
 <div id="dialogue" hidden>
@@ -203,7 +205,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 </section>
 
 <section id="title" class="menu">
-  <h1>Mothwander</h1>
+  <h1>The Long Journey</h1>
   <p class="tagline">A necklace that hides you. Moths that don't.</p>
   <div class="buttons">
     <button id="join" hidden>Join your friend</button>
@@ -10115,15 +10117,11 @@ class Hud {
     $('#charm .fill').style.strokeDashoffset = 163.4 * (1 - necklace.moths);
   }
 
-  /** Who plays with you, and whether they can hear you. */
-  company({ on, players, voice }, key) {
-    $('#company').classList.toggle('speaking', on && voice.talking);
-    const friends = players.length === 1 ? '1 friend here' : `${players.length || 'No'} friends here`;
-    const value = on ? `${friends}. Microphone ${voice.on ? 'on' : 'off'} (${key})` : '';
-    if (this.last.company === value) return;
-    this.last.company = value;
+  /** A small sign for your microphone, while you play with friends. */
+  company({ on, voice }) {
     $('#company').hidden = !on;
-    $('#company').textContent = value;
+    $('#company').classList.toggle('speaking', on && voice.talking);
+    $('#company').classList.toggle('off', !voice.on);
   }
 
   prompt(key, text) {
@@ -10392,7 +10390,7 @@ class Menus {
     $('#invite-open').addEventListener('click', async () => {
       const link = await onInvite();
       const copied = await navigator.clipboard.writeText(link).then(() => true, () => false);
-      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. The link stays the same: ${link}`;
+      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. T turns your microphone off. The link stays the same: ${link}`;
       $('#pause h2').textContent = MENU_ONLINE;
     });
     $('#resume').addEventListener('click', onResume);
@@ -17549,7 +17547,6 @@ class Game {
       party.moveTo(x + Math.cos(yaw) * 1.5, z - Math.sin(yaw) * 1.5, yaw);
       this.camera.yaw = yaw + Math.PI;
       this.wake = { x, z };
-      this.hud.remark(null, 'You have joined your friend.');
     }
     if (Math.abs(this.clock.hour - hour) > CLOCK_SLIP || this.clock.day !== day) this.clock = new Clock(hour, day);
     if (flags?.swords) this.story.flags.swords = true;
@@ -17565,11 +17562,9 @@ class Game {
 
   #joined(name) {
     this.party.lend(name);
-    if (this.company.players.includes(name)) this.hud.remark(null, name === 'pell' ? 'There is your friend.' : `A friend has joined you. They are ${NAMES[name]}.`);
   }
 
   #parted(name) {
-    this.hud.remark(null, `The friend who was ${NAMES[name]} has left.`);
     this.party.takeBack(name);
   }
 
@@ -17586,7 +17581,7 @@ class Game {
       const { x, y, z } = party.hero;
       company.update(dt, this.#figures(), () => this.#world(), { at: [x, y + 1.3, z], look: this.look });
     }
-    this.hud.company(company, input.label('speak'));
+    this.hud.company(company);
   }
 
   // ---- camera

@@ -1,4 +1,22 @@
-# Mothwander: design
+# The Long Journey: design
+
+## Philosophy
+
+The world is a fantasy, but inside it things are as they would really be. Goblins are fine.
+Things that only exist in video games are not. Before adding something, ask: would this be so if
+you stood there?
+
+- **As little on the screen as possible.** No health bar, no names over heads, no markers, no
+  messages about what happened elsewhere.
+- **You only know what you see and hear.** If a friend dies far away, nobody tells you. If they
+  die next to you, their voice stops and they lie there.
+- **Distance is real.** You talk to whoever is close. There is no chat with everybody, and
+  nobody is moved from one place to another.
+- **You are small.** One person doesn't beat three. Get away, hide, or bring friends.
+
+This is not a perfect rule. An exception is fine where playing would suffer a lot without it: the
+ring of choices, the words for what E would do, a sign that your microphone is on. Keep each
+as small as it can be. The Test menu is for trying things out and stands outside all this.
 
 ## The idea
 
