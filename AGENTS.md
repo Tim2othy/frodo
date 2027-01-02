@@ -1,13 +1,17 @@
 # Guide for coding agents
 
-Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
+Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays, and its section on
+philosophy before adding anything the player sees or hears.
 
 ## Ground rules
 
-- Mothwander is an original work. Names, characters, places, plot and art are its own.
+- The game is called The Long Journey. Inside the code it still has its old name, `mothwander`,
+  also where journeys are stored: leave that alone, or saved journeys are lost.
+- It is an original work. Names, characters, places, plot and art are its own.
   Don't bring in material from existing books, films or games.
-- The player is always Pell. Friends follow; they are never controlled directly. They can
-  also be elsewhere, so check `#present(who)` in `game.js` before one speaks.
+- The player is always Pell, except for friends who join online: each takes over a companion
+  (`party.self`). `party.friends` are only the companions this browser moves; figures of other
+  players are in `company.others`. Companions can also be elsewhere, so check `#present(who)` in `game.js` before one speaks.
 - Nothing forces a route. Story reacts to what the player does.
 - The look is low-resolution pixelated 3D: simple flat-shaded shapes, few colours,
   no photo textures, no realism.
@@ -16,6 +20,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 ## Stack
 
 - Plain JavaScript ES modules and WebGL2. No engine, no packages, no Node.
+- Online play runs on Cloudflare, which deploys from `wrangler.jsonc` by itself. The game must keep
+  working alone from disk. See [docs/ONLINE.md](docs/ONLINE.md).
 - `tools/build.py` puts `src/` into one `index.html`, which must open straight from
   disk. Never edit `index.html` by hand. Commit it with the source it was built from.
 - The build joins all modules into one script. Top-level names must be unique across
@@ -57,6 +63,9 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, trolls, goblins, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
 | `src/systems/skirmish.js`, `guard.js` | Fights, blow by blow, for everybody; how sure a block is |
+| `src/online/` | Playing with friends: the connection, other players' figures, voices |
+| `server/` | The meeting place for friends: `room.js` the rules, `worker.js` the Cloudflare side |
+| `src/actors/tumble.js` | Falling over and getting up |
 | `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
 | `src/systems/citizens.js` | People in the streets of the city |
 | `src/ui/` | HUD, dialogue, menus, the ring of choices, the map |
@@ -83,7 +92,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 - Things near a point (`solidsNear`) have `solid`, a radius nobody enters, or `soft`, a radius
   within which a bush turns you aside. Check which one you mean.
 
-- Only `pause` stops the game. `#play` runs behind the map, the bag, the ring and every talk, so
+- Only `pause` stops the game, and not while friends are connected. `#play` runs behind the map, the bag, the ring and every talk, so
   nothing may rely on the world standing still. Give `#say` the person who talks if they stay behind.
 
 ## Checking a change

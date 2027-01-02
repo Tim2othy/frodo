@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mothwander</title>
+<title>The Long Journey</title>
 <link rel="icon" href="data:,">
 <style>
 :root {
@@ -48,6 +48,13 @@ kbd { display: inline-block; min-width: 25px; padding: 1px 7px; margin-right: 6p
 #softly { position: absolute; bottom: 24px; left: 24px; display: flex; align-items: center; gap: 7px; padding: 5px 15px 5px 10px; border-radius: 99px; background: var(--panel); font: italic 16px/1 var(--serif); opacity: 0; transition: opacity 0.3s; }
 #softly.show { opacity: 0.85; }
 #softly svg { width: 24px; fill: none; stroke: var(--cream); stroke-width: 2; stroke-linejoin: round; }
+
+#company { position: absolute; bottom: 92px; right: 40px; width: 28px; opacity: 0.5; }
+#company svg { fill: none; stroke: var(--cream); stroke-width: 2.4; stroke-linecap: round; }
+#company.speaking { opacity: 1; }
+#company:not(.off) .off { display: none; }
+#invite { display: grid; justify-items: center; gap: 8px; }
+#invite-words { max-width: 560px; user-select: text; }
 
 /* The ring of choices. --x and --y say on which side of the middle a choice is: -1, 0 or 1. */
 #wheel { --rx: 215px; --ry: min(215px, 50vh - 80px); --slant-x: 0.71; --slant-y: 0.71; --disc: 62px; --wide: 132px; position: fixed; inset: 0; background: radial-gradient(circle, rgba(20, 27, 38, 0.86), rgba(20, 27, 38, 0.6)); opacity: 0; visibility: hidden; scale: 1.05; transition: opacity 0.13s, scale 0.13s, visibility 0.13s; }
@@ -166,6 +173,7 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 17c-3-4-3-11 1-12 4 0 4 7 2 12zM9 20h3c0 5-3 5-3 0M20 21c-2-5-2-12 2-12 4 1 4 8 1 12zM20 24h3c0 5-3 5-3 0"></path></svg>
     Treading softly
   </div>
+  <div id="company" hidden><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M12 8a4 4 0 0 1 8 0v8a4 4 0 0 1-8 0zM8 15c0 11 16 11 16 0M16 23v5"></path><path class="off" d="M6 5l20 22"></path></svg></div>
 </div>
 
 <div id="dialogue" hidden>
@@ -197,9 +205,10 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 </section>
 
 <section id="title" class="menu">
-  <h1>Mothwander</h1>
+  <h1>The Long Journey</h1>
   <p class="tagline">A necklace that hides you. Moths that don't.</p>
   <div class="buttons">
+    <button id="join" hidden>Join your friend</button>
     <button id="continue" hidden>Continue</button>
     <button id="new">Set out</button>
     <button id="test" class="quiet">Test</button>
@@ -221,8 +230,13 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 <section id="pause" class="menu" hidden>
   <h2>Paused</h2>
   <div class="buttons"><button id="resume">Back to the road</button><button id="home">Quit to title</button></div>
+  <div id="invite">
+    <button id="invite-open">Play with friends</button>
+    <p id="invite-words"></p>
+  </div>
   <div class="settings">
     <label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+    <label>Voices <input id="voices" type="range" min="0" max="2" step="0.1"></label>
     <label>Detail <select id="detail"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
     <label>Pixels <select id="pixels"><option value="220">Chunky</option><option value="300">Medium</option><option value="420">Fine</option></select></label>
   </div>
@@ -388,6 +402,7 @@ const ACTIONS = {
   swing: { label: 'Strike', keys: ['KeyF'], button: 0 },
   block: { label: 'Block', keys: ['KeyR'], button: 2 },
   wheel: { label: 'Choices', keys: ['KeyQ'] },
+  speak: { label: 'Microphone on or off', keys: ['KeyT'] },
   pause: { label: 'Pause', keys: ['Escape'] },
 };
 
@@ -3205,17 +3220,18 @@ function blowAt(p, slash) {
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
  *   `blow` runs from 0 to 1 during one blow, which comes from the side if it is a `slash`. `guard` is how far the
- *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1. `arms` are two pitches, for hands that hold something:
+ *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1, and `fallen` how flat they lie on their back. `arms` are two pitches, for hands that hold something:
  *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
  * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, arms = null, spread = 0.22, bow = 0 }) {
+function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, fallen = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
   size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
-  const root = placed(x, y + bob, z, yaw, size);
+  const stood = (turn) => (fallen ? jointed(placed(x, y + fallen * 0.16 * size, z, yaw, size), 0, 0, 0, -1.5 * fallen) : placed(x, y + bob, z, yaw + turn, size));
+  const root = stood(0);
   const hit = blowAt(blow, slash);
-  const trunk = blow ? placed(x, y + bob, z, yaw + hit.twist, size) : root;
+  const trunk = blow ? stood(hit.twist) : root;
   const body = jointed(trunk, 0, 0, 0, swing * 0.1 + bow + hit.bow - flinch * 0.4, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;
@@ -3568,6 +3584,28 @@ class Herd {
   }
 }
 
+// ---- actors/tumble.js
+/** Being knocked to the ground, and getting up again. */
+
+
+const DOWN_SECONDS = 1.1;
+const FALL_SECONDS = 0.16;
+const STAND_UP_SECONDS = 0.4;
+
+/** Knocks somebody over. Whoever lies there already isn't kept down. */
+function topple(body) {
+  if (!body.down) body.down = DOWN_SECONDS;
+}
+
+function getUp(body, dt) {
+  body.down = Math.max(0, (body.down ?? 0) - dt);
+}
+
+/** How flat somebody lies, from 0 to 1. */
+function flatness({ down = 0 }) {
+  return down ? clamp(Math.min((DOWN_SECONDS - down) / FALL_SECONDS, down / STAND_UP_SECONDS), 0, 1) : 0;
+}
+
 // ---- actors/party.js
 /** You, the friends who are with you, and riding. */
 
@@ -3600,6 +3638,10 @@ class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid,soft}>} solidsNear `soft` things only turn you aside */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
+    /** Who you are. Only somebody who joins a friend's journey isn't Pell. */
+    this.self = 'pell';
+    /** Companions whom other players have taken over, and would give back. */
+    this.lent = [];
     this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
     this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     /** The friends who walk with you. */
@@ -3616,7 +3658,7 @@ class Party {
 
   /** You and your friends, by name. */
   get members() {
-    return ['pell', ...this.friends.map((friend) => friend.name)];
+    return [this.self, ...this.friends.map((friend) => friend.name)];
   }
 
   /** From now on exactly these friends walk with you. */
@@ -3631,6 +3673,20 @@ class Party {
     this.friends.push(friend);
   }
 
+  /** Another player is now this friend. */
+  lend(name) {
+    if (!this.friends.some((one) => one.name === name)) return;
+    this.friends = this.friends.filter((one) => one.name !== name);
+    this.lent.push(name);
+  }
+
+  /** The player has left, and the friend walks with you again. */
+  takeBack(name) {
+    if (!this.lent.includes(name)) return;
+    this.lent = this.lent.filter((one) => one !== name);
+    this.join(name, { x: this.hero.x, z: this.hero.z, yaw: this.hero.yaw });
+  }
+
   /** Calls the ponies of everyone here. You mount when they have come. Returns those out of earshot. */
   call() {
     const missing = this.herd.tooFar(this.members, this.hero);
@@ -3643,7 +3699,7 @@ class Party {
     this.calling = 0;
     if (!this.riding) return;
     this.riding = false;
-    for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
+    for (const rider of [{ name: this.self, ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
   }
 
   moveTo(x, z, yaw = this.hero.yaw) {
@@ -3662,6 +3718,11 @@ class Party {
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
   update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1, recovery = 1 }) {
     const { hero } = this;
+    for (const one of [hero, ...this.friends]) getUp(one, dt);
+    if (hero.down) {
+      wish = { x: 0, y: 0 };
+      jump = false;
+    }
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
     const running = run && moving && (this.riding || !hero.winded) && !sneak;
     hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : (dt * recovery) / RECOVER_SECONDS), 0, 1);
@@ -3692,7 +3753,7 @@ class Party {
 
   #ponies(dt) {
     if (this.riding) {
-      for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
+      for (const rider of [{ name: this.self, ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
     }
     const called = this.calling > 0;
     this.calling = Math.max(0, this.calling - dt);
@@ -3702,37 +3763,47 @@ class Party {
     this.riding = true;
   }
 
-  /** @param {number} [hop] how fast you go up. Without it you keep your feet. */
+  /** @param {number} [hop] how fast you go up, and you land on your back. Without it you keep your feet. */
   knock(fromX, fromZ, force, hop = 3) {
     const length = Math.hypot(this.hero.x - fromX, this.hero.z - fromZ) || 1;
     this.push = { x: ((this.hero.x - fromX) / length) * force, z: ((this.hero.z - fromZ) / length) * force };
     if (!hop) return;
+    topple(this.hero);
     this.hero.vy = hop;
     this.hero.grounded = false;
   }
 
   /**
+   * You and the friends you lead, the way they look now.
    * @param {{armed:boolean, drawn:boolean, pose:object, facing:number|null, fighters:object[]|null}} arms who has a sword
    *   out, how you hold yours, which way you turn in a fight, and how it goes for your friends
    */
-  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
-    const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
-    this.herd.draw(batches, this.hero, this.riding ? this.members : []);
-    riders.forEach((rider, i) => {
-      const fighter = arms.fighters?.[i];
-      const weapon = arms.armed ? 'sword' : null;
-      if (!this.riding) {
-        const down = fighter && fighter.health <= 0;
-        poseFigure(batches, rider.name, {
-          ...rider, yaw: i ? rider.yaw : arms.facing ?? rider.yaw, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
-          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
-        });
-        return;
-      }
-      poseMount(batches, this.herd.of(rider.name).look, { ...rider, size: 0.95 });
-      const bounce = Math.abs(Math.sin(rider.stride)) * 0.1 * rider.swing;
-      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon });
+  figures(arms) {
+    return [this.hero, ...this.friends].map((one, i) => {
+      const fighter = arms.fighters?.find(({ body }) => body === one);
+      const beaten = Boolean(fighter) && fighter.health <= 0;
+      return {
+        name: i ? one.name : this.self, x: one.x, y: one.y - (one.sunk ?? 0), z: one.z, yaw: i || this.riding ? one.yaw : arms.facing ?? one.yaw,
+        stride: one.stride, swing: one.swing, riding: this.riding, armed: arms.armed, fallen: beaten && !this.riding ? 1 : flatness(one),
+        drawn: !beaten && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
+      };
     });
+  }
+
+  /** @param {object[]} figures from `figures`, and those that other players move @param {string|null} talkingTo who waves */
+  draw(batches, figures, talkingTo, time) {
+    this.herd.draw(batches, this.hero, figures.filter((one) => one.riding).map((one) => one.name));
+    for (const figure of figures) {
+      const { name, riding, armed, y, stride, swing } = figure;
+      const weapon = armed ? 'sword' : null;
+      if (!riding) {
+        poseFigure(batches, name, { ...figure, weapon, wave: name === talkingTo ? time : 0 });
+        continue;
+      }
+      poseMount(batches, this.herd.of(name).look, { ...figure, size: 0.95 });
+      const bounce = Math.abs(Math.sin(stride)) * 0.1 * swing;
+      poseFigure(batches, name, { ...figure, y: y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon, drawn: false, blow: 0, guard: 0, fallen: 0 });
+    }
   }
 
   #walk(dx, dz) {
@@ -3860,6 +3931,7 @@ class Party {
 
   #follow(dt) {
     this.friends.forEach((friend, i) => {
+      if (friend.down) return;
       const post = this.#post(friend, i, dt);
       const to = this.stations?.[i] ?? post;
       const before = { x: friend.x, z: friend.z };
@@ -3881,6 +3953,58 @@ class Party {
   poniesRefuse() {
     return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1 || underground(this.hero.x);
   }
+}
+
+// ---- online/wire.js
+/** What travels between players. The game and the server in `server/` both read this file. */
+
+/** Whoever opens the journey is Pell. Friends who join become these, in this order. */
+const ROLES = ['pell', 'tansy', 'brindle', 'fig'];
+
+/** Voice frames: [whose voice, as a place in ROLES (filled in by the server), ...opus] */
+const VOICE_HEAD = 1;
+/** Voices fade to nothing over this distance, in metres. */
+const EARSHOT_OF_VOICES = 20;
+
+function packVoice(role, sound) {
+  const frame = new Uint8Array(VOICE_HEAD + sound.length);
+  frame[0] = role;
+  frame.set(sound, VOICE_HEAD);
+  return frame;
+}
+
+/** The code in the link follows from the host's secret key, so nobody else can open a journey under it. */
+async function codeOf(key) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`mothwander ${key}`));
+  return [...new Uint8Array(hash).slice(0, 6)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+const isCode = (code) => /^[0-9a-f]{12}$/.test(code);
+
+const FLAGS = ['riding', 'armed', 'drawn', 'slash', 'hidden'];
+const AMOUNTS = ['swing', 'blow', 'guard', 'flinch', 'fallen'];
+/** Nothing in the country, the caves included, is further out than this. */
+const NO_FURTHER = 1e5;
+
+const round = (v) => Math.round(v * 100) / 100;
+
+/** One figure as a short list: name, place, heading, yes-or-no things in one number, and amounts from 0 to 1. */
+function packFigure(figure) {
+  const flags = FLAGS.reduce((sum, name, i) => sum + (figure[name] ? 1 << i : 0), 0);
+  return [figure.name, round(figure.x), round(figure.y), round(figure.z), round(figure.yaw), flags, ...AMOUNTS.map((name) => round(figure[name] ?? 0))];
+}
+
+/** Null for anything that isn't a figure. What others send is never trusted. */
+function unpackFigure(list) {
+  if (!Array.isArray(list) || list.length !== 6 + AMOUNTS.length || !ROLES.includes(list[0])) return null;
+  const numbers = list.slice(1);
+  if (!numbers.every((v) => Number.isFinite(v) && Math.abs(v) < NO_FURTHER)) return null;
+  const [x, y, z, yaw, flags, ...amounts] = numbers;
+  return {
+    name: list[0], x, y, z, yaw,
+    ...Object.fromEntries(FLAGS.map((name, i) => [name, Boolean(flags & (1 << i))])),
+    ...Object.fromEntries(AMOUNTS.map((name, i) => [name, Math.min(1.2, Math.max(0, amounts[i]))])),
+  };
 }
 
 // ---- gfx/gl.js
@@ -6533,21 +6657,30 @@ class Guard {
  * A fight, blow by blow. A blow is drawn back, and lands a moment later on whoever is still in
  * reach and has no guard up. You strike and block yourself. Everyone else picks a foe nobody
  * else has yet, and only one at a time goes for the same person.
+ *
+ * You and your friends are small. Whoever of you is hit falls over and needs a second to get up.
+ * So hit once, while they are still reeling run, and come back.
  */
 
 
 /**
  * `force` is what one blow takes from the `health` of whoever it hits, and `every` the seconds from
  * one to the next. `wind` is how long it is drawn back, `wary` how often they raise their guard
- * afterwards, and `weight` how many blocks it takes out of an arm.
+ * afterwards, and `weight` how many blocks it takes out of an arm. Nothing shakes the `sturdy`.
  */
-const USUAL = { reach: 1.9, wind: 0.6, wary: 0.35, weight: 1, effort: 1, fickle: false };
-const FRIEND = { ...USUAL, force: 1.7, health: 10, every: 1.7, wind: 0.45 };
-const BANDIT = { force: 1.9, health: 11.5, every: 1.6, wary: 0.5 };
-const YOU = { ...FRIEND, force: 1.2 };
+const USUAL = { reach: 1.9, wind: 0.6, wary: 0.35, weight: 1, effort: 1, fickle: false, sturdy: false };
+const FRIEND = { ...USUAL, force: 1.7, health: 15, every: 1.7, wind: 0.45 };
+const BANDIT = { force: 3.4, health: 11.5, every: 1.3, wary: 0.5 };
+const YOU = { ...FRIEND, force: 2.4, health: 10 };
 /** Seconds your own blow takes, and the share of any blow that is over when it lands. */
 const SWING_TIME = 0.5;
 const LANDS = 0.62;
+/** Seconds from one blow of yours to the next. Too long to stand there and wait. */
+const STRIKE_AGAIN = 1.2;
+/** Seconds a foe reels after your blow, and after a friend's. */
+const SHAKEN = { you: 1.1, friend: 0.3 };
+/** Nobody hits you again until this long after you were knocked over. */
+const SPARED = 1.4;
 const FOLLOW_THROUGH = 0.3;
 /** You can be this much further away when it lands than when it began. */
 const STRETCH = 0.35;
@@ -6571,6 +6704,10 @@ class Fighter {
   /** From 1 to 0 after being hit. */
   flinch = 0;
   guarding = 0;
+  /** Seconds of reeling left. */
+  shaken = 0;
+  /** Seconds during which nobody goes for them. */
+  spared = 0;
 
   constructor(body, kind, guard = new Guard()) {
     Object.assign(this, { body, kind, guard, health: kind.health, next: kind.wind + Math.random() * kind.every });
@@ -6630,7 +6767,7 @@ class Skirmish {
   /** Where to stand, `length` away from the foe and not in front of anybody else. */
   footing(one, length) {
     const foe = this.foeOf(one);
-    if (!foe) return one.body;
+    if (!foe || one.shaken) return one.body;
     const around = (who) => Math.atan2(who.body.x - foe.body.x, who.body.z - foe.body.z);
     let a = around(one);
     for (const mate of this.#sides(one)[0]) {
@@ -6659,13 +6796,15 @@ class Skirmish {
     for (const one of [...this.people, ...this.gang]) {
       one.since += dt;
       one.flinch = damp(one.flinch, 0, 6, dt);
+      one.shaken = Math.max(0, one.shaken - dt);
+      one.spared = Math.max(0, one.spared - dt);
       // Yours is looked after in src/game.js: you can hold it up without a fight.
       if (one !== you) {
         one.guarding = Math.max(0, one.guarding - dt);
         one.guard.up = one.up && one.guarding > 0;
         one.guard.update(dt);
       }
-      if (!one.up) one.winding = false;
+      if (!one.up || one.body.down || one.shaken) one.winding = false;
       else if (one === you ? one.winding : one.winding || this.#begins(one, dt)) {
         one.next -= dt;
         if (one.next <= 0) this.#land(one);
@@ -6681,7 +6820,7 @@ class Skirmish {
   #begins(one, dt) {
     const foe = this.foeOf(one);
     one.next = Math.max(one.next - dt, one.kind.wind);
-    if (!foe || one.next > one.kind.wind || one.guarding || distance(foe.body, one.body) > one.kind.reach) return false;
+    if (!foe || foe.spared || one.next > one.kind.wind || one.guarding || distance(foe.body, one.body) > one.kind.reach) return false;
     if (this.#sides(one)[0].some((mate) => mate.winding && mate.foe === foe && mate !== this.people[0])) return false;
     Object.assign(one, { winding: true, slash: Math.random() < 0.5 });
     return true;
@@ -6696,7 +6835,7 @@ class Skirmish {
     Object.assign(one, { winding: false, since: 0, next: kind.every * (0.8 + Math.random() * 0.4) });
     if (one !== you && Math.random() < kind.wary) one.guarding = GUARD_SECONDS.least + Math.random() * GUARD_SECONDS.more;
     if (kind.fickle) one.foe = this.#anyone(foe);
-    if (!foe?.up || distance(foe.body, one.body) > kind.reach + STRETCH) return;
+    if (!foe?.up || foe.spared || distance(foe.body, one.body) > kind.reach + STRETCH) return;
     if (foe.guard.stops(kind.weight)) {
       one.next += THROWN_OFF;
       this.#news.parried = true;
@@ -6705,6 +6844,10 @@ class Skirmish {
     }
     foe.health -= kind.force * (one === you ? this.might.effort : 1);
     foe.flinch = 1;
+    if (this.people.includes(foe)) {
+      foe.spared = SPARED;
+      topple(foe.body);
+    } else if (!foe.kind.sturdy) foe.shaken = one === you ? SHAKEN.you : SHAKEN.friend;
     this.#news.struck = true;
     if (foe === you) this.#news.hitBy = one.body;
   }
@@ -6757,7 +6900,7 @@ const NASTY = 1 / 10;
 const BORED = 9;
 /** A sword swung this close makes them jump. */
 const STARTLE = 3.6;
-const GOBLIN_MIGHT = { force: 0.8, health: 4, every: 1.9, wind: 0.5, wary: 0.15 };
+const GOBLIN_MIGHT = { force: 1.7, health: 4, every: 1.5, wind: 0.5, wary: 0.15 };
 /** What they ask for the bridge. */
 const GOBLIN_PRICE = 3;
 
@@ -7007,7 +7150,7 @@ class Goblins {
       if (one.health <= 0) this.#go(one.body, this.#awayFrom(one.body, hero), GOBLIN_PACE.flee, dt);
       else {
         const spot = skirmish.footing(one, 1.1);
-        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[3] : 0, dt, foe);
+        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[skirmish.gang.indexOf(one)] * 0.85 : 0, dt, foe);
       }
     }
     if (skirmish.won) {
@@ -7446,6 +7589,9 @@ function walk(who, to, speed, dt) {
   who.swing = damp(who.swing, step > 0.001 ? 1 : 0, 10, dt);
 }
 
+/** Each keeps up with you a little worse than the one before, so that you can draw them apart. */
+const FIGHT_PACE = [5.4, 4.6, 3.9];
+
 class Bandits {
   /** waiting, talking, chasing, fighting, fleeing, friendly */
   mood = 'waiting';
@@ -7521,7 +7667,7 @@ class Bandits {
       if (beaten) walk(one.body, { x: one.body.x * 2 - hero.x, z: one.body.z * 2 - hero.z }, 6.5, dt);
       else {
         const spot = skirmish.footing(one, 1.25);
-        if (distance(one.body, spot) > 0.3) walk(one.body, spot, 4.4, dt);
+        if (distance(one.body, spot) > 0.3) walk(one.body, spot, FIGHT_PACE[skirmish.gang.indexOf(one)], dt);
         else one.body.swing = damp(one.body.swing, 0, 8, dt);
         // Close by they never take their eyes off you, even on the way round.
         if (distance(one.body, foe) < 4) one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 18, dt);
@@ -7638,7 +7784,7 @@ class Grubkins {
 
 const JOURNEY = 'mothwander.journey';
 const SETTINGS = 'mothwander.settings';
-const DEFAULTS = { volume: 0.7, detail: 'medium', pixels: 300 };
+const DEFAULTS = { volume: 0.7, voices: 1, detail: 'medium', pixels: 300 };
 
 function readStored(key) {
   try {
@@ -8279,7 +8425,7 @@ const FULL_HOURS = 24;
 const TOSS = 8;
 const PONY_FRIGHT = 12;
 /** In a fight. Four of you win it if you help. Its fists shake your arm more than a stick does. */
-const TROLL_MIGHT = { force: 2.8, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true };
+const TROLL_MIGHT = { force: 4, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true, sturdy: true };
 const FIGHT_LOST = 45;
 const TROLL_GIRTH = 0.75;
 const TROLL_STRIDE = 0.8;
@@ -9146,7 +9292,7 @@ class Wolves {
     if (this.mood === 'leaving' && !this.pack.length) this.mood = 'quiet';
     if (!sense.armed || !this.near) this.guards = null;
     else {
-      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, pose: { blow: 0 } }));
+      this.guards ??= [hero, ...sense.friends].map((body) => ({ body, health: 1, pose: { blow: 0 } }));
       for (const { pose } of this.guards) if (pose.blow) pose.blow = pose.blow + dt * 2 < 1 ? pose.blow + dt * 2 : 0;
     }
     return news;
@@ -9396,6 +9542,542 @@ class Wolves {
   }
 }
 
+// ---- online/line.js
+/** The line to the other players. It connects again by itself. Adapted from Gather Island, with its author's leave. */
+
+const PING_SECONDS = 5;
+/** Without an answer for this long the line is dead, even if the browser hasn't noticed. */
+const SILENT_MS = 16000;
+/** Speech that would arrive late is left out. */
+const BUSY_BYTES = 30000;
+/** The server closes with a number from here on when coming back is no use. */
+const FINAL = 4000;
+
+class Line {
+  open = false;
+  #socket = null;
+  #wait = 400;
+  #heard = 0;
+  #done = false;
+  #tab = crypto.randomUUID();
+
+  /**
+   * @param {string} code of the journey @param {string} [key] the host's secret
+   * @param {{onMessage:(message:object) => void, onVoice:(frame:Uint8Array) => void, onLost:(why:string|null) => void}} ears
+   *   `onLost` gets a reason if the line won't come back
+   */
+  constructor(code, key, ears) {
+    Object.assign(this, { code, key, ears });
+    this.timer = setInterval(() => this.#ping(), PING_SECONDS * 1000);
+    this.#connect();
+  }
+
+  send(message) {
+    if (this.open) this.#socket.send(JSON.stringify(message));
+  }
+
+  sendVoice(frame) {
+    if (this.open && this.#socket.bufferedAmount < BUSY_BYTES) this.#socket.send(frame);
+  }
+
+  close() {
+    this.#done = true;
+    clearInterval(this.timer);
+    this.open = false;
+    this.#socket?.close();
+  }
+
+  #connect() {
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/room/${this.code}`);
+    socket.binaryType = 'arraybuffer';
+    this.#socket = socket;
+    this.#heard = performance.now();
+    socket.onopen = () => {
+      this.#wait = 400;
+      this.open = true;
+      this.send({ t: 'hello', key: this.key, tab: this.#tab });
+    };
+    socket.onmessage = ({ data }) => {
+      if (this.#socket !== socket || this.#done) return;
+      this.#heard = performance.now();
+      if (typeof data !== 'string') this.ears.onVoice(new Uint8Array(data));
+      else if (data !== 'pong') this.ears.onMessage(JSON.parse(data));
+    };
+    socket.onclose = ({ code, reason }) => {
+      if (this.#socket === socket) this.#lost(code >= FINAL ? reason : null);
+    };
+  }
+
+  #ping() {
+    if (!this.open) return;
+    if (performance.now() - this.#heard < SILENT_MS) {
+      this.#socket.send('ping');
+      return;
+    }
+    const socket = this.#socket;
+    this.#lost(null);
+    socket.close();
+  }
+
+  #lost(why) {
+    if (this.#done) return;
+    const was = this.open;
+    this.open = false;
+    this.#socket = null;
+    if (why) {
+      this.#done = true;
+      clearInterval(this.timer);
+    } else {
+      setTimeout(() => this.#done || this.#connect(), this.#wait);
+      this.#wait = Math.min(5000, this.#wait * 1.6);
+    }
+    if (was || why) this.ears.onLost(why);
+  }
+}
+
+// ---- online/others.js
+/** The figures that other players move: themselves, and for friends of the host also the companions. */
+
+
+/** They are shown this many seconds late, so that there is always a next place to walk to. */
+const BEHIND = 0.2;
+/** Whoever is further from their last place than this was put there, and doesn't walk. */
+const LEAP = 12;
+const EASED = ['x', 'y', 'z', 'swing', 'guard', 'flinch', 'fallen'];
+
+class Others {
+  /** What to draw now, one for each. */
+  figures = [];
+  #shots = new Map();
+  #clock = 0;
+
+  /** @param {string} who sent this @param {string[]} players everyone who moves themselves @returns {string[]} names that are new */
+  hear(who, all, players) {
+    const figures = all.map(unpackFigure).filter((one) => one && (one.name === who || (who === 'pell' && !players.includes(one.name))));
+    const fresh = [];
+    for (const figure of figures) {
+      const known = this.#shots.get(figure.name);
+      if (!known) fresh.push(figure.name);
+      const list = known?.list ?? [];
+      if (list.length && distance(list[list.length - 1], figure) > LEAP) list.length = 0;
+      list.push({ ...figure, at: this.#clock });
+      this.#shots.set(figure.name, { from: who, list: list.slice(-8) });
+    }
+    for (const [name, { from }] of this.#shots) if (from === who && !figures.some((one) => one.name === name)) this.#shots.delete(name);
+    return fresh;
+  }
+
+  /** Somebody has gone, and with them everyone they moved. */
+  forget(who) {
+    for (const [name, { from }] of this.#shots) if (from === who) this.#shots.delete(name);
+  }
+
+  update(dt) {
+    this.#clock += dt;
+    const when = this.#clock - BEHIND;
+    this.figures = [...this.#shots].map(([name, { list }]) => {
+      while (list.length > 2 && list[1].at <= when) list.shift();
+      const [a, b = a] = list;
+      const t = b.at > a.at ? Math.min(1, Math.max(0, (when - a.at) / (b.at - a.at))) : 1;
+      const before = this.figures.find((one) => one.name === name);
+      const now = { ...(t < 1 ? a : b), stride: before?.stride ?? 0 };
+      for (const key of EASED) now[key] = lerp(a[key], b[key], t);
+      now.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * t;
+      // A new blow starts from the beginning, it doesn't run backwards from the last one.
+      if (b.blow > a.blow) now.blow = lerp(a.blow, b.blow, t);
+      if (before) {
+        const moved = distance(before, now);
+        if (moved < LEAP) now.stride += moved / (now.riding ? STRIDE.pony : STRIDE.folk);
+      }
+      now.alpha = damp(before?.alpha ?? 1, now.hidden ? 0.38 : 1, 4, dt);
+      return now;
+    });
+  }
+}
+
+// ---- online/voice.js
+/**
+ * Voices of the players close to you, from where they stand. Speech travels as small Opus packets
+ * through the server and is never stored. Adapted from Gather Island, with its author's leave.
+ */
+
+
+/** Sound waits this long, so that small hiccups of the line stay inaudible, and is skipped if it is later than that. */
+const CUSHION = 0.09;
+const MAX_LAG = 0.5;
+/** How loud counts as talking, and how many chunks of 20 ms are still sent after it drops. */
+const TALKING = 0.002;
+const TAIL_CHUNKS = 25;
+/** Three chunks travel together: fewer messages, hardly later. In microseconds. */
+const PACKET_US = 60000;
+const CHUNK_US = 20000;
+/** Up to this many metres a voice is as loud as it gets. */
+const FACE_TO_FACE = 2;
+
+/** Runs on the audio thread: hands over the microphone in chunks of 20 ms. */
+const CAPTURE = `registerProcessor('capture', class extends AudioWorkletProcessor {
+  constructor() { super(); this.chunk = new Float32Array(Math.round(sampleRate / 50)); this.filled = 0; }
+  process([input]) {
+    for (const sample of input[0] ?? []) {
+      this.chunk[this.filled++] = sample;
+      if (this.filled === this.chunk.length) { this.port.postMessage(this.chunk); this.filled = 0; }
+    }
+    return true;
+  }
+});`;
+
+/** How loud a voice is, from 0 to 1. Every doubling of the distance takes the same step down, and it ends at earshot. */
+function voiceGain(metres) {
+  const t = metres / EARSHOT_OF_VOICES;
+  return t >= 1 ? 0 : (FACE_TO_FACE / Math.max(metres, FACE_TO_FACE)) ** 0.75 * (1 - t * t);
+}
+
+/** Far voices are duller too: what lies above this many Hz fades. */
+const voiceTone = (metres) => 20000 * 0.25 ** clamp((metres - FACE_TO_FACE) / (EARSHOT_OF_VOICES - FACE_TO_FACE), 0, 1);
+
+class Voice {
+  /** off, starting, on */
+  state = 'off';
+  talking = false;
+  volume = 1;
+  #speakers = new Map();
+  #out = null;
+  #master = null;
+  #attempt = 0;
+  #undo = [];
+
+  /** @param {(frame:Uint8Array) => void} send @param {(text:string) => void} onProblem */
+  constructor(send, onProblem) {
+    Object.assign(this, { send, onProblem });
+  }
+
+  get on() {
+    return this.state !== 'off';
+  }
+
+  setVolume(volume) {
+    this.volume = volume;
+    if (this.#master) this.#master.gain.value = volume;
+  }
+
+  /** Browsers only play sound after a click, so call this from one. */
+  listen() {
+    if (!this.#out) {
+      this.#out = new AudioContext({ sampleRate: 48000 });
+      this.#master = this.#out.createGain();
+      this.#master.gain.value = this.volume;
+      this.#master.connect(this.#out.destination);
+    }
+    this.#out.resume();
+  }
+
+  mute() {
+    this.#attempt++;
+    for (const undo of this.#undo.splice(0)) undo();
+    Object.assign(this, { state: 'off', talking: false });
+  }
+
+  async speak() {
+    if (this.on) return;
+    if (!navigator.mediaDevices || !('AudioEncoder' in window)) {
+      this.onProblem('This browser can\'t send your voice. Chrome can.');
+      return;
+    }
+    const attempt = ++this.#attempt;
+    const gone = () => attempt !== this.#attempt;
+    const undo = [];
+    this.#undo = undo;
+    this.state = 'starting';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      undo.push(() => stream.getTracks().forEach((track) => track.stop()));
+      const context = new AudioContext();
+      undo.push(() => context.close());
+      const url = URL.createObjectURL(new Blob([CAPTURE], { type: 'text/javascript' }));
+      await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+      await context.resume();
+      // Muted again in the meantime
+      if (gone()) {
+        for (const one of undo.splice(0)) one();
+        return;
+      }
+      const encoder = this.#encoder(context.sampleRate, gone);
+      undo.push(() => encoder.state !== 'closed' && encoder.close());
+      const node = new AudioWorkletNode(context, 'capture', { numberOfOutputs: 0 });
+      node.port.onmessage = this.#sorter(encoder, context.sampleRate, gone);
+      context.createMediaStreamSource(stream).connect(node);
+      stream.getAudioTracks()[0].onended = () => gone() || this.#fail({ name: 'unplugged' });
+      this.state = 'on';
+    } catch (error) {
+      for (const one of undo.splice(0)) one();
+      if (!gone()) this.#fail(error);
+    }
+  }
+
+  #encoder(sampleRate, gone) {
+    const encoder = new AudioEncoder({
+      output: (chunk) => {
+        const sound = new Uint8Array(chunk.byteLength);
+        chunk.copyTo(sound);
+        if (!gone()) this.send(packVoice(0, sound));
+      },
+      error: (error) => gone() || this.#fail(error),
+    });
+    encoder.configure({ codec: 'opus', sampleRate, numberOfChannels: 1, bitrate: 32000, opus: { frameDuration: PACKET_US } });
+    return encoder;
+  }
+
+  /** Sends only speech, and the soft start of a word too, which comes just before it is loud enough. */
+  #sorter(encoder, sampleRate, gone) {
+    let [quiet, timestamp, before] = [TAIL_CHUNKS, 0, []];
+    const encode = (data) => {
+      const sound = new AudioData({ format: 'f32-planar', sampleRate, numberOfFrames: data.length, numberOfChannels: 1, timestamp, data });
+      timestamp += CHUNK_US;
+      encoder.encode(sound);
+      sound.close();
+    };
+    return ({ data }) => {
+      if (gone() || encoder.state !== 'configured') return;
+      quiet = Math.sqrt(data.reduce((sum, v) => sum + v * v, 0) / data.length) >= TALKING ? 0 : quiet + 1;
+      this.talking = quiet < TAIL_CHUNKS;
+      if (!this.talking) {
+        before = [...before.slice(-1), data];
+        return;
+      }
+      before.forEach(encode);
+      before = [];
+      encode(data);
+    };
+  }
+
+  #fail({ name }) {
+    this.mute();
+    this.onProblem({
+      NotAllowedError: 'The browser blocked the microphone. Allow it next to the address bar.', NotFoundError: 'No microphone found.',
+    }[name] ?? 'The microphone stopped working.');
+  }
+
+  // ---- hearing
+
+  hear(frame) {
+    if (!this.#out || this.#out.state !== 'running' || frame.length <= VOICE_HEAD) return;
+    const speaker = this.#speakerAt(frame[0]);
+    speaker.decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: (speaker.at += PACKET_US), data: frame.subarray(VOICE_HEAD) }));
+  }
+
+  #speakerAt(role) {
+    const known = this.#speakers.get(role);
+    if (known && known.decoder.state !== 'closed') return known;
+    const tone = this.#out.createBiquadFilter();
+    const gain = this.#out.createGain();
+    const pan = new PannerNode(this.#out, { panningModel: 'HRTF', rolloffFactor: 0 });
+    tone.type = 'lowpass';
+    gain.gain.value = 0;
+    tone.connect(gain).connect(pan).connect(this.#master);
+    const speaker = { tone, gain, pan, next: 0, at: 0, heard: 0 };
+    speaker.decoder = new AudioDecoder({ output: (sound) => this.#play(speaker, sound), error: () => {} });
+    speaker.decoder.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 1 });
+    this.#speakers.set(role, speaker);
+    return speaker;
+  }
+
+  #play(speaker, sound) {
+    const out = this.#out;
+    const buffer = out.createBuffer(1, sound.numberOfFrames, sound.sampleRate);
+    sound.copyTo(buffer.getChannelData(0), { planeIndex: 0, format: 'f32-planar' });
+    sound.close();
+    speaker.heard = out.currentTime;
+    if (speaker.next < out.currentTime + 0.005) speaker.next = out.currentTime + CUSHION;
+    if (speaker.next > out.currentTime + MAX_LAG) return;
+    const source = out.createBufferSource();
+    source.buffer = buffer;
+    source.connect(speaker.tone);
+    source.start(speaker.next);
+    speaker.next += buffer.duration;
+  }
+
+  forget(role) {
+    const speaker = this.#speakers.get(role);
+    if (!speaker) return;
+    if (speaker.decoder.state !== 'closed') speaker.decoder.close();
+    speaker.pan.disconnect();
+    this.#speakers.delete(role);
+  }
+
+  /**
+   * Puts every voice where its speaker stands.
+   * @param {number[]} at your head @param {number[]} look where the camera looks
+   * @param {(role:number) => number[]|null} headOf
+   */
+  place(at, look, headOf) {
+    if (!this.#out) return;
+    const now = this.#out.currentTime;
+    const { listener } = this.#out;
+    const set = (names, values) => names.forEach((name, i) => { listener[name].value = values[i]; });
+    set(['positionX', 'positionY', 'positionZ'], at);
+    set(['forwardX', 'forwardY', 'forwardZ'], [look[0], 0, look[2]]);
+    for (const [role, { tone, gain, pan }] of this.#speakers) {
+      const head = headOf(role);
+      const metres = head ? Math.hypot(...head.map((v, i) => v - at[i])) : Infinity;
+      gain.gain.setTargetAtTime(voiceGain(metres), now, 0.04);
+      if (!head) continue;
+      tone.frequency.setTargetAtTime(voiceTone(metres), now, 0.04);
+      ['positionX', 'positionY', 'positionZ'].forEach((name, i) => { pan[name].value = head[i]; });
+    }
+  }
+
+  close() {
+    this.mute();
+    for (const role of [...this.#speakers.keys()]) this.forget(role);
+    this.#out?.close();
+    this.#out = null;
+  }
+}
+
+// ---- online/company.js
+/** Playing with friends: opening your journey to them, joining theirs, and what everyone tells the others. */
+
+
+const KEY_STORED_AT = 'mothwander.host';
+const TELL_EVERY = 0.1;
+/** Somebody who stands still says so this often. */
+const STILL_EVERY = 3;
+/** The host tells the time this often. */
+const WORLD_EVERY = 5;
+const MOUTH = 1.3;
+
+/** Stays the same in this browser, so your link does too. */
+function hostKey() {
+  let key = localStorage.getItem(KEY_STORED_AT);
+  if (!key) {
+    key = crypto.randomUUID() + crypto.randomUUID();
+    localStorage.setItem(KEY_STORED_AT, key);
+  }
+  return key;
+}
+
+/** Whose journey the link in the address bar leads to, if any. */
+function invitation() {
+  const code = new URLSearchParams(location.search).get('join');
+  return code && isCode(code) ? code : null;
+}
+
+class Company {
+  role = 'pell';
+  /** Everyone who is connected, without you. */
+  players = [];
+  others = new Others();
+  #line = null;
+  #sinceTold = 0;
+  #sinceWorld = Infinity;
+  #told = '';
+
+  /**
+   * @param {{onWorld:(world:object) => void, onArrive:(name:string) => void, onLeave:(name:string) => void,
+   *   onLost:(why:string|null) => void, onProblem:(text:string) => void}} calls
+   */
+  constructor(calls) {
+    this.calls = calls;
+    this.voice = new Voice((frame) => this.#line?.sendVoice(frame), calls.onProblem);
+  }
+
+  /** Online needs the website: a file on your disk has nobody to meet at. */
+  static get possible() {
+    return location.protocol.startsWith('http') && window.isSecureContext;
+  }
+
+  get on() {
+    return this.#line !== null;
+  }
+
+  get guest() {
+    return this.on && this.role !== 'pell';
+  }
+
+  /** @returns {Promise<string>} the link for your friends */
+  async host() {
+    const key = hostKey();
+    const code = await codeOf(key);
+    if (!this.on) this.#open(code, key);
+    return `${location.origin}/?join=${code}`;
+  }
+
+  join(code) {
+    this.#open(code);
+  }
+
+  close() {
+    this.#line?.close();
+    this.#line = null;
+    this.voice.close();
+    Object.assign(this, { role: 'pell', players: [], others: new Others() });
+  }
+
+  toggleVoice() {
+    this.voice.listen();
+    if (this.voice.on) this.voice.mute();
+    else this.voice.speak();
+  }
+
+  /**
+   * @param {object[]} figures you first, then the companions you lead @param {() => object} world what guests need to know
+   * @param {{at:number[], look:number[]}} ears
+   */
+  update(dt, figures, world, ears) {
+    if (!this.on) return;
+    this.others.update(dt);
+    this.voice.place(ears.at, ears.look, (role) => {
+      const one = this.others.figures.find(({ name }) => name === ROLES[role]);
+      return one ? [one.x, one.y + MOUTH, one.z] : null;
+    });
+    this.#sinceTold += dt;
+    this.#sinceWorld += dt;
+    if (this.#sinceTold < TELL_EVERY || !this.players.length) return;
+    const all = figures.map(packFigure);
+    const text = JSON.stringify(all);
+    if (text !== this.#told || this.#sinceTold > STILL_EVERY) {
+      this.#told = text;
+      this.#sinceTold = 0;
+      this.#line.send({ t: 'at', all });
+    }
+    if (!this.guest && this.#sinceWorld > WORLD_EVERY) {
+      this.#sinceWorld = 0;
+      this.#line.send({ t: 'world', world: world() });
+    }
+  }
+
+  #open(code, key) {
+    this.#line = new Line(code, key, {
+      onMessage: (message) => this.#hear(message),
+      onVoice: (frame) => this.voice.hear(frame),
+      onLost: (why) => {
+        for (const who of this.players) this.#left(who);
+        if (why) this.close();
+        this.calls.onLost(why);
+      },
+    });
+  }
+
+  #hear({ t, who, all, world, you, here }) {
+    if (t === 'welcome') Object.assign(this, { role: you, players: here });
+    if (t === 'join') this.players = [...this.players.filter((one) => one !== who), who];
+    if (t === 'welcome' || t === 'join') {
+      this.#sinceWorld = Infinity;
+      this.#told = '';
+    }
+    if (t === 'leave') this.#left(who);
+    if (t === 'world' && this.guest) this.calls.onWorld(world);
+    if (t === 'at') for (const name of this.others.hear(who, all, [...this.players, this.role])) this.calls.onArrive(name);
+  }
+
+  #left(who) {
+    this.players = this.players.filter((one) => one !== who);
+    this.calls.onLeave(who);
+    this.others.forget(who);
+    this.voice.forget(ROLES.indexOf(who));
+  }
+}
+
 // ---- ui/hud.js
 /** The interface over the game: necklace, prompts, remarks, talking, the bag and menus. */
 
@@ -9407,6 +10089,8 @@ const TALK_PAUSE = 0.3;
 const TALK_REACH = 7;
 const SHORT_NAMES = { pockets: 'pockets', packs: 'packs', saddle: 'saddlebags' };
 const START_OVER = 'Lose your old journey? Click again';
+/** With friends in your journey nothing is paused. */
+const MENU_ONLINE = 'The road goes on';
 const $ = (selector) => document.querySelector(selector);
 
 function element(tag, text, className = '') {
@@ -9431,6 +10115,13 @@ class Hud {
     charm.classList.toggle('beckons', necklace.beckons && !necklace.betrays);
     charm.classList.toggle('betrays', necklace.betrays);
     $('#charm .fill').style.strokeDashoffset = 163.4 * (1 - necklace.moths);
+  }
+
+  /** A small sign for your microphone, while you play with friends. */
+  company({ on, voice }) {
+    $('#company').hidden = !on;
+    $('#company').classList.toggle('speaking', on && voice.talking);
+    $('#company').classList.toggle('off', !voice.on);
   }
 
   prompt(key, text) {
@@ -9672,7 +10363,7 @@ class Dialogue {
 
 /** Title and pause menus, with settings that are remembered. */
 class Menus {
-  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest }) {
+  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest, onInvite, onJoin }) {
     Object.assign(this, { input });
     $('#new').addEventListener('click', () => {
       // A new journey replaces the saved one, so ask for a second click.
@@ -9692,9 +10383,19 @@ class Menus {
       button.addEventListener('click', () => onTest(id, { map: $('#test-map').checked, night: $('#test-night').checked }));
       return button;
     }));
+    $('#join').hidden = !onJoin;
+    $('#join').addEventListener('click', onJoin);
+    $('#invite-open').disabled = !onInvite;
+    if (!onInvite) $('#invite-words').textContent = 'Only on the website, not from a file on your computer.';
+    $('#invite-open').addEventListener('click', async () => {
+      const link = await onInvite();
+      const copied = await navigator.clipboard.writeText(link).then(() => true, () => false);
+      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. T turns your microphone off. The link stays the same: ${link}`;
+      $('#pause h2').textContent = MENU_ONLINE;
+    });
     $('#resume').addEventListener('click', onResume);
     $('#home').addEventListener('click', onQuit);
-    for (const id of ['volume', 'detail', 'pixels']) {
+    for (const id of ['volume', 'voices', 'detail', 'pixels']) {
       const field = $(`#${id}`);
       field.value = settings[id];
       field.addEventListener('input', () => onSettings({ [id]: id === 'detail' ? field.value : Number(field.value) }));
@@ -9712,12 +10413,19 @@ class Menus {
     $('#new').textContent = canContinue ? 'Start over' : 'Set out';
   }
 
-  loading(text, ready) {
-    $('#loading').textContent = text;
-    for (const id of ['new', 'continue', 'test']) $(`#${id}`).disabled = !ready;
+  /** Says on the title screen how joining goes. */
+  knocking(text) {
+    $('#loading').textContent = text ?? 'The line broke. Trying again.';
   }
 
-  pause(visible) {
+  loading(text, ready) {
+    $('#loading').textContent = text;
+    for (const id of ['new', 'continue', 'test', 'join']) $(`#${id}`).disabled = !ready;
+  }
+
+  /** @param {boolean} [online] the game then goes on behind the menu */
+  pause(visible, online = false) {
+    $('#pause h2').textContent = online ? MENU_ONLINE : 'Paused';
     $('#pause').hidden = !visible;
     if (visible) this.#listKeys();
   }
@@ -15353,6 +16061,8 @@ const DRAW_AT = 5;
 const FISTS = 3;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
+/** Hours your clock may differ from the host's. */
+const CLOCK_SLIP = 0.05;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
 /** Metres per pixel in the pictures of the country that the land shader reads. */
@@ -15389,6 +16099,10 @@ class Game {
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
+    this.company = new Company({
+      onWorld: (world) => this.#arrive(world), onArrive: (name) => this.#joined(name), onLeave: (name) => this.#parted(name),
+      onLost: (why) => this.#cutOff(why), onProblem: (text) => this.hud.remark(null, text),
+    });
     this.wheel = new Wheel((id) => this.#choose(id));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
@@ -15396,6 +16110,7 @@ class Game {
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       spots: TEST_SPOTS, onTest: (id, options) => this.test(id, options),
       onSettings: (change) => this.#applySettings(change),
+      onInvite: Company.possible ? () => this.#invite() : null, onJoin: invitation() && Company.possible ? () => this.#knock() : null,
     });
     this.#reset();
     this.#applySettings({});
@@ -15472,14 +16187,14 @@ class Game {
   }
 
   save() {
-    if (this.mode === 'title' || this.testing) return;
+    if (this.mode === 'title' || this.testing || this.visiting) return;
     const { hero } = this.party;
     // From the caves you come back to the door.
     const mine = placeById('mine');
     const { x, z } = underground(hero.x) ? { x: mine.x - 3, z: mine.z } : hero;
     saveJourney({
       seed: this.seed, edition: EDITION, x, z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
-      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
+      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: [...this.party.friends.map((f) => f.name), ...this.party.lent],
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
@@ -15495,7 +16210,8 @@ class Game {
     this.fixtures.city.show(party.hero);
     this.#menuKeys(dt);
     if (this.mode === 'play') this.dialogue.update(dt, input, party.hero);
-    if (!['title', 'pause'].includes(this.mode)) this.#play(dt);
+    if (!['title', this.company.on ? null : 'pause'].includes(this.mode)) this.#play(dt);
+    this.#keepCompany(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);
     this.#moveCamera(dt);
@@ -15522,12 +16238,8 @@ class Game {
     const indoors = this.mode === 'title' ? null : roomAt(hero);
     for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
-      party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
-        arms: {
-          armed: Boolean(this.story.flags.swords), fighters: this.skirmish?.people ?? this.wolves.guards,
-          drawn: this.time - this.swungAt < SHEATHE || this.guard.shown > 0.05, facing: this.facing,
-          pose: { blow: this.swinging ? (this.time - this.swungAt) / SWING_TIME : 0, slash: this.slash, guard: this.guard.shown, flinch: this.skirmish?.people[0].flinch ?? 0 },
-        } });
+      const [you, ...friends] = this.#figures();
+      party.draw(batches, [{ ...you, alpha: 1 - necklace.veil * 0.62 }, ...friends, ...this.company.others.figures], this.dialogue.speaker, this.time);
     }
     this.#drawFolk();
     for (const life of this.#company()) life.draw(batches, hero, lamps, night > 0.3);
@@ -15568,6 +16280,18 @@ class Game {
     return this.time - this.swungAt < SWING_TIME;
   }
 
+  /** You and the friends you lead, ready to be drawn or told to other players. */
+  #figures() {
+    const { guard, skirmish } = this;
+    const figures = this.party.figures({
+      armed: Boolean(this.story.flags.swords), fighters: skirmish?.people ?? this.wolves.guards,
+      drawn: this.time - this.swungAt < SHEATHE || guard.shown > 0.05, facing: this.facing,
+      pose: { blow: this.swinging ? (this.time - this.swungAt) / SWING_TIME : 0, slash: this.slash, guard: guard.shown, flinch: skirmish?.people[0].flinch ?? 0 },
+    });
+    figures[0].hidden = this.necklace.worn;
+    return figures;
+  }
+
   /** The two lots of goblins. */
   get bands() {
     return [this.goblins, this.gapGoblins];
@@ -15604,7 +16328,7 @@ class Game {
     const jump = free && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
-    this.bag.friends = party.friends.length;
+    this.bag.friends = party.friends.length + party.lent.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
     this.citizens.update(dt, hero, clock.isNight);
@@ -15776,7 +16500,8 @@ class Game {
   }
 
   #meetWolves(dt, sense) {
-    const { party: { hero, friends }, story: { flags } } = this;
+    const { party: { hero }, story: { flags } } = this;
+    const friends = [...this.party.friends, ...this.company.others.figures];
     const pack = this.wolves.update(dt, hero, { ...sense, friends, hearts: this.hearts, vigour: this.weariness.vigour, armed: Boolean(flags.swords), fires: this.#fires() });
     for (const { kind, x, z, near, delay } of pack.cries) this.sound[kind](near, this.#sideOf({ x, z }), delay);
     if (pack.heard) this.#remark('howl');
@@ -15907,11 +16632,11 @@ class Game {
     const armed = Boolean(this.story.flags.swords) && !party.riding;
     input.eager = armed && Boolean(this.skirmish || this.trolls.hunting || [this.bandits, ...this.bands].some(({ mood }) => mood === 'chasing') || this.wolves.near || this.grubkins.bother(party.hero));
     this.wish = free && input.wasPressed('swing') ? EARLY_CLICK : Math.max(0, this.wish - dt);
-    if (this.wish && !this.swinging) {
+    if (this.wish && this.time - this.swungAt > STRIKE_AGAIN && !party.hero.down) {
       this.wish = 0;
       this.#swing();
     }
-    guard.up = free && armed && !this.swinging && input.isHeld('block');
+    guard.up = free && armed && !this.swinging && !party.hero.down && input.isHeld('block');
     guard.update(dt);
   }
 
@@ -15931,7 +16656,7 @@ class Game {
     if (struck) this.sound.thwack();
     if (blocked) this.party.knock(blocked.x, blocked.z, 1.5, 0);
     if (!hitBy) return;
-    this.party.knock(hitBy.x, hitBy.z, 3.5, 0);
+    this.party.knock(hitBy.x, hitBy.z, 5, 1.6);
     this.hurtGlow = Math.max(this.hurtGlow, 0.5);
   }
 
@@ -16087,7 +16812,7 @@ class Game {
       if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
       else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
-    if (!options.length && !riding && !this.skirmish) {
+    if (!options.length && friends.length && !riding && !this.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
       const idle = hero.pace === 'still' || this.chased;
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
@@ -16214,6 +16939,7 @@ class Game {
   async #meetFriends() {
     await this.#say(SCENES.together, WAITING[0]);
     for (const friend of WAITING) {
+      if (this.#withYou(friend.name)) continue;
       this.party.join(friend.name, friend);
       this.bag.unpack(friend.name);
     }
@@ -16381,9 +17107,9 @@ class Game {
     const near = camp && !party.riding && distance(party.hero, camp) < CAMP_REACH;
     const { skirmish } = this;
     if (skirmish) {
-      party.stations = skirmish.people.slice(1).map((one) => {
-        const { body } = one;
-        const foe = one.up && skirmish.foeOf(one)?.body;
+      party.stations = party.friends.map((body) => {
+        const one = skirmish.people.find((fighter) => fighter.body === body);
+        const foe = one?.up && skirmish.foeOf(one)?.body;
         if (!foe) return { x: body.x, z: body.z, yaw: body.yaw, pace: 0 };
         return { ...skirmish.footing(one, skirmish.might.reach - 0.7), yaw: Math.atan2(foe.x - body.x, foe.z - body.z), pace: 5.5 };
       });
@@ -16493,13 +17219,18 @@ class Game {
 
   /** Friends can be elsewhere. Everyone else counts as present. */
   #present(who) {
-    return !FRIENDS.includes(who) || this.party.members.includes(who);
+    return !FRIENDS.includes(who) || this.#withYou(who);
+  }
+
+  /** True for you, your friends, and whoever another player is. */
+  #withYou(name) {
+    return this.party.members.includes(name) || this.company.others.figures.some((one) => one.name === name);
   }
 
   /** Where a speaker's head is on screen. */
   #headOf(who) {
     const { party } = this;
-    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
+    const body = who === party.self ? party.hero : [...party.friends, ...this.company.others.figures].find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
     return body ? this.renderer.project([body.x, (body.y ?? ground(body.x, body.z)) + (party.riding ? 2.15 : 1.4), body.z]) : null;
   }
 
@@ -16541,7 +17272,7 @@ class Game {
   #folk() {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
-    const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
+    const waiting = this.story.flags.together ? [] : WAITING.filter((f) => !this.#withYou(f.name)).map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
     const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), ...MOUNTAIN_FOLK.map((one) => {
       const [id, side, south] = one.at;
       return { ...one, x: placeById(id).x + side, z: placeById(id).z + south };
@@ -16621,14 +17352,14 @@ class Game {
     this.input.pressed.clear();
     this.input.forgetTaps();
     this.hud.wayBack(this.input);
-    this.menus.pause(mode === 'pause');
+    this.menus.pause(mode === 'pause', this.company.on);
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
       this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
       const mine = placeById('mine');
-      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
+      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of(this.party.self) : null, hunch: this.#smithHunch() });
     }
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
@@ -16671,6 +17402,7 @@ class Game {
 
   #quit() {
     this.save();
+    this.company.close();
     this.dialogue.drop();
     this.#setMode('title');
     this.hud.show(false);
@@ -16694,6 +17426,8 @@ class Game {
     this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), undefined, 'gapcamp');
     this.torch = 0;
     this.testing = false;
+    /** True in a friend's journey, which is theirs to save. */
+    this.visiting = false;
     this.farmhands = new Farmhands();
     this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
     this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
@@ -16709,8 +17443,9 @@ class Game {
     this.story = { flags: { hunch: newHunch() }, found: new Set(), heard: new Set(), tales: [] };
     Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, slash: false, wish: 0, facing: null, guard: new Guard(), fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
     this.wake = { x: HOME.x, z: HOME.z };
-    Object.assign(this.party.hero, { breath: 1, winded: false });
+    Object.assign(this.party.hero, { breath: 1, winded: false, down: 0 });
     this.party.dismount();
+    Object.assign(this.party, { self: 'pell', lent: [] });
     this.party.stations = null;
     this.party.setOut(['tansy']);
     this.party.herd.settle(PADDOCK);
@@ -16763,6 +17498,7 @@ class Game {
     Object.assign(this.settings, change);
     saveSettings(this.settings);
     this.sound.setVolume(this.settings.volume);
+    this.company.voice.setVolume(this.settings.voices);
     this.renderer.setLines(this.settings.pixels);
     this.scatter.setDetail(...DETAIL[this.settings.detail]);
   }
@@ -16779,6 +17515,73 @@ class Game {
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
     this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
+  }
+
+  // ---- other players
+
+  /** Opens your journey to friends. @returns {Promise<string>} the link for them */
+  #invite() {
+    if (!this.company.voice.on) this.company.toggleVoice();
+    return this.company.host();
+  }
+
+  /** You followed a friend's link. The journey begins once theirs has answered. */
+  #knock() {
+    this.sound.start();
+    this.company.toggleVoice();
+    this.company.join(invitation());
+    this.menus.knocking('Waiting for your friend to play');
+  }
+
+  /** What the host tells from time to time. The first time it puts you next to them. */
+  #arrive({ hour, day, flags, x, z, yaw, ponies }) {
+    if (![hour, day, x, z, yaw].every(Number.isFinite) || !Array.isArray(ponies)) return;
+    if (!this.visiting) {
+      const { party, company } = this;
+      this.begin(null, true);
+      this.visiting = true;
+      Object.assign(this.story.flags, { together: Boolean(flags?.together), swords: Boolean(flags?.swords), wheel: true });
+      party.self = company.role;
+      party.setOut([]);
+      for (const pony of ponies) if (ROLES.includes(pony.owner) && [pony.x, pony.z, pony.yaw].every(Number.isFinite)) party.herd.put(pony.owner, pony);
+      party.moveTo(x + Math.cos(yaw) * 1.5, z - Math.sin(yaw) * 1.5, yaw);
+      this.camera.yaw = yaw + Math.PI;
+      this.wake = { x, z };
+    }
+    if (Math.abs(this.clock.hour - hour) > CLOCK_SLIP || this.clock.day !== day) this.clock = new Clock(hour, day);
+    if (flags?.swords) this.story.flags.swords = true;
+  }
+
+  #world() {
+    const { clock, story: { flags }, party: { hero, herd } } = this;
+    return {
+      hour: clock.hour, day: clock.day, x: hero.x, z: hero.z, yaw: hero.yaw, flags: { together: flags.together, swords: flags.swords },
+      ponies: herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
+    };
+  }
+
+  #joined(name) {
+    this.party.lend(name);
+  }
+
+  #parted(name) {
+    this.party.takeBack(name);
+  }
+
+  #cutOff(why) {
+    if (this.mode === 'title') this.menus.knocking(why);
+    else this.hud.remark(null, why ?? 'The line to your friends broke. Trying again.');
+  }
+
+  #keepCompany(dt) {
+    const { company, party, input } = this;
+    if (company.on && this.mode !== 'title') {
+      if (input.wasPressed('speak')) company.toggleVoice();
+      for (const one of company.others.figures) if (one.riding) party.herd.put(one.name, one);
+      const { x, y, z } = party.hero;
+      company.update(dt, this.#figures(), () => this.#world(), { at: [x, y + 1.3, z], look: this.look });
+    }
+    this.hud.company(company);
   }
 
   // ---- camera

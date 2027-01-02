@@ -2,7 +2,7 @@
 
 const JOURNEY = 'mothwander.journey';
 const SETTINGS = 'mothwander.settings';
-const DEFAULTS = { volume: 0.7, detail: 'medium', pixels: 300 };
+const DEFAULTS = { volume: 0.7, voices: 1, detail: 'medium', pixels: 300 };
 
 function readStored(key) {
   try {

@@ -10,6 +10,7 @@ import { CAVE_ENTRY, CAVE_EXIT, CAVE_RUBBLE, underground } from './world/caves.j
 import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
+import { ROLES } from './online/wire.js';
 import { Renderer } from './gfx/renderer.js';
 import { nightAt, skyAt } from './gfx/sky.js';
 import { Bag } from './systems/bag.js';
@@ -28,7 +29,7 @@ import { CREAK, Mickle } from './systems/mickle.js';
 import { Mire, firmGround } from './systems/mire.js';
 import { Necklace } from './systems/necklace.js';
 import { Bandits, Grubkins } from './systems/rascals.js';
-import { SWING_TIME } from './systems/skirmish.js';
+import { STRIKE_AGAIN, SWING_TIME } from './systems/skirmish.js';
 import { loadJourney, loadSettings, saveJourney, saveSettings } from './systems/save.js';
 import { Sound } from './systems/sound.js';
 import { HOOFBEATS, Threshers } from './systems/threshers.js';
@@ -38,6 +39,7 @@ import { Travellers } from './systems/travellers.js';
 import { VillageLife } from './systems/villagelife.js';
 import { Weariness } from './systems/weariness.js';
 import { Wolves } from './systems/wolves.js';
+import { Company, invitation } from './online/company.js';
 import { Dialogue, Hud, Menus } from './ui/hud.js';
 import { WorldMap } from './ui/map.js';
 import { Wheel, wheelWords } from './ui/wheel.js';
@@ -115,6 +117,8 @@ const DRAW_AT = 5;
 const FISTS = 3;
 /** A sword stays in your hand this long after a swing. */
 const SHEATHE = 4;
+/** Hours your clock may differ from the host's. */
+const CLOCK_SLIP = 0.05;
 /** How long each loading frame may take. */
 const LOAD_MS = 60;
 /** Metres per pixel in the pictures of the country that the land shader reads. */
@@ -151,6 +155,10 @@ export class Game {
     this.hud = new Hud();
     this.dialogue = new Dialogue(() => this.sound.talk());
     this.map = new WorldMap(document.querySelector('#map canvas'));
+    this.company = new Company({
+      onWorld: (world) => this.#arrive(world), onArrive: (name) => this.#joined(name), onLeave: (name) => this.#parted(name),
+      onLost: (why) => this.#cutOff(why), onProblem: (text) => this.hud.remark(null, text),
+    });
     this.wheel = new Wheel((id) => this.#choose(id));
     this.menus = new Menus({
       input: this.input, settings: this.settings,
@@ -158,6 +166,7 @@ export class Game {
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
       spots: TEST_SPOTS, onTest: (id, options) => this.test(id, options),
       onSettings: (change) => this.#applySettings(change),
+      onInvite: Company.possible ? () => this.#invite() : null, onJoin: invitation() && Company.possible ? () => this.#knock() : null,
     });
     this.#reset();
     this.#applySettings({});
@@ -234,14 +243,14 @@ export class Game {
   }
 
   save() {
-    if (this.mode === 'title' || this.testing) return;
+    if (this.mode === 'title' || this.testing || this.visiting) return;
     const { hero } = this.party;
     // From the caves you come back to the door.
     const mine = placeById('mine');
     const { x, z } = underground(hero.x) ? { x: mine.x - 3, z: mine.z } : hero;
     saveJourney({
       seed: this.seed, edition: EDITION, x, z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
-      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
+      pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: [...this.party.friends.map((f) => f.name), ...this.party.lent],
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
@@ -257,7 +266,8 @@ export class Game {
     this.fixtures.city.show(party.hero);
     this.#menuKeys(dt);
     if (this.mode === 'play') this.dialogue.update(dt, input, party.hero);
-    if (!['title', 'pause'].includes(this.mode)) this.#play(dt);
+    if (!['title', this.company.on ? null : 'pause'].includes(this.mode)) this.#play(dt);
+    this.#keepCompany(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);
     this.#moveCamera(dt);
@@ -284,12 +294,8 @@ export class Game {
     const indoors = this.mode === 'title' ? null : roomAt(hero);
     for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
-      party.draw(batches, { heroAlpha: 1 - necklace.veil * 0.62, talkingTo: this.dialogue.speaker, time: this.time,
-        arms: {
-          armed: Boolean(this.story.flags.swords), fighters: this.skirmish?.people ?? this.wolves.guards,
-          drawn: this.time - this.swungAt < SHEATHE || this.guard.shown > 0.05, facing: this.facing,
-          pose: { blow: this.swinging ? (this.time - this.swungAt) / SWING_TIME : 0, slash: this.slash, guard: this.guard.shown, flinch: this.skirmish?.people[0].flinch ?? 0 },
-        } });
+      const [you, ...friends] = this.#figures();
+      party.draw(batches, [{ ...you, alpha: 1 - necklace.veil * 0.62 }, ...friends, ...this.company.others.figures], this.dialogue.speaker, this.time);
     }
     this.#drawFolk();
     for (const life of this.#company()) life.draw(batches, hero, lamps, night > 0.3);
@@ -330,6 +336,18 @@ export class Game {
     return this.time - this.swungAt < SWING_TIME;
   }
 
+  /** You and the friends you lead, ready to be drawn or told to other players. */
+  #figures() {
+    const { guard, skirmish } = this;
+    const figures = this.party.figures({
+      armed: Boolean(this.story.flags.swords), fighters: skirmish?.people ?? this.wolves.guards,
+      drawn: this.time - this.swungAt < SHEATHE || guard.shown > 0.05, facing: this.facing,
+      pose: { blow: this.swinging ? (this.time - this.swungAt) / SWING_TIME : 0, slash: this.slash, guard: guard.shown, flinch: skirmish?.people[0].flinch ?? 0 },
+    });
+    figures[0].hidden = this.necklace.worn;
+    return figures;
+  }
+
   /** The two lots of goblins. */
   get bands() {
     return [this.goblins, this.gapGoblins];
@@ -366,7 +384,7 @@ export class Game {
     const jump = free && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
-    this.bag.friends = party.friends.length;
+    this.bag.friends = party.friends.length + party.lent.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
     this.citizens.update(dt, hero, clock.isNight);
@@ -538,7 +556,8 @@ export class Game {
   }
 
   #meetWolves(dt, sense) {
-    const { party: { hero, friends }, story: { flags } } = this;
+    const { party: { hero }, story: { flags } } = this;
+    const friends = [...this.party.friends, ...this.company.others.figures];
     const pack = this.wolves.update(dt, hero, { ...sense, friends, hearts: this.hearts, vigour: this.weariness.vigour, armed: Boolean(flags.swords), fires: this.#fires() });
     for (const { kind, x, z, near, delay } of pack.cries) this.sound[kind](near, this.#sideOf({ x, z }), delay);
     if (pack.heard) this.#remark('howl');
@@ -669,11 +688,11 @@ export class Game {
     const armed = Boolean(this.story.flags.swords) && !party.riding;
     input.eager = armed && Boolean(this.skirmish || this.trolls.hunting || [this.bandits, ...this.bands].some(({ mood }) => mood === 'chasing') || this.wolves.near || this.grubkins.bother(party.hero));
     this.wish = free && input.wasPressed('swing') ? EARLY_CLICK : Math.max(0, this.wish - dt);
-    if (this.wish && !this.swinging) {
+    if (this.wish && this.time - this.swungAt > STRIKE_AGAIN && !party.hero.down) {
       this.wish = 0;
       this.#swing();
     }
-    guard.up = free && armed && !this.swinging && input.isHeld('block');
+    guard.up = free && armed && !this.swinging && !party.hero.down && input.isHeld('block');
     guard.update(dt);
   }
 
@@ -693,7 +712,7 @@ export class Game {
     if (struck) this.sound.thwack();
     if (blocked) this.party.knock(blocked.x, blocked.z, 1.5, 0);
     if (!hitBy) return;
-    this.party.knock(hitBy.x, hitBy.z, 3.5, 0);
+    this.party.knock(hitBy.x, hitBy.z, 5, 1.6);
     this.hurtGlow = Math.max(this.hurtGlow, 0.5);
   }
 
@@ -849,7 +868,7 @@ export class Game {
       if (tree.kind === 'apple') offer(tree, 2.6, 'Shake the apple tree', () => this.#shake(tree));
       else if (tree.kind && hero.pace === 'still') offer(tree, 2.2, 'Gather firewood', () => this.#gather(tree));
     }
-    if (!options.length && !riding && !this.skirmish) {
+    if (!options.length && friends.length && !riding && !this.skirmish) {
       const friend = friends.reduce((a, b) => (distance(a, hero) < distance(b, hero) ? a : b));
       const idle = hero.pace === 'still' || this.chased;
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
@@ -976,6 +995,7 @@ export class Game {
   async #meetFriends() {
     await this.#say(SCENES.together, WAITING[0]);
     for (const friend of WAITING) {
+      if (this.#withYou(friend.name)) continue;
       this.party.join(friend.name, friend);
       this.bag.unpack(friend.name);
     }
@@ -1143,9 +1163,9 @@ export class Game {
     const near = camp && !party.riding && distance(party.hero, camp) < CAMP_REACH;
     const { skirmish } = this;
     if (skirmish) {
-      party.stations = skirmish.people.slice(1).map((one) => {
-        const { body } = one;
-        const foe = one.up && skirmish.foeOf(one)?.body;
+      party.stations = party.friends.map((body) => {
+        const one = skirmish.people.find((fighter) => fighter.body === body);
+        const foe = one?.up && skirmish.foeOf(one)?.body;
         if (!foe) return { x: body.x, z: body.z, yaw: body.yaw, pace: 0 };
         return { ...skirmish.footing(one, skirmish.might.reach - 0.7), yaw: Math.atan2(foe.x - body.x, foe.z - body.z), pace: 5.5 };
       });
@@ -1255,13 +1275,18 @@ export class Game {
 
   /** Friends can be elsewhere. Everyone else counts as present. */
   #present(who) {
-    return !FRIENDS.includes(who) || this.party.members.includes(who);
+    return !FRIENDS.includes(who) || this.#withYou(who);
+  }
+
+  /** True for you, your friends, and whoever another player is. */
+  #withYou(name) {
+    return this.party.members.includes(name) || this.company.others.figures.some((one) => one.name === name);
   }
 
   /** Where a speaker's head is on screen. */
   #headOf(who) {
     const { party } = this;
-    const body = who === 'pell' ? party.hero : party.friends.find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
+    const body = who === party.self ? party.hero : [...party.friends, ...this.company.others.figures].find((f) => f.name === who) ?? this.#everyone().find((f) => f.id === who);
     return body ? this.renderer.project([body.x, (body.y ?? ground(body.x, body.z)) + (party.riding ? 2.15 : 1.4), body.z]) : null;
   }
 
@@ -1303,7 +1328,7 @@ export class Game {
   #folk() {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
-    const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
+    const waiting = this.story.flags.together ? [] : WAITING.filter((f) => !this.#withYou(f.name)).map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
     const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), ...MOUNTAIN_FOLK.map((one) => {
       const [id, side, south] = one.at;
       return { ...one, x: placeById(id).x + side, z: placeById(id).z + south };
@@ -1383,14 +1408,14 @@ export class Game {
     this.input.pressed.clear();
     this.input.forgetTaps();
     this.hud.wayBack(this.input);
-    this.menus.pause(mode === 'pause');
+    this.menus.pause(mode === 'pause', this.company.on);
     document.querySelector('#map').hidden = mode !== 'map';
     if (mode === 'map') {
       this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
       const mine = placeById('mine');
-      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
+      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of(this.party.self) : null, hunch: this.#smithHunch() });
     }
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
@@ -1433,6 +1458,7 @@ export class Game {
 
   #quit() {
     this.save();
+    this.company.close();
     this.dialogue.drop();
     this.#setMode('title');
     this.hud.show(false);
@@ -1456,6 +1482,8 @@ export class Game {
     this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), undefined, 'gapcamp');
     this.torch = 0;
     this.testing = false;
+    /** True in a friend's journey, which is theirs to save. */
+    this.visiting = false;
     this.farmhands = new Farmhands();
     this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
     this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
@@ -1471,8 +1499,9 @@ export class Game {
     this.story = { flags: { hunch: newHunch() }, found: new Set(), heard: new Set(), tales: [] };
     Object.assign(this, { hearts: 3, mutterIn: 60, walked: 0, wasWinded: false, nudged: false, swungAt: -99, slash: false, wish: 0, facing: null, guard: new Guard(), fear: 0, tired: 0, hungry: 0, hushed: false, chased: false, camp: null, at: undefined, busy: false, calmFor: 20, picked: new Map(), told: new Map(), toldSpecial: new Map() });
     this.wake = { x: HOME.x, z: HOME.z };
-    Object.assign(this.party.hero, { breath: 1, winded: false });
+    Object.assign(this.party.hero, { breath: 1, winded: false, down: 0 });
     this.party.dismount();
+    Object.assign(this.party, { self: 'pell', lent: [] });
     this.party.stations = null;
     this.party.setOut(['tansy']);
     this.party.herd.settle(PADDOCK);
@@ -1525,6 +1554,7 @@ export class Game {
     Object.assign(this.settings, change);
     saveSettings(this.settings);
     this.sound.setVolume(this.settings.volume);
+    this.company.voice.setVolume(this.settings.voices);
     this.renderer.setLines(this.settings.pixels);
     this.scatter.setDetail(...DETAIL[this.settings.detail]);
   }
@@ -1541,6 +1571,73 @@ export class Game {
     for (const [name, shape] of Object.entries(moving)) this.batches[name] = renderer.batch(shape, { scenery: name === 'stalker' });
     /** Batches that are filled again every frame. */
     this.moving = [...Object.keys(moving), ...ROOMS.map(({ roof }) => roof), 'mat', 'raft', 'rope', 'gateLeaf'].map((name) => this.batches[name]);
+  }
+
+  // ---- other players
+
+  /** Opens your journey to friends. @returns {Promise<string>} the link for them */
+  #invite() {
+    if (!this.company.voice.on) this.company.toggleVoice();
+    return this.company.host();
+  }
+
+  /** You followed a friend's link. The journey begins once theirs has answered. */
+  #knock() {
+    this.sound.start();
+    this.company.toggleVoice();
+    this.company.join(invitation());
+    this.menus.knocking('Waiting for your friend to play');
+  }
+
+  /** What the host tells from time to time. The first time it puts you next to them. */
+  #arrive({ hour, day, flags, x, z, yaw, ponies }) {
+    if (![hour, day, x, z, yaw].every(Number.isFinite) || !Array.isArray(ponies)) return;
+    if (!this.visiting) {
+      const { party, company } = this;
+      this.begin(null, true);
+      this.visiting = true;
+      Object.assign(this.story.flags, { together: Boolean(flags?.together), swords: Boolean(flags?.swords), wheel: true });
+      party.self = company.role;
+      party.setOut([]);
+      for (const pony of ponies) if (ROLES.includes(pony.owner) && [pony.x, pony.z, pony.yaw].every(Number.isFinite)) party.herd.put(pony.owner, pony);
+      party.moveTo(x + Math.cos(yaw) * 1.5, z - Math.sin(yaw) * 1.5, yaw);
+      this.camera.yaw = yaw + Math.PI;
+      this.wake = { x, z };
+    }
+    if (Math.abs(this.clock.hour - hour) > CLOCK_SLIP || this.clock.day !== day) this.clock = new Clock(hour, day);
+    if (flags?.swords) this.story.flags.swords = true;
+  }
+
+  #world() {
+    const { clock, story: { flags }, party: { hero, herd } } = this;
+    return {
+      hour: clock.hour, day: clock.day, x: hero.x, z: hero.z, yaw: hero.yaw, flags: { together: flags.together, swords: flags.swords },
+      ponies: herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
+    };
+  }
+
+  #joined(name) {
+    this.party.lend(name);
+  }
+
+  #parted(name) {
+    this.party.takeBack(name);
+  }
+
+  #cutOff(why) {
+    if (this.mode === 'title') this.menus.knocking(why);
+    else this.hud.remark(null, why ?? 'The line to your friends broke. Trying again.');
+  }
+
+  #keepCompany(dt) {
+    const { company, party, input } = this;
+    if (company.on && this.mode !== 'title') {
+      if (input.wasPressed('speak')) company.toggleVoice();
+      for (const one of company.others.figures) if (one.riding) party.herd.put(one.name, one);
+      const { x, y, z } = party.hero;
+      company.update(dt, this.#figures(), () => this.#world(), { at: [x, y + 1.3, z], look: this.look });
+    }
+    this.hud.company(company);
   }
 
   // ---- camera

@@ -13,6 +13,8 @@ const TALK_PAUSE = 0.3;
 const TALK_REACH = 7;
 const SHORT_NAMES = { pockets: 'pockets', packs: 'packs', saddle: 'saddlebags' };
 const START_OVER = 'Lose your old journey? Click again';
+/** With friends in your journey nothing is paused. */
+const MENU_ONLINE = 'The road goes on';
 const $ = (selector) => document.querySelector(selector);
 
 function element(tag, text, className = '') {
@@ -37,6 +39,13 @@ export class Hud {
     charm.classList.toggle('beckons', necklace.beckons && !necklace.betrays);
     charm.classList.toggle('betrays', necklace.betrays);
     $('#charm .fill').style.strokeDashoffset = 163.4 * (1 - necklace.moths);
+  }
+
+  /** A small sign for your microphone, while you play with friends. */
+  company({ on, voice }) {
+    $('#company').hidden = !on;
+    $('#company').classList.toggle('speaking', on && voice.talking);
+    $('#company').classList.toggle('off', !voice.on);
   }
 
   prompt(key, text) {
@@ -278,7 +287,7 @@ export class Dialogue {
 
 /** Title and pause menus, with settings that are remembered. */
 export class Menus {
-  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest }) {
+  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest, onInvite, onJoin }) {
     Object.assign(this, { input });
     $('#new').addEventListener('click', () => {
       // A new journey replaces the saved one, so ask for a second click.
@@ -298,9 +307,19 @@ export class Menus {
       button.addEventListener('click', () => onTest(id, { map: $('#test-map').checked, night: $('#test-night').checked }));
       return button;
     }));
+    $('#join').hidden = !onJoin;
+    $('#join').addEventListener('click', onJoin);
+    $('#invite-open').disabled = !onInvite;
+    if (!onInvite) $('#invite-words').textContent = 'Only on the website, not from a file on your computer.';
+    $('#invite-open').addEventListener('click', async () => {
+      const link = await onInvite();
+      const copied = await navigator.clipboard.writeText(link).then(() => true, () => false);
+      $('#invite-words').textContent = `${copied ? 'Copied. ' : ''}Your friends can come in while you play. T turns your microphone off. The link stays the same: ${link}`;
+      $('#pause h2').textContent = MENU_ONLINE;
+    });
     $('#resume').addEventListener('click', onResume);
     $('#home').addEventListener('click', onQuit);
-    for (const id of ['volume', 'detail', 'pixels']) {
+    for (const id of ['volume', 'voices', 'detail', 'pixels']) {
       const field = $(`#${id}`);
       field.value = settings[id];
       field.addEventListener('input', () => onSettings({ [id]: id === 'detail' ? field.value : Number(field.value) }));
@@ -318,12 +337,19 @@ export class Menus {
     $('#new').textContent = canContinue ? 'Start over' : 'Set out';
   }
 
-  loading(text, ready) {
-    $('#loading').textContent = text;
-    for (const id of ['new', 'continue', 'test']) $(`#${id}`).disabled = !ready;
+  /** Says on the title screen how joining goes. */
+  knocking(text) {
+    $('#loading').textContent = text ?? 'The line broke. Trying again.';
   }
 
-  pause(visible) {
+  loading(text, ready) {
+    $('#loading').textContent = text;
+    for (const id of ['new', 'continue', 'test', 'join']) $(`#${id}`).disabled = !ready;
+  }
+
+  /** @param {boolean} [online] the game then goes on behind the menu */
+  pause(visible, online = false) {
+    $('#pause h2').textContent = online ? MENU_ONLINE : 'Paused';
     $('#pause').hidden = !visible;
     if (visible) this.#listKeys();
   }

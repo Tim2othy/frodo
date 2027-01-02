@@ -1,15 +1,18 @@
-# Mothwander
+# The Long Journey
 
 A small open-world fantasy game for the browser, drawn in chunky pixels. You are
 Pell, you have a necklace that makes you invisible, and your friends walk behind
 you. Far to the east there is a door in a mountain. Nobody makes you hurry.
 
-Mothwander is an original world with its own characters, places and story.
+This is an original world with its own characters, places and story.
 
 ## Play
 
 Download the repository and open `index.html` in Chrome. That one file is the whole
 game. It needs no installation, no server and no internet connection.
+
+To play with friends, the game has to be on a website: see [docs/ONLINE.md](docs/ONLINE.md).
+Up to four people share a journey and hear each other when they stand close together.
 
 The **Test** button on the title screen puts you straight at one of the main places, with
 your friends, ponies, swords and supplies. Nothing you do there is saved.
@@ -28,7 +31,8 @@ your friends, ponies, swords and supplies. Nothing you do there is saved.
 | Everything else | Q, then point with the walking keys and let go |
 | Turn the camera | Drag the mouse |
 | Zoom | Mouse wheel |
-| Pause, settings, change keys | Esc |
+| Microphone on or off, online | T |
+| Pause, settings, change keys, play with friends | Esc |
 
 Q opens a ring of eight choices. You can also click one. Q or Esc closes it.
 

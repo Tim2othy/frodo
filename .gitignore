@@ -3,3 +3,7 @@
 
 # Reference material, kept locally only
 data/
+
+# Copied here when the game is put online
+public/index.html
+.wrangler/

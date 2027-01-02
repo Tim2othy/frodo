@@ -1,4 +1,22 @@
-# Mothwander: design
+# The Long Journey: design
+
+## Philosophy
+
+The world is a fantasy, but inside it things are as they would really be. Goblins are fine.
+Things that only exist in video games are not. Before adding something, ask: would this be so if
+you stood there?
+
+- **As little on the screen as possible.** No health bar, no names over heads, no markers, no
+  messages about what happened elsewhere.
+- **You only know what you see and hear.** If a friend dies far away, nobody tells you. If they
+  die next to you, their voice stops and they lie there.
+- **Distance is real.** You talk to whoever is close. There is no chat with everybody, and
+  nobody is moved from one place to another.
+- **You are small.** One person doesn't beat three. Get away, hide, or bring friends.
+
+This is not a perfect rule. An exception is fine where playing would suffer a lot without it: the
+ring of choices, the words for what E would do, a sign that your microphone is on. Keep each
+as small as it can be. The Test menu is for trying things out and stands outside all this.
 
 ## The idea
 
@@ -247,10 +265,24 @@ you block. Dragging still turns the camera. F and R do the same as the two butto
 - **Who starts**: bandits and goblins who chase you attack as soon as they are close, if you have a
   sword. Without one, bandits rob you and goblins steal, as before.
 
-Every third of your health that is gone counts as one hit. Friends who go down sit out the rest of
-the fight. In simulated fights, four of you beat three bandits if you take part. Alone against three
-you nearly always lose, and alone against the six goblins about half the time. A troll takes all
-four of you, or three who fight well. A beaten troll never bothers you again, and leaves two cheeses.
+You are small and weak, and so are your friends. The way to fight is to **hit once and run**:
+
+- Whoever is hit falls on their back and needs about a second to get up. Nobody hits them again
+  before they stand.
+- Your own sword needs 1.2 seconds from one blow to the next. Foes need about as long.
+- A foe you hit reels for a second. Use it to get away. Trolls don't reel.
+- Bandits and goblins run at different speeds, so running draws them apart.
+
+Every third of your health that is gone counts as one hit, which is one bandit's blow or two from a
+goblin. Friends who go down sit out the rest of the fight. In simulated fights, standing there and
+striking alone always loses. With blocking it still loses to three bandits six times out of seven.
+Hitting and running wins, if you do it perfectly. Four of you beat three bandits if you take part.
+A beaten troll never bothers you again, and leaves two cheeses.
+
+## Playing with friends
+
+Friends who join online take the places of the companions. Voices carry 20 metres. See
+[ONLINE.md](ONLINE.md).
 
 ## One key for the rest
 

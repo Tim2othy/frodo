@@ -16,6 +16,7 @@ export const ACTIONS = {
   swing: { label: 'Strike', keys: ['KeyF'], button: 0 },
   block: { label: 'Block', keys: ['KeyR'], button: 2 },
   wheel: { label: 'Choices', keys: ['KeyQ'] },
+  speak: { label: 'Microphone on or off', keys: ['KeyT'] },
   pause: { label: 'Pause', keys: ['Escape'] },
 };
 
