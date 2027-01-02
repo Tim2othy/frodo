@@ -13,7 +13,7 @@ import { CITY_STREETS, cityGate } from './city.js';
 import { Farms } from './farms.js';
 import {
   BOUNDS, BRIDGE, BRIDGES, CITY, CREEPWOOD, FALLS, FERRY, FORDS, LAND, TOWN, bog, creep, height, inland, isSea,
-  onCrossing, riverDistance, riverGap, riverX, roadEdge, sillWidth, spanRiver, wilds, woodland,
+  SILL_SPRING, onCrossing, riverDistance, riverGap, riverX, roadEdge, sillWidth, spanRiver, wilds, woodland,
 } from './land.js';
 import { DENS, PADDOCK, WAITING, beside, placeById, settle } from './places.js';
 import { MICKLE, MICKLE_WAYS } from './plan.js';
@@ -77,7 +77,7 @@ function digRivers(rng) {
   const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(40, 230, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0))));
   const ways = (x, z) => 0.1 + 0.9 * Math.min(...MICKLE_WAYS.map((way) => smoothstep(60, 260, Math.abs(way.z - z))));
   const mickle = digMickle(rivers, ways);
-  LAND.sill = digSill(rivers, riverX, sillWidth, room);
+  LAND.sill = digSill(rivers, riverX, SILL_SPRING, sillWidth, room);
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
@@ -88,7 +88,7 @@ function digRivers(rng) {
   const streams = rivers.list.slice(1);
   const free = (x, z) => !crossed(x, z) && !settled(x, z) && !isSea(x, z);
   splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
-  const sill = LAND.sill.points.filter((point) => point.z > BOUNDS.north && point.z < BOUNDS.south).map(({ x, z }) => ({ x, z, wide: 1 }));
+  const sill = LAND.sill.points.filter((point) => point.z > SILL_SPRING + 900).map(({ x, z }) => ({ x, z, wide: 1 }));
   splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
   for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 1, thin: 0.8, free });
   return rivers;

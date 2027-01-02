@@ -68,17 +68,17 @@ function cutNecks(points, near) {
 /** A course turned into a looping river: see `twist`. Fine bends go on top of the loops. */
 function winding(base, { long, swing, seed, room }) {
   const loops = cutNecks(evenly(twist(base, { long, swing, seed, room: (i) => room(base[i].x, base[i].z) })), long / 11);
-  return evenly(meander(loops, { far: long / 28, long: long / 3.5, seed, room: (i) => room(loops[i].x, loops[i].z) }));
+  return evenly(meander(loops, { far: long / 18, long: long / 3.2, seed, room: (i) => room(loops[i].x, loops[i].z) }));
 }
 
 /**
- * The Mickle, with wide swings and loops on them.
+ * The Mickle, with wide swings and loops on them. Its points run from the mouth to the source.
  * @param {(x:number, z:number) => number} room how freely it may wander at a spot, from 0 to 1
  */
 export function digMickle(rivers, room) {
   const through = evenly(rounded(MICKLE.through.map(([x, z]) => ({ x, z }))));
-  const swung = evenly(meander(through, { far: 160, long: 1300, seed: 17, calm: 40, room: (i) => room(through[i].x, through[i].z) }));
-  const points = winding(swung, { long: 700, swing: 1.75, seed: 5, room });
+  const swung = evenly(meander(through, { far: 220, long: 1400, seed: 17, calm: 40, room: (i) => room(through[i].x, through[i].z) }));
+  const points = winding(swung, { long: 760, swing: 1.95, seed: 5, room });
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 
@@ -88,10 +88,10 @@ export function digMickle(rivers, room) {
  * @param {(x:number, z:number) => number} room
  * @returns {{points:{x,z,wide:number}[], index:LineIndex}}
  */
-export function digSill(rivers, course, width, room) {
-  const { north, south } = rivers.bounds;
-  const base = evenly(Array.from({ length: Math.ceil((south - north + 2 * PAST_EDGE) / 40) }, (_, i) => north - PAST_EDGE + i * 40).map((z) => ({ x: course(z), z })));
-  const points = winding(base, { long: 520, swing: 1.75, seed: 29, room }).map((point) => ({ ...point, wide: width(point.z) }));
+export function digSill(rivers, course, spring, width, room) {
+  // It reaches the sea a little south of z = 3400.
+  const base = evenly(Array.from({ length: Math.ceil((3500 - spring) / 40) }, (_, i) => spring + i * 40).map((z) => ({ x: course(z), z })));
+  const points = winding(base, { long: 480, swing: 1.9, seed: 29, room }).map((point) => ({ ...point, wide: width(point.z) }));
   const index = new LineIndex(rivers.index.bounds, RIVER_REACH);
   index.add('the Sill', points);
   return { points, index };

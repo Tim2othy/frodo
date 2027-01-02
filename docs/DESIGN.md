@@ -47,7 +47,7 @@ To change the country, change the plan.
 | Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
 | Clinker Forge | about 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
-| The Mickle | about 2.1 km east, from north to south | The river you can't wade. Four ways over |
+| The Mickle | about 2.1 km east; from the southern mountains to the sea in the north-west | The river you can't wade. Four ways over |
 | Halfway Hut | by the big road, about 2.5 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
 | Tinker's Door | 4 km east and a little north, up a cleft | A copper door into the mine. The necklace opens it |
@@ -71,7 +71,8 @@ Nobody climbs steep rock, and ponies less than people.
 
 ### Rivers
 
-- **The Sill** runs close to home: one bridge, one ferry, three fords.
+- **The Sill** rises on the northern moor, runs close to home and turns south-west to the sea:
+  one bridge, one ferry, three fords.
 - **The Mickle** lies between home and the mountains, too deep to wade anywhere. At its bank
   you see no bridge. Your friends say what they suspect each way, and you choose, or go
   somewhere else first. No way over is free:

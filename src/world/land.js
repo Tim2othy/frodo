@@ -8,7 +8,7 @@ import { clamp, course, lerp, smoothstep } from '../core/math.js';
 import { fbm, hash2, valueNoise } from '../core/rng.js';
 import { CITY_AT, planned } from './plan.js';
 import { alongPiece } from './lines.js';
-import { cutCleft, cutSaddle, inRange, rangeRise } from './range.js';
+import { FOOT, crest, cutCleft, cutSaddle, inRange, lean, rangeRise } from './range.js';
 import { caveHeight, underground } from './caves.js';
 
 /** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
@@ -26,12 +26,13 @@ export const FORDS = [-2650, -430, 1180];
 
 /**
  * The valley of the river Sill runs along x = riverX(z). The water loops about it, and runs
- * right on it at the crossings: `LAND.sill`. All other rivers are in `LAND.rivers`. It comes
- * from the north-west, runs straight enough past Puddlewick, and wanders off south-west.
+ * right on it at the crossings: `LAND.sill`. All other rivers are in `LAND.rivers`. It rises
+ * on the northern moor, passes Puddlewick, and turns away south-west to the sea.
  */
 const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
+export const SILL_SPRING = -2900;
 export const riverX = course(
-  [[-6000, -1300], [-4200, -950], [-3300, -720], [-2600, -60], [-2100, 130], [-1500, 700], [-700, 470], [0, 560], [900, 540], [1700, 930], [2500, 620], [3100, 160], [3800, -260], [4600, 240], [5300, -180], [6000, -650], [8000, -900]],
+  [[-6000, 950], [SILL_SPRING, 950], [-2650, 620], [-2100, -80], [-1500, 680], [-700, 470], [0, 560], [900, 520], [1450, 950], [1950, 600], [2300, -350], [2750, -700], [3100, -1800], [3500, -3100], [8000, -3100]],
   // It bends less between the village and your friends.
   (z) => (0.35 + 0.65 * smoothstep(600, 1700, Math.abs(z - 200))) * (150 * sillBend(z, 640, 90) + 100 * sillBend(z, 330, 91)) + 75 * sillBend(z, 150, 92) + 30 * sillBend(z, 61, 93),
 );
@@ -43,7 +44,7 @@ export const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3, rise
 export const BRIDGES = [BRIDGE];
 export const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
 /** The Sill is this many times as wide at the ferry. */
-export const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+export const sillWidth = (z) => lerp(0.35, 1, smoothstep(SILL_SPRING, SILL_SPRING + 900, z)) + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
 /** Metres to the middle of the Sill. Far from it, only roughly. */
 function sillDistance(x, z) {
   let least = Infinity;
@@ -235,7 +236,9 @@ export function height(x, z) {
   // Every river lies in a valley.
   const { sill, wideSill, other } = nearWater(x, z);
   let valley = smoothstep(2 + 15 * wideSill, 150 + 15 * (wideSill - 1), sill);
-  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2), other.gap);
+  // High in the mountains a river has no valley, only a gorge.
+  const gorge = 1 - 0.9 * (1 - smoothstep(0.45, 0.85, Math.abs(x - crest(z)) / (FOOT * lean(z))));
+  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2) * gorge, other.gap);
   h = lerp(1.5, h, valley) + cliff(x, z);
   const ford = Math.min(...FORDS.map((f) => Math.abs(z - f)));
   h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wideSill, 15 * wideSill, sill));
