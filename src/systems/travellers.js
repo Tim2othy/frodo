@@ -13,7 +13,7 @@ import { inThicket, screen } from '../world/cover.js';
 import { LAND, TOWN, creep, deepWater, deepWood, ground, onBridge, wilds } from '../world/land.js';
 import { SPACING } from '../world/lines.js';
 import { placeById } from '../world/places.js';
-import { isFitting, isNews, spoken } from './hearsay.js';
+import { isFitting, isNews, mineWay, spoken } from './hearsay.js';
 
 /** At once, where people live. Out in the wilds there is hardly ever more than one. */
 const MOST = { day: 3, night: 1, wilds: 1 };
@@ -28,7 +28,7 @@ const ON_SMALL_ROAD = 0.3;
 const TURNS_OFF = 0.3;
 /** They turn back before the forest is this deep, and this far from camps and from the gate where riders wait. */
 const TOO_DEEP = 0.4;
-const SHUNNED = { camp: 110, goblins: 110, gate: 190 };
+const SHUNNED = { camp: 110, goblins: 110, gapcamp: 110, gate: 190 };
 /** From one road's end to the beginning of the next, such as across a village square. */
 const SQUARE_ACROSS = 32;
 /** They stop for you at this distance and wait so many seconds. Later they stop again. */
@@ -230,6 +230,11 @@ export class Travellers {
     if (!one.greeted) {
       one.greeted = true;
       return say({ lines: met ? tale.again : tale.hello });
+    }
+    // Out toward the mountains, everybody has a view on the way to the door.
+    if (!context.knows('mine') && !heard.has(`way:${one.id}`) && context.x > 900) {
+      heard.add(`way:${one.id}`);
+      return say({ lines: [[one.id, mineWay(context)]] });
     }
     const untold = tale.stories.map((story, i) => ({ story, key: `road:${one.id}:${i}` })).filter(({ story, key }) => !heard.has(key) && isFitting(story, context));
     const pick = untold.find(({ story }) => isNews(story, context)) ?? untold[0];

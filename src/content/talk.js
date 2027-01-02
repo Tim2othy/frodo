@@ -5,6 +5,7 @@
  */
 
 import { CITY_NAMES } from './city.js';
+import { MOUNTAIN_NAMES, MOUNTAIN_REMARKS, MOUNTAIN_SCENES } from './mountains.js';
 import { TROUBLE_REMARKS, TROUBLE_SCENES, TROUBLE_TALK } from './trouble.js';
 import { HANDS } from './farm.js';
 import { ROAD_NAMES } from './road.js';
@@ -12,6 +13,7 @@ import { VILLAGE_NAMES } from './village.js';
 
 export const NAMES = {
   ...CITY_NAMES,
+  ...MOUNTAIN_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
   ...Object.fromEntries(HANDS.map((name, i) => [`hand${i}`, name])), ...ROAD_NAMES, ...VILLAGE_NAMES,
@@ -142,20 +144,13 @@ export const SCENES = {
     ],
   },
   marrable: { lines: [['marrable', 'The straw riders? Somebody lost a harvest once and would not let it go. Keep to water. Keep the necklace short. Keep each other.']] },
-  mine: {
-    lines: [
-      ['pell', 'This is it. Copper. And the keyhole...'],
-      ['brindle', 'It is a moth. Of course it is a moth.'],
-      ['tansy', 'Is it locked?'],
-      ['pell', 'It is warm. And it is locked. And something behind it just stopped humming.'],
-      ['fig', 'Then we knock another day. I vote soup.'],
-    ],
-  },
+  ...MOUNTAIN_SCENES,
   falls: { lines: [['fig', 'I can see a face in the water.'], ['brindle', 'That is you.'], ['fig', 'I look worried.']] },
 };
 
 /** Short remarks that appear without stopping the game. */
 export const REMARKS = {
+  ...MOUNTAIN_REMARKS,
   ...TROUBLE_REMARKS,
   thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
   hooves: [

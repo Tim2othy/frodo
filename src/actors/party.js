@@ -1,7 +1,8 @@
 /** You, the friends who are with you, and riding. */
 
 import { clamp, damp, dampAngle, distance, smoothstep } from '../core/math.js';
-import { creep, deepWater, ground, keepInside, onBridge } from '../world/land.js';
+import { creep, deepWater, ground, keepInside, onBridge, tooSteep } from '../world/land.js';
+import { underground } from '../world/caves.js';
 import { going } from '../world/going.js';
 import { inWall, offWalls, roomGap } from '../world/walls.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
@@ -13,6 +14,8 @@ const RUN_SECONDS = 120;
 const RECOVER_SECONDS = 300;
 /** Worn out, you walk until this much breath is back. */
 const SECOND_WIND = 0.04;
+/** The steepest rock you can climb, in metres up per metre along, on foot and on a pony. */
+const CLIMBS = { foot: 1.35, pony: 0.75 };
 const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
@@ -213,7 +216,8 @@ export class Party {
     if (step < 0.0001) return true;
     const ahead = 0.6 / step;
     const [x, z] = [this.hero.x + (next.x - this.hero.x) * ahead, this.hero.z + (next.z - this.hero.z) * ahead];
-    return ground(x, z) - ground(this.hero.x, this.hero.z) < 1.05;
+    const rise = ground(x, z) - ground(this.hero.x, this.hero.z);
+    return rise < 1.05 && (rise <= 0.01 || !tooSteep(next.x, next.z, CLIMBS[this.riding ? 'pony' : 'foot']));
   }
 
   #pushOut(next) {
@@ -306,6 +310,6 @@ export class Party {
 
   /** True where the ponies refuse to go. */
   poniesRefuse() {
-    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1;
+    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1 || underground(this.hero.x);
   }
 }

@@ -3,6 +3,7 @@
 import { TAU, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
 import { CITY, CREEPWOOD, LAND, TOWN, bog, height, riverGap, roadEdge, wilds, woodland } from './land.js';
+import { underground } from './caves.js';
 import { DENS, DEN_CLEARING, PLACES } from './places.js';
 
 /** Around the village and the city everything is trimmed this far out. */
@@ -13,6 +14,7 @@ const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id))
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 export function thicket(x, z) {
+  if (underground(x)) return 0;
   if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20) return 0;
   if (LAND.farms?.tilled(x, z)) return LAND.farms.ripe(x, z) ? STANDING_WHEAT : 0;
   const road = roadEdge(x, z);

@@ -4,6 +4,7 @@
  */
 
 import { bog, creep, height, wilds, woodland } from './land.js';
+import { underground } from './caves.js';
 
 const CELLS = 32;
 const ROOT_LEVEL = 6;
@@ -132,7 +133,7 @@ export class Terrain {
         low = Math.min(low, y);
         high = Math.max(high, y);
         floats.set([x * step, y, z * step], at * 4);
-        bytes.set([woodland(wx, wz) * 255, wilds(wx, wz) * 255, creep(wx, wz) * 255, bog(wx, wz) * 255], at * 16 + 12);
+        bytes.set(underground(wx) ? [0, 255, 255, 0] : [woodland(wx, wz) * 255, wilds(wx, wz) * 255, creep(wx, wz) * 255, bog(wx, wz) * 255], at * 16 + 12);
       }
     }
     const drop = size * 0.05;

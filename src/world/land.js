@@ -7,18 +7,19 @@
 import { clamp, lerp, smoothstep } from '../core/math.js';
 import { fbm, hash2, valueNoise } from '../core/rng.js';
 import { CITY_AT, planned } from './plan.js';
+import { cutCleft, cutSaddle, inRange, rangeRise } from './range.js';
+import { caveHeight, underground } from './caves.js';
 
 /** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
-export const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [], pass: { z: 0, phase: 0 } };
+export const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [] };
 
 export const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
 export const CITY = { ...CITY_AT, radius: 128, height: 15 };
 const SETTLED = [TOWN, CITY];
 /** Ground that is trodden all over: around the well, and in the middle of the city. */
 export const SQUARES = [{ x: TOWN.x, z: TOWN.z, radius: 11 }, { x: CITY.x, z: CITY.z, radius: 27 }];
-export const BOUNDS = { west: -2950, east: 5250, north: -4200, south: 2400 };
+export const BOUNDS = { west: -2950, east: 6600, north: -4200, south: 6800 };
 export const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
-export const MINE_X = 4700;
 /** Where the Sill is shallow enough to wade. */
 export const FORDS = [-2650, -430, 1180];
 
@@ -87,9 +88,6 @@ export function alongCrossing({ x: cx, z: cz, yaw }, { x, z }) {
 export function spanRiver(crossing, z) {
   Object.assign(crossing, { x: riverX(z), z, yaw: Math.atan2(1, -riverSlope(z)) });
 }
-
-/** The valley that leads into the mountains runs along z = passZ(x). */
-export const passZ = (x) => LAND.pass.z + 120 * Math.sin(x / 270 + LAND.pass.phase) + 45 * Math.sin(x / 110 + LAND.pass.phase * 2);
 
 // ---- fields: how wild, wooded and wet a spot is, each from 0 to 1
 
@@ -186,11 +184,9 @@ export function inland(x, z) {
   if (wet > 0) h = lerp(h, 0.42 + (fbm(x / 11, z / 11, salt + 10, 2) - 0.5) * 2.4, smoothstep(0.15, 0.7, wet));
   for (const place of SETTLED) h = lerp(place.height, h, smoothstep(place.radius, place.radius * 2.6, Math.hypot(x - place.x, z - place.z)));
 
-  if (x > 3500) {
-    const rise = smoothstep(3600, 5000, x);
+  if (inRange(x, z)) {
     const peaks = 190 + 640 * ridge(x / 820, z / 820, salt + 21) ** 1.4 + 240 * ridge(x / 250, z / 250, salt + 22) + 60 * ridge(x / 90, z / 90, salt + 23);
-    h += rise * peaks * lerp(0.2, 1, smoothstep(14, 460, Math.abs(z - passZ(Math.min(x, MINE_X + 20)))));
-    if (x > MINE_X + 6) h += smoothstep(MINE_X + 6, MINE_X + 60, x) * 90;
+    h = cutSaddle(x, z, h + rangeRise(x, z, peaks));
   }
   return h;
 }
@@ -208,9 +204,10 @@ function cliff(x, z) {
 
 /** Height of the bare land, without bridges. Water lies at 0. */
 export function height(x, z) {
-  let h = inland(x, z);
+  if (underground(x)) return caveHeight(x, z);
+  let h = cutCleft(x, z, inland(x, z), inland);
   const way = LAND.roads?.near(x, z);
-  if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + 24, way.gap));
+  if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + (way.road.shoulder ?? 24), way.gap));
   for (const pad of LAND.pads) {
     if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
     const gap = Math.hypot(x - pad.x, z - pad.z);
@@ -283,8 +280,19 @@ export const onBridge = (x, z) => deck(x, z) > -Infinity;
 /** True where the water is too deep to wade. */
 export const deepWater = (x, z) => ground(x, z) < -0.7;
 
+/**
+ * True where the rock, in the mountains or in the caves, is too steep to climb any higher:
+ * `limit` is metres up per metre along. Going down or along it is another matter.
+ */
+export function tooSteep(x, z, limit) {
+  if (!underground(x) && !inRange(x, z)) return false;
+  if (deck(x, z) > -Infinity) return false;
+  return Math.hypot(height(x + 0.7, z) - height(x - 0.7, z), height(x, z + 0.7) - height(x, z - 0.7)) / 1.4 > limit;
+}
+
 /** Keeps a walker inside the world. Returns true if it had to. */
 export function keepInside(p) {
+  if (underground(p.x)) return false;
   const x = clamp(p.x, BOUNDS.west, BOUNDS.east);
   const z = clamp(p.z, BOUNDS.north, BOUNDS.south);
   const moved = x !== p.x || z !== p.z;

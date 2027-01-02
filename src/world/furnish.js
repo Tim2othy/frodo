@@ -3,6 +3,7 @@
 import { TAU, placed } from '../core/math.js';
 import { Cityscape } from './cityfurnish.js';
 import { HOLLOW_SHAPES, furnishHollow } from './hollow.js';
+import { CAVE_EXIT, CAVE_ROCKS, CAVE_RUBBLE } from './caves.js';
 import { furnishFarms } from './farmyard.js';
 import { BRIDGES, FALLS, FERRY, STAGE, TOWN, height, onCrossing, roadEdge } from './land.js';
 import { HOME, LAMPS, TOWN_HUTS, beside, placeById } from './places.js';
@@ -109,6 +110,26 @@ export function furnish(batches) {
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
 
   furnishHollow(put, fire);
+  furnishHollow(put, fire, 'gapcamp');
+
+  // Withy Cross, on both sides of the south road
+  const withy = placeById('withy');
+  for (const [dx, dz, kind, size] of [[-20, -22, 0, 1], [19, -25, 1, 0.95], [-27, 2, 2, 1.1], [26, -2, 0, 0.9], [-19, 25, 1, 1], [21, 22, 2, 1], [34, 24, 1, 0.85]]) {
+    hut(withy.x + dx, withy.z + dz, kind, size, Math.atan2(-dx, -dz));
+  }
+  put('well', withy.x + 10, withy.z + 2, 0.4, 0.9, 1.05);
+  for (const [dx, dz] of [[-4, -14], [4, 16], [-12, 6]]) {
+    put('lamp', withy.x + dx, withy.z + dz, dx, 1, 0.2);
+    light(withy.x + dx, withy.z + dz, 2.2, 11, LAMP_LIGHT);
+  }
+  const goatherd = placeById('goatherd');
+  hut(goatherd.x, goatherd.z, 2, 0.9, goatherd.yaw);
+
+  // The caves: daylight at the way out, loose rocks, and the fall that stops you
+  put('mineDoor', CAVE_EXIT.x - 0.5, CAVE_EXIT.z, Math.PI / 2, 0.8);
+  light(CAVE_EXIT.x + 2, CAVE_EXIT.z, 2, 11, [0.7, 0.8, 1], false);
+  CAVE_ROCKS.forEach(({ x, z }, i) => put('sitter', x, z, i * 2.3, 0.35 + (i % 3) * 0.12, 0.5));
+  for (const [dx, dz, size] of [[-1, -1.2, 0.8], [0, 0.6, 1], [-0.4, 2, 0.6], [-2, 0.2, 0.4]]) put('sitter', CAVE_RUBBLE.x + dx, CAVE_RUBBLE.z + dz, dx * 3 + dz, size, 1.1);
 
   // Clinker Forge
   const forge = placeById('forge');

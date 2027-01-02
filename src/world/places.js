@@ -36,6 +36,18 @@ export const PLACES = [
     text: 'The sea, and somewhere to sit and look at it.' },
   { id: 'mine', name: "Tinker's Door", radius: 30, icon: 'mine',
     text: 'A small copper door in a very large mountain. The keyhole is shaped like a moth.' },
+  { id: 'withy', name: 'Withy Cross', radius: 58, icon: 'huts',
+    text: 'Seven roofs and one well in the middle of the forest. Doors are shut by dark.' },
+  { id: 'gap', name: "The Gap", radius: 60, icon: 'stones',
+    text: 'Where the mountains sink for a little, before they think better of it.' },
+  { id: 'gapcamp', name: 'Rattlepot Camp', radius: 24, icon: 'camp',
+    text: 'More goblins. It is their pass, they say. They found it.' },
+  { id: 'goatherd', name: 'Scree Cottage', radius: 26, icon: 'hut',
+    text: 'A goatherd without many goats lives at the foot of the mountains.' },
+  { id: 'coldstair', name: 'The Cold Stair', radius: 45, icon: 'stones',
+    text: 'Snow, wind, and a very long way down on both sides.' },
+  { id: 'beyond', name: 'The Far Side', radius: 60, icon: 'stones',
+    text: 'The other side of the mountains. It looks a lot like this side. Do not tell anyone.' },
 ].map((place) => ({ x: 0, z: 0, yaw: 0, ...place }));
 
 export const placeById = (id) => PLACES.find((p) => p.id === id);

@@ -11,6 +11,9 @@ Mothwander is an original world with its own characters, places and story.
 Download the repository and open `index.html` in Chrome. That one file is the whole
 game. It needs no installation, no server and no internet connection.
 
+The **Test** button on the title screen puts you straight at one of the main places, with
+your friends, ponies, swords and supplies. Nothing you do there is saved.
+
 ## Controls
 
 | Action | Keys |
@@ -52,6 +55,9 @@ The game saves by itself, in the browser.
   pull it across yourself, and no Thresher can follow.
 - **No bridge in sight.** The second river, the Mickle, is too deep to wade. There are four ways
   over it, and something is wrong with each. Your friends say what they suspect; you choose.
+- **Three ways past the mountains.** Go round by the Gap, far to the south, through deep
+  forest. Climb the Cold Stair, a narrow path into the snow; a goatherd knows it. Or find the
+  copper door in the mine, and take wood for torches. Rock is too steep to climb anywhere else.
 - **Talk to people.** Travellers on the roads tell you about places and put them on your map.
   Farm workers by the road sometimes give you food. Signposts help too.
 - **Visit the city.** Lanthorn lies two miles north and one mile west. The mapmaker by the

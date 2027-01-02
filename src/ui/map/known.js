@@ -9,7 +9,7 @@ import { CITY, FERRY, LAND, onCrossing, riverX } from '../../world/land.js';
 import { placeById } from '../../world/places.js';
 
 /** The land that fits on the map. */
-export const SHEET = { west: -2950, east: 5400, north: -4200, south: 2400 };
+export const SHEET = { west: -2950, east: 6600, north: -4200, south: 6800 };
 const SQUARE = 50;
 const COLUMNS = (SHEET.east - SHEET.west) / SQUARE;
 const ROWS = (SHEET.south - SHEET.north) / SQUARE;

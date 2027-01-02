@@ -29,6 +29,9 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/content/talk.js` | Every line anyone says, and the choices |
 | `src/world/land.js` | The shape of the world, as pure functions of position: height, river, woods, bogs |
 | `src/world/plan.js` | The plan of the country: a sketch in letters, fixed spots, and the one seed |
+| `src/world/range.js`, `caves.js` | The mountains and the ways through; the caves, a piece of land far outside the map |
+| `src/content/mountains.js` | Withy Cross, the goatherd, and what is said about the mine |
+| `src/systems/testing.js` | The spots of the Test menu |
 | `src/world/country.js` | Grows the country from the plan: crossings, roads, places, farms, troll dens |
 | `src/world/rivers.js` | The Mickle and the streams, and the picture of water and fields for the shader |
 | `src/world/lines.js` | Long winding lines, and finding the closest one. Roads and rivers use it |

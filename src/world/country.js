@@ -3,7 +3,8 @@
  *
  * Four roads leave Puddlewick. One goes north-west to the city. The main one crosses the
  * Sill and swings north and south on its way to the mountains, which lie behind a second
- * great river, the Mickle. There are only four ways over that one.
+ * great river, the Mickle. There are only four ways over that one. From beyond it, roads go
+ * on to the three ways through the mountains: the mine, the Cold Stair and the Gap.
  */
 
 import { TAU, lerp, smoothstep } from '../core/math.js';
@@ -11,12 +12,13 @@ import { createRng, valueNoise } from '../core/rng.js';
 import { CITY_STREETS, cityGate } from './city.js';
 import { Farms } from './farms.js';
 import {
-  BOUNDS, BRIDGE, BRIDGES, CITY, CREEPWOOD, FALLS, FERRY, FORDS, LAND, MINE_X, TOWN, bog, creep, height, inland, isSea,
-  onCrossing, passZ, riverDistance, riverGap, riverX, roadEdge, spanRiver, wilds, woodland,
+  BOUNDS, BRIDGE, BRIDGES, CITY, CREEPWOOD, FALLS, FERRY, FORDS, LAND, TOWN, bog, creep, height, inland, isSea,
+  onCrossing, riverDistance, riverGap, riverX, roadEdge, spanRiver, wilds, woodland,
 } from './land.js';
 import { DENS, PADDOCK, WAITING, beside, placeById, settle } from './places.js';
 import { MICKLE, MICKLE_WAYS } from './plan.js';
 import { SPACING } from './lines.js';
+import { CLEFT_MOUTH_X, DOOR_X, DOOR_Z, FOOT, GAP_Z, STAIR, cleftZ, crest, gapZ } from './range.js';
 import { Rivers, acrossRiver, crossingsOf, digMickle, digStreams, splitRiver } from './rivers.js';
 import { Roads, Surveyor } from './roads.js';
 
@@ -43,12 +45,11 @@ SPANS.bandits = SPANS.goblins = SPANS.gate;
 /** Streams narrower than this are waded, not bridged. */
 const WADED = 0.4;
 
-const mineAt = () => ({ x: MINE_X, z: passZ(MINE_X) });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createCountry(seed) {
   const rng = createRng(Math.imul(seed, 7919) + 13);
-  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [], pass: { z: rng.range(-420, 420), phase: rng.range(0, TAU) } });
+  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [] });
   BRIDGES.length = 1;
   spanRiver(BRIDGE, rng.range(-130, 130));
   spanRiver(FERRY, rng.range(500, 640));
@@ -60,6 +61,7 @@ export function createCountry(seed) {
   layout.cityRoads(gates, home);
   const ways = layout.overMickle();
   const east = layout.towardMountains(ways);
+  Object.assign(east, layout.throughMountains(east));
   layout.tidy();
   LAND.roads = layout.roads;
 
@@ -262,10 +264,10 @@ class Layout {
     const turn = rng.chance(0.5) ? 1 : -1;
     const swing = [[1290, 260, 400], [1740, 200, 420], [2520, 240, 620], [3060, 260, 620]];
     const stops = swing.map(([x, least, most], i) => this.near(x + rng.range(-60, 60), turn * (i % 2 ? -1 : 1) * rng.range(least, most)));
-    const mouth = { x: 3580, z: passZ(3580) };
+    // The road to the mine stops short of the cleft.
+    const mouth = { x: CLEFT_MOUTH_X - 60, z: cleftZ(CLEFT_MOUTH_X - 60) };
     const main = [[first, stops[0]], [stops[0], stops[1]], [stops[1], gate.west], [gate.east, stops[2]], [stops[2], stops[3]], [stops[3], mouth]];
     for (const [from, to] of main) this.connect(from, to, 'big', ONWARD);
-    this.lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
 
     const [low, lowFar, lowLast] = [[1540, 800, 1050], [2520, 900, 1250], [2950, 750, 1150]].map(([x, a, b]) => this.near(x + rng.range(-70, 70), rng.range(a, b)));
     this.connect(ferryside, low, 'small');
@@ -290,12 +292,61 @@ class Layout {
       const from = rng.pick([...stops, low, lowFar, lowLast, high, highFar, highLast, moor]);
       this.connect(from, this.near(from.x + rng.range(-420, 420), from.z + rng.range(-420, 420), 120), 'small');
     }
-    return { stops, forge, main };
+    return { stops, forge, main, lowLast };
+  }
+
+  // ---- into and over the mountains
+
+  /** South through the forest to the Gap, over the Cold Stair, and down the far side of both. */
+  throughMountains({ lowLast }) {
+    const { rng } = this;
+    const spot = (x, z) => this.near(x + rng.range(-70, 70), z + rng.range(-70, 70), 90);
+    const withy = this.site(rng.range(2800, 2950), rng.range(4300, 4450));
+    const door = { x: withy.x, z: withy.z - 52 };
+    const [first, second, last] = [spot(2750, 2200), spot(3100, 3300), spot(3150, 5000)];
+    this.connect(lowLast, first, 'big');
+    this.connect(first, second, 'big');
+    this.connect(second, door, 'big');
+    this.lay([door, { x: withy.x, z: withy.z + 52 }], 'big');
+    this.connect({ x: withy.x, z: withy.z + 52 }, last, 'big');
+
+    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980);
+    const gapRoad = Array.from({ length: 50 }, (_, i) => lerp(ends[0], ends[1], i / 49)).map((x) => ({ x, z: gapZ(x) }));
+    this.lay(gapRoad, 'small');
+    const [west, east] = [gapRoad[0], gapRoad[gapRoad.length - 1]];
+    this.surveyor.link(west, east);
+    this.connect(last, west, 'big');
+
+    const stair = this.#climb(STAIR);
+    const [foot, down] = [stair[0], stair[stair.length - 1]];
+    this.surveyor.link(foot, down);
+    const goatherd = this.site(foot.x - 110, foot.z - 70);
+    this.approach(lowLast, goatherd, 12);
+    this.connect(beside(goatherd, 0, 52), foot, 'small');
+    this.connect(first, beside(goatherd, 0, 52), 'small');
+
+    const beyond = this.near(crest(DOOR_Z) + 1120, DOOR_Z, 120);
+    this.connect(east, down, 'small');
+    this.connect(down, beyond, 'small');
+    return { withy, goatherd, beyond };
+  }
+
+  /** A narrow path with its own heights, cut into the mountain. */
+  #climb(corners) {
+    const level = corners.map(({ x, z, y }) => ({ x, z, y: y ?? height(x, z) }));
+    const points = level.slice(1).flatMap((b, i) => {
+      const a = level[i];
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / SPACING);
+      return Array.from({ length: steps }, (_, k) => ({ x: lerp(a.x, b.x, k / steps), z: lerp(a.z, b.z, k / steps), y: lerp(a.y, b.y, k / steps) }));
+    });
+    points.push(level[level.length - 1]);
+    this.roads.add(points, 'small').shoulder = 11;
+    return points;
   }
 }
 
 /** Where people live, and what they built. */
-function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, gate, goblins }, { stops, forge }) {
+function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, gate, goblins }, { stops, forge, withy, goatherd, beyond }) {
   const pad = (at, radius) => LAND.pads.push({ x: at.x, z: at.z, radius, y: Math.max(3, height(at.x, at.z)) });
   const cottage = roadside(rng, bridge.east, first, 0.35, 0.9, 30);
   const halfway = roadside(rng, stops[2], stops[3], 0.3, 0.8, 18);
@@ -304,11 +355,16 @@ function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, g
   const hollow = { ...onCrossing(goblins.crossing, -LANDING.mickle - 12, 17), yaw: goblins.crossing.yaw };
   settle('bridge', BRIDGE);
   settle('ferry', onCrossing(FERRY, -FERRY.halfLength - 6));
-  settle('mine', mineAt());
+  settle('mine', { x: DOOR_X, z: DOOR_Z });
+  settle('beyond', beyond);
+  settle('gap', { x: crest(GAP_Z), z: gapZ(crest(GAP_Z)) });
+  settle('coldstair', STAIR[9]);
+  // The goblins of the Gap sit beside the only way through.
+  const gapCamp = { x: crest(GAP_Z) - 120, z: gapZ(crest(GAP_Z) - 120) + 26, yaw: Math.PI };
   settle('bench', bench);
   settle('gate', gate.crossing);
   settle('fallen', wood.crossing);
-  for (const [id, at, radius] of [['sitters', sitters, 11], ['forge', forge, 12], ['cottage', cottage, 12], ['camp', camp, 9], ['goblins', hollow, 13], ['halfway', halfway, 11]]) {
+  for (const [id, at, radius] of [['sitters', sitters, 11], ['forge', forge, 12], ['cottage', cottage, 12], ['camp', camp, 9], ['goblins', hollow, 13], ['halfway', halfway, 11], ['withy', withy, 46], ['goatherd', goatherd, 11], ['gapcamp', gapCamp, 13]]) {
     settle(id, at);
     pad(at, radius);
   }
@@ -356,9 +412,10 @@ function layFarms(rng) {
 /** Trolls sleep in the wild country, away from houses, and now and then close to a road. */
 function digDens(rng) {
   DENS.length = 0;
-  for (let i = 0; i < 900 && DENS.length < 7; i++) {
+  for (let i = 0; i < 1500 && DENS.length < 11; i++) {
     const den = { x: rng.range(700, 3450), z: rng.range(-3600, 2100), yaw: rng.range(0, TAU) };
     if (i % 3 === 0) Object.assign(den, { x: rng.range(-900, 500), z: rng.range(-3300, -1100) });
+    if (DENS.length >= 7) Object.assign(den, { x: rng.range(2500, 3450), z: rng.range(2400, 5200) });
     const { x, z } = den;
     const road = roadEdge(x, z);
     const fits = wilds(x, z) > 0.45 && road > 24 && (DENS.length % 2 || road < 44) && riverDistance(x, z) > 55 && creep(x, z) === 0 && !nearCreepwood(x, z) && bog(x, z) < 0.05
@@ -390,7 +447,7 @@ const waterside = (x, z) => 24 + 15 * (riverDistance(x, z) / Math.max(riverGap(x
 /** What the surveyor asks about a spot. */
 function surveyed(x, z) {
   const y = height(x, z);
-  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z);
+  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < FOOT - 150 && Math.abs(z - gapZ(x)) > 90);
   // A little whim, so that no road is quite the shortest.
   const whim = valueNoise(x / 190, z / 190, LAND.salt + 61) * 1.6;
   return { y, toil: blocked ? Infinity : 1 + whim + bog(x, z) * 14 + woodland(x, z) * 1.2 };

@@ -9,7 +9,8 @@
 import { TAU, clamp, damp, dampAngle, distance, lerp } from '../core/math.js';
 import { STRIDE, poseWolf } from '../actors/figures.js';
 import { inThicket, screen } from '../world/cover.js';
-import { creep, deepWood, ground, onBridge, waterBetween, woodland } from '../world/land.js';
+import { creep, deepWood, ground, height, onBridge, waterBetween, woodland } from '../world/land.js';
+import { snowAt } from '../world/range.js';
 
 /** Metres per second. You run at 7.6; a pony gallops at 13.5 on a road, and at half that in the woods. */
 const LOPE = { creep: 1.8, walk: 2.4, trot: 6.5, run: 10.5 };
@@ -48,6 +49,10 @@ const bearing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 /** True where undergrowth hides a wolf from you. */
 const covered = (from, to) => [0.03, 0.2, 0.4].some((t) => inThicket(lerp(from.x, to.x, t), lerp(from.z, to.z, t)));
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const snowy = (x, z) => snowAt(height(x, z));
+/** Deep forest, or the snow up in the mountains, which is theirs too. */
+const wolfCountry = (x, z) => Math.max(deepWood(x, z), snowy(x, z) * 0.95);
+const inCover = (x, z) => woodland(x, z) > WOODS_EDGE || snowy(x, z) > 0.4;
 
 export class Wolves {
   /** quiet, calling, hunting, leaving */
@@ -132,12 +137,12 @@ export class Wolves {
     if (this.idle < 0) {
       this.idle = IDLE_HOWL[time] * (0.5 + Math.random());
       const far = around(hero, Math.random() * TAU, 260 + Math.random() * 160);
-      if (!sense.trouble && deepWood(far.x, far.z) > 0.45) {
+      if (!sense.trouble && wolfCountry(far.x, far.z) > 0.45) {
         this.#howl(far, hero, news);
         news.heard = !sense.safe && Math.random() < 0.4;
       }
     }
-    const depth = (deepWood(hero.x, hero.z) - SHALLOW) / (1 - SHALLOW);
+    const depth = (wolfCountry(hero.x, hero.z) - SHALLOW) / (1 - SHALLOW);
     if (depth <= 0 || this.rest > 0 || sense.safe || sense.trouble || Math.random() > (dt * depth) / PACK_EVERY[time]) return;
     const many = sense.night || depth > 0.6 ? (Math.random() < 0.3 + depth * 0.4 ? 4 : 3) : 2;
     Object.assign(this, { mood: 'calling', timer: WARNING_SECONDS, many, from: Math.random() * TAU });
@@ -158,7 +163,7 @@ export class Wolves {
 
   #gather(dt, hero, sense) {
     this.timer -= dt;
-    const gone = sense.safe || sense.trouble || deepWood(hero.x, hero.z) < SHALLOW * 0.6;
+    const gone = sense.safe || sense.trouble || wolfCountry(hero.x, hero.z) < SHALLOW * 0.6;
     const lair = !gone && this.timer < 0 ? this.#lair(hero) : null;
     if (lair) this.#arrive(lair, hero);
     else if (gone || this.timer < -5) Object.assign(this, { mood: 'quiet', rest: PACK_REST / 2 });
@@ -167,7 +172,7 @@ export class Wolves {
   /** The best hidden spot among the trees, roughly where the howl came from. */
   #lair(hero) {
     return Array.from({ length: 14 }, () => around(hero, this.from + (Math.random() - 0.5) * 3, 50 + Math.random() * 12))
-      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && !waterBetween(at, hero))
+      .filter((at) => this.#allows(at.x, at.z) && inCover(at.x, at.z) && !waterBetween(at, hero))
       .sort((a, b) => screen(b, hero) - screen(a, hero))[0];
   }
 
@@ -191,7 +196,7 @@ export class Wolves {
   #hunt(dt, hero, sense, news) {
     const byFire = sense.fires.some((fire) => distance(fire, hero) < FIRE_PEACE);
     this.nerve = clamp(this.nerve + this.#courage(hero, sense, byFire) * dt, 0, 1);
-    this.open = woodland(hero.x, hero.z) < WOODS_EDGE ? this.open + dt : 0;
+    this.open = inCover(hero.x, hero.z) ? 0 : this.open + dt;
     this.stay -= dt;
     this.wait -= dt;
     this.mutter -= dt;
@@ -302,7 +307,7 @@ export class Wolves {
 
   /** Where a wolf will step. One that flees also crosses open land. */
   #allows(x, z, fleeing = false) {
-    return ground(x, z) > 0.1 && !onBridge(x, z) && creep(x, z) < 0.1 && (fleeing || woodland(x, z) > WOODS_EDGE)
+    return ground(x, z) > 0.1 && !onBridge(x, z) && creep(x, z) < 0.1 && (fleeing || inCover(x, z))
       && this.fires.every((fire) => Math.hypot(x - fire.x, z - fire.z) > FIRE_PEACE);
   }
 

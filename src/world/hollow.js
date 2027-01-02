@@ -11,7 +11,7 @@ const SHELTERS = [[-8.5, -2.5], [-5.5, -8.5], [-7.5, 5]];
 const HEAP = [-1.5, 8.2];
 const LOOKOUT = [8.5, 4];
 
-export const goblinHeap = () => beside(placeById('goblins'), ...HEAP);
+export const goblinHeap = (camp = 'goblins') => beside(placeById(camp), ...HEAP);
 
 function pot() {
   const s = new Shape();
@@ -76,15 +76,15 @@ export const HOLLOW_SHAPES = { goblinPot: pot(), goblinShelter: shelter(), gobli
 export const BUNDLE = new Shape().ball(0, 0.16, 0, 0.18, 0.16, 0.17, '#a5743c', { lump: 0.2, rows: 4, sides: 7 }).tube(0, 0.28, 0, 0.03, 0.09, 0.12, 5, '#c9b98a');
 
 /** @param {(name:string, x:number, z:number, yaw?:number, size?:number, solid?:number) => void} put @param {(x:number, z:number) => void} fire */
-export function furnishHollow(put, fire) {
-  const hollow = placeById('goblins');
+export function furnishHollow(put, fire, camp = 'goblins') {
+  const hollow = placeById(camp);
   fire(hollow.x, hollow.z);
   put('goblinPot', hollow.x, hollow.z, hollow.yaw, 1, 1);
   SHELTERS.forEach((spot, i) => {
     const { x, z } = beside(hollow, ...spot);
     put('goblinShelter', x, z, Math.atan2(hollow.x - x, hollow.z - z) + (i - 1) * 0.3, 1, 1.2);
   });
-  const heap = goblinHeap();
+  const heap = goblinHeap(camp);
   put('goblinHeap', heap.x, heap.z, hollow.yaw + 2.6, 1, 1.2);
   const pole = beside(hollow, ...LOOKOUT);
   put('goblinPole', pole.x, pole.z, hollow.yaw + 0.7, 1, 0.3);

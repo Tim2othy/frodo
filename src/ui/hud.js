@@ -278,7 +278,7 @@ export class Dialogue {
 
 /** Title and pause menus, with settings that are remembered. */
 export class Menus {
-  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings }) {
+  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest }) {
     Object.assign(this, { input });
     $('#new').addEventListener('click', () => {
       // A new journey replaces the saved one, so ask for a second click.
@@ -287,6 +287,17 @@ export class Menus {
       else $('#new').textContent = START_OVER;
     });
     $('#continue').addEventListener('click', onContinue);
+    const testing = (open) => {
+      $('#testing').hidden = !open;
+      $('#title').hidden = open;
+    };
+    $('#test').addEventListener('click', () => testing(true));
+    $('#test-back').addEventListener('click', () => testing(false));
+    $('#testing .spots').replaceChildren(...spots.map(({ id, label }) => {
+      const button = element('button', label);
+      button.addEventListener('click', () => onTest(id, { map: $('#test-map').checked, night: $('#test-night').checked }));
+      return button;
+    }));
     $('#resume').addEventListener('click', onResume);
     $('#home').addEventListener('click', onQuit);
     for (const id of ['volume', 'detail', 'pixels']) {
@@ -301,6 +312,7 @@ export class Menus {
   }
 
   title(visible, canContinue = false) {
+    $('#testing').hidden = true;
     $('#title').hidden = !visible;
     $('#continue').hidden = !canContinue;
     $('#new').textContent = canContinue ? 'Start over' : 'Set out';
@@ -308,7 +320,7 @@ export class Menus {
 
   loading(text, ready) {
     $('#loading').textContent = text;
-    for (const id of ['new', 'continue']) $(`#${id}`).disabled = !ready;
+    for (const id of ['new', 'continue', 'test']) $(`#${id}`).disabled = !ready;
   }
 
   pause(visible) {
