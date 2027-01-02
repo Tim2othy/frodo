@@ -15,8 +15,9 @@ import {
   onCrossing, passZ, riverDistance, riverGap, riverX, roadEdge, spanRiver, wilds, woodland,
 } from './land.js';
 import { DENS, PADDOCK, WAITING, beside, placeById, settle } from './places.js';
-import { MICKLE_WAYS } from './plan.js';
-import { Rivers, acrossRiver, crossingsOf, digMickle, digStreams } from './rivers.js';
+import { MICKLE, MICKLE_WAYS } from './plan.js';
+import { SPACING } from './lines.js';
+import { Rivers, acrossRiver, crossingsOf, digMickle, digStreams, splitRiver } from './rivers.js';
 import { Roads, Surveyor } from './roads.js';
 
 /** For a road that should go on rather than turn back along itself. */
@@ -73,6 +74,7 @@ function digRivers(rng) {
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
+  const settled = (x, z) => closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z);
   const mouthOf = (x, z) => {
     if (isSea(x, z)) return { x, z };
     if (Math.abs(x - riverX(z)) < 40) return { x: riverX(z), z };
@@ -85,8 +87,16 @@ function digRivers(rng) {
       const mouth = mouthOf(x, z);
       return mouth && { x: mouth.x, z: mouth.z };
     },
-    keepOff: (x, z) => crossed(x, z) || closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z) || x > 3420,
+    keepOff: (x, z) => crossed(x, z) || settled(x, z) || x > 3420,
   });
+
+  // Side channels keep away from every place where you cross.
+  const streams = rivers.list.slice(1);
+  const free = (x, z) => !crossed(x, z) && !settled(x, z) && !isSea(x, z);
+  splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
+  const sill = Array.from({ length: (BOUNDS.south - BOUNDS.north) / SPACING }, (_, i) => BOUNDS.north + i * SPACING).map((z) => ({ x: riverX(z), z, wide: 1 }));
+  splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
+  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 2, thin: 0.8, free });
   return rivers;
 }
 
@@ -98,7 +108,7 @@ class Layout {
     this.surveyor = new Surveyor(this.roads, surveyed);
     /** Roads that only lead over a stream. */
     this.stubs = [];
-    for (const river of LAND.rivers.list.slice(1)) this.#bridgeStream(river);
+    for (const river of LAND.rivers.list.slice(1)) if (!river.arm) this.#bridgeStream(river);
   }
 
   lay(points, size) {

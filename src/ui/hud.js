@@ -1,6 +1,6 @@
 /** The interface over the game: necklace, prompts, remarks, talking, the bag and menus. */
 
-import { clamp } from '../core/math.js';
+import { clamp, distance } from '../core/math.js';
 import { ACTIONS, keyName } from '../core/input.js';
 import { NAMES } from '../content/talk.js';
 import { GOODS, STORES } from '../systems/bag.js';
@@ -9,6 +9,8 @@ import { PLACES } from '../world/places.js';
 const LETTERS_PER_SECOND = 55;
 /** For so many seconds after a talk, and when choices appear, one press too many does nothing. */
 const TALK_PAUSE = 0.3;
+/** Metres you can walk away from somebody before they stop talking to you. */
+const TALK_REACH = 7;
 const SHORT_NAMES = { pockets: 'pockets', packs: 'packs', saddle: 'saddlebags' };
 const START_OVER = 'Lose your old journey? Click again';
 const $ = (selector) => document.querySelector(selector);
@@ -169,8 +171,15 @@ export class Dialogue {
     return this.script?.lines[this.at]?.[0] ?? null;
   }
 
-  /** @returns {Promise<string|undefined>} the effect of the choice, if any */
-  play(script) {
+  /**
+   * The game goes on meanwhile. Walk far enough away from `from`, and the talk ends by itself.
+   * A talk that is still open ends too.
+   * @param {{x,z}|null} from who or what is talking, if it stays behind when you walk off
+   * @returns {Promise<string|undefined>} the effect of the choice, if any
+   */
+  play(script, from, hero) {
+    if (this.open) this.#close();
+    Object.assign(this, { left: false, from, far: from ? distance(from, hero) + TALK_REACH : Infinity });
     this.script = { lines: [...script.lines], choices: script.choices };
     this.effect = undefined;
     this.at = 0;
@@ -179,19 +188,30 @@ export class Dialogue {
     return new Promise((done) => { this.done = done; });
   }
 
-  /** Also runs for a moment after a talk, to keep its last key presses from starting another. */
-  update(dt, input) {
+  /** Also runs for a moment after a talk, to keep its last key press from starting another. */
+  update(dt, input, hero) {
+    if (this.open && this.from && distance(this.from, hero) > this.far) {
+      this.left = true;
+      this.#close();
+    }
     if (this.open && !this.ready) this.#type(dt);
     this.pause = Math.max(0, this.pause - dt);
-    if (this.pause) for (const action of ['interact', 'jump']) input.wasPressed(action);
+    if (this.pause) input.wasPressed('interact');
     if (!this.open) return;
+    // The walking keys walk, so choices have numbers.
     const buttons = [...this.box.querySelectorAll('.choices button')];
-    if (buttons.length) {
-      const move = Number(input.wasPressed('down')) - Number(input.wasPressed('up'));
-      if (move) this.pick = (this.pick + move + buttons.length) % buttons.length;
-      buttons.forEach((button, i) => button.classList.toggle('chosen', i === this.pick));
-      if (input.wasPressed('interact')) buttons[this.pick].click();
-    } else if (input.wasPressed('interact') || input.wasPressed('jump')) this.advance();
+    const numbered = buttons.find((_, i) => input.pressed.delete(`Digit${i + 1}`));
+    if (numbered) numbered.click();
+    else if (input.wasPressed('interact')) {
+      if (buttons.length) buttons[0].click();
+      else this.advance();
+    }
+  }
+
+  /** Ends a talk as if it had never been. */
+  drop() {
+    this.script = null;
+    this.box.hidden = true;
   }
 
   #type(dt) {
@@ -219,7 +239,6 @@ export class Dialogue {
   #showLine() {
     this.letters = 0;
     this.ready = false;
-    this.pick = 0;
     this.box.classList.remove('ready');
     this.box.querySelector('.speaker').textContent = NAMES[this.speaker];
     this.box.querySelector('.line').textContent = '';
@@ -234,8 +253,8 @@ export class Dialogue {
       return;
     }
     this.pause = TALK_PAUSE;
-    this.box.querySelector('.choices').replaceChildren(...this.script.choices.map((choice) => {
-      const button = element('button', choice.label);
+    this.box.querySelector('.choices').replaceChildren(...this.script.choices.map((choice, i) => {
+      const button = element('button', `${i + 1}. ${choice.label}`);
       button.addEventListener('click', () => this.#choose(choice));
       return button;
     }));
