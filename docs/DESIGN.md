@@ -31,9 +31,9 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 About 7 km from the sea in the west to the mountains in the east, and the same for everybody.
 `src/world/plan.js` holds a small sketch of it: one letter for each quarter mile says sea,
 farmland, wood, forest, bog or mountain. What has to be in a certain spot is fixed there too,
-such as the city, the Mickle and its crossings. One number, `SEED`, grows everything else
-around that: hills, trees, streams, bends in the roads, farms. To change the country, change
-the sketch.
+such as the city, the Mickle and its crossings, and roughly where every stream runs. One
+number, `SEED`, grows everything else around that: hills, trees, bends in the roads, farms.
+To change the country, change the plan.
 
 | Place | Where | What it is for |
 | --- | --- | --- |
@@ -85,8 +85,9 @@ Nobody climbs steep rock, and ponies less than people.
 
 - **Rivers bend and split.** Each has its own bends, and here and there it parts round an island
   and comes together again. Never where you cross.
-- **Seven streams** run into the two rivers or the sea. Near their spring you can wade
-  them, further down you look for a footbridge.
+- **Streams** come down out of the mountains and the hills, join one another, and run into
+  the two rivers or the sea. Near their spring you can wade them, further down you look for a
+  footbridge.
 
 ### Lanthorn
 

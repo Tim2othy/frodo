@@ -755,7 +755,7 @@ function fbm(x, y, seed = 0, octaves = 3) {
 /** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
 const SEED = 3;
 /** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-const EDITION = 3;
+const EDITION = 4;
 
 const MILE = 1609;
 const QUARTER = MILE / 4;
@@ -814,7 +814,7 @@ const CITY_AT = milesFromHome({ north: 2, west: 1 });
  * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
  * from the north edge of the world to the south edge, roughly through these points.
  */
-const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900], [2210, 3900], [2080, 5000], [2260, 6000], [2150, 6900]] };
+const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2140, -3950], [2470, -3350], [2330, -2500], [1930, -2120], [2150, -1420], [2230, -900], [1930, -480], [2140, 130], [2030, 650], [2250, 1080], [2120, 1600], [1830, 2150], [2060, 2700], [2390, 3100], [2150, 3900], [1870, 4350], [2120, 5000], [2420, 5650], [2150, 6300], [2200, 6900]] };
 /**
  * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
  * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
@@ -823,8 +823,40 @@ const MICKLE_WAYS = [
   { kind: 'wood', z: -1420 }, { kind: 'bandits', z: -620 }, { kind: 'gate', z: 130 }, { kind: 'goblins', z: 1080 },
 ];
 
-/** Smaller rivers and streams. The seed decides where they run. */
-const STREAM_NAMES = ['Otterwash', 'the Nettlebeck', 'Pennywater', 'the Lull', 'Crookburn', 'the Wend', 'Frogmouth'];
+/**
+ * Smaller rivers and streams, drawn roughly from spring to mouth; the seed adds the fine
+ * bends. Each runs `into` the sea, the Sill, or a river listed above it. A spring given as
+ * `[null, z]` comes out of the mountains.
+ */
+const STREAMS = [
+  // West of the Sill, from the hills down to the sea.
+  { name: 'Pennywater', into: 'sea', through: [[-180, -1650], [-620, -1380], [-820, -950], [-1330, -1020], [-1700, -620], [-2550, -780]] },
+  { name: 'the Lull', into: 'Pennywater', through: [[-420, -2350], [-780, -2000], [-720, -1620], [-980, -1240]] },
+  { name: 'Crookburn', into: 'sea', through: [[-230, 760], [-520, 1250], [-1080, 1380], [-1360, 1950], [-1900, 2050], [-2550, 2300]] },
+  { name: 'Frogmouth', into: 'Crookburn', through: [[-620, 250], [-960, 720], [-1000, 1080]] },
+  { name: 'the Wend', into: 'sea', through: [[320, -3350], [-180, -3720], [-780, -3650], [-1350, -3950], [-2550, -3800]] },
+  { name: 'Hollow Brook', into: 'sea', through: [[230, 2900], [-280, 3220], [-520, 2980], [-1150, 3450], [-1750, 3300], [-2550, 3550]] },
+  { name: 'the Sallow', into: 'sea', through: [[300, 4700], [-250, 5080], [-900, 5000], [-1500, 5500], [-2550, 5450]] },
+  { name: 'Withywind', into: 'the Sallow', through: [[-620, 4150], [-800, 4600], [-1050, 4950]] },
+  // Into the Sill.
+  { name: 'Tansy Beck', into: 'the Sill', through: [[-80, -2520], [200, -2180], [370, -2320]] },
+  { name: 'Otterwash', into: 'the Sill', through: [[1450, -2750], [1180, -2300], [950, -2080], [880, -1650], [700, -1500]] },
+  { name: 'the Nettlebeck', into: 'the Sill', through: [[1480, 2500], [1120, 2200], [1060, 1800], [780, 1620]] },
+  { name: 'Dipper Gill', into: 'the Nettlebeck', through: [[1660, 1480], [1350, 1620], [1180, 1880]] },
+  // Out of the mountains and into the Mickle.
+  { name: 'Greywater', into: 'the Mickle', through: [[null, -3050], [3150, -2780], [2850, -3050], [2550, -2750]] },
+  { name: 'Coldbeck', into: 'the Mickle', through: [[null, -1650], [3250, -1350], [2900, -1600], [2620, -1150], [2350, -1100]] },
+  { name: 'Ravensike', into: 'Coldbeck', through: [[null, -2150], [3150, -1900], [2880, -1620]] },
+  { name: 'the Wend Water', into: 'the Mickle', through: [[null, 700], [3250, 930], [2980, 560], [2600, 780], [2350, 620]] },
+  { name: 'Ashbeck', into: 'the Wend Water', through: [[null, 1500], [3050, 1330], [2980, 950]] },
+  { name: 'Stair Beck', into: 'the Mickle', through: [[null, 1930], [3100, 1780], [2750, 1980], [2450, 1600]] },
+  { name: 'Blackrun', into: 'the Mickle', through: [[null, 3650], [3300, 3850], [2900, 3520], [2500, 3650]] },
+  { name: 'Nightgill', into: 'Blackrun', through: [[null, 2800], [3100, 3000], [2870, 3500]] },
+  { name: 'Lowwater', into: 'the Mickle', through: [[null, 4700], [3300, 4850], [2900, 4550], [2450, 4750]] },
+  // Out of the western hills into the Mickle.
+  { name: 'Larkbourne', into: 'the Mickle', through: [[1380, 3650], [1500, 4050], [1820, 3950]] },
+  { name: 'Harebell', into: 'the Mickle', through: [[1300, -3700], [1650, -3500], [1900, -3750]] },
+];
 
 const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
 const cellOf = (column, row) => {
@@ -987,7 +1019,18 @@ const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 const FORDS = [-2650, -430, 1180];
 
 /** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-const riverX = (z) => 560 + 65 * Math.sin(z / 410 + 0.7) + 72 * Math.sin(z / 175 + 1.6 * Math.sin(z / 530)) + 20 * Math.sin(z / 83 + 2);
+const SILL = { north: -6000, step: 4 };
+const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
+/** Worked out once, every few metres: the height of the land asks for it all the time. */
+const SILL_COURSE = Float32Array.from({ length: 3600 }, (_, i) => {
+  const z = SILL.north + i * SILL.step;
+  return 560 + 120 * sillBend(z, 430, 91) + 85 * sillBend(z, 170, 92) + 32 * sillBend(z, 67, 93);
+});
+function riverX(z) {
+  const at = clamp((z - SILL.north) / SILL.step, 0, SILL_COURSE.length - 2);
+  const i = Math.floor(at);
+  return SILL_COURSE[i] + (SILL_COURSE[i + 1] - SILL_COURSE[i]) * (at - i);
+}
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
 
 /** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
@@ -8218,8 +8261,9 @@ function evenly(line) {
 }
 
 /**
- * Lets a line swing from side to side the way rivers do: bends that lean over, each one
- * different. Its ends stay. The points are then no longer evenly spaced.
+ * Lets a line wander the way rivers do: wide sweeps, sharp kinks and quiet stretches, none
+ * like the last. Several noises of unrelated lengths are laid over each other, so nothing
+ * repeats. Its ends stay. The points are then no longer evenly spaced.
  * @param {{x,z}[]} points `SPACING` metres apart
  * @param {{far:number, long:number, seed:number, calm?:number, room?:(i:number) => number}} bends about
  *   how far and how long they are, over how many points they begin and end, and how much of
@@ -8228,13 +8272,15 @@ function evenly(line) {
 function meander(points, { far, long, seed, calm = 12, room = () => 1 }) {
   const last = points.length - 1;
   return points.map((point, i) => {
-    const [a, b] = [points[Math.max(0, i - 3)], points[Math.min(last, i + 3)]];
+    const [a, b] = [points[Math.max(0, i - 5)], points[Math.min(last, i + 5)]];
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const [ax, az] = [(b.x - a.x) / length, (b.z - a.z) / length];
     const s = (i * SPACING) / long;
-    const phase = TAU * s + (valueNoise(s / 1.7, seed, 78) - 0.5) * 9;
-    const size = far * (0.2 + 1.15 * valueNoise(s / 1.3, seed, 79)) * smoothstep(0, calm, Math.min(i, last - i)) * room(i);
-    const [along, across] = [-0.32 * size * Math.sin(2 * phase), size * Math.sin(phase)];
+    const swing = (often, salt) => 2 * valueNoise(s * often, seed, salt) - 1;
+    // Some stretches run almost straight, others twist.
+    const size = far * (0.3 + 1.5 * valueNoise(s * 0.45, seed, 79)) * smoothstep(0, calm, Math.min(i, last - i)) * room(i);
+    const across = size * (0.95 * swing(1.3, 78) + 0.55 * swing(3.1, 80) + 0.22 * swing(7.3, 81));
+    const along = size * (0.45 * swing(2.1, 82) + 0.22 * swing(4.7, 83));
     return { x: point.x + ax * along - az * across, z: point.z + az * along + ax * across };
   });
 }
@@ -12315,9 +12361,8 @@ function furnish(batches) {
 
 // ---- world/rivers.js
 /**
- * Every river except the Sill, which is a formula in src/world/land.js. The Mickle follows
- * the plan. Streams start at springs that the seed picks, and run down the lowest ground to
- * the sea or to a larger river.
+ * Every river except the Sill, which has its course in src/world/land.js. The Mickle and the
+ * streams follow the plan, and wander on the way.
  */
 
 
@@ -12327,8 +12372,6 @@ const RIVER_REACH = 190;
 const PAST_EDGE = 640;
 /** Width at the spring and at the mouth, where the Sill is 1. */
 const STREAM_WIDE = { spring: 0.3, mouth: 0.6 };
-const STREAMS = { least: 1100, most: 3600, apart: 620 };
-const DIG_CELL = 48;
 /** The picture for the shaders says how far off the middle of a river is, up to this many metres. */
 const PAINTED = 60;
 const OPEN_SEA = 52;
@@ -12365,81 +12408,37 @@ class Rivers {
 }
 
 /** The Mickle, with bends of its own. */
-function digMickle(rivers, rng) {
-  const bends = MICKLE.through.map(([x, z], i) => ({ x: x + (i && i < MICKLE.through.length - 1 ? rng.range(-70, 70) : 0), z }));
-  const points = evenly(meander(evenly(rounded(bends)), { far: 105, long: 560, seed: 5 }));
+function digMickle(rivers) {
+  const through = MICKLE.through.map(([x, z]) => ({ x, z }));
+  const points = evenly(meander(evenly(rounded(through)), { far: 150, long: 470, seed: 5 }));
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 
 /**
- * Lets streams run.
- * @param {(x:number, z:number) => number} level height of the dry land
- * @param {(x:number, z:number) => {x,z}|null} drain where the water has arrived: in the sea, or in a river
- * @param {(x:number, z:number) => boolean} keepOff spots no stream may cross
+ * Lets the streams of the plan run. A river grows where another one joins it.
+ * @param {{sill:(z:number) => number, spring:(z:number) => number, room:(x:number, z:number) => number}} land
+ *   where the Sill is, how far east a spring in the mountains lies, and how freely a stream may
+ *   wander at a spot, from 0 to 1
  */
-function digStreams(rivers, rng, { level, drain, keepOff }) {
-  const { west, east, north, south } = rivers.bounds;
-  const columns = Math.floor((east - west) / DIG_CELL);
-  const rows = Math.floor((south - north) / DIG_CELL);
-  const middle = (i) => [west + ((i % columns) + 0.5) * DIG_CELL, north + (Math.floor(i / columns) + 0.5) * DIG_CELL];
-  const count = columns * rows;
-  const toil = new Float32Array(count);
-  const ends = new Array(count);
-  for (let i = 0; i < count; i++) {
-    const [x, z] = middle(i);
-    ends[i] = drain(x, z);
-    const high = Math.max(0, level(x, z) - 6) / 11;
-    toil[i] = keepOff(x, z) ? Infinity : 0.4 + high * high + valueNoise(x / 130, z / 130, 77) * 2.4;
-  }
-
-  for (let tries = 0; rivers.list.length <= STREAM_NAMES.length && tries < 260; tries++) {
-    const start = Math.floor(rng.next() * rows) * columns + Math.floor(rng.next() * columns);
-    const [x, z] = middle(start);
-    const high = level(x, z);
-    if (toil[start] === Infinity || ends[start] || high < 7 || high > 34 || z < north + 250 || z > south - 250) continue;
-    const way = runDown(start, { toil, ends, columns, count });
-    if (!way || way.length * DIG_CELL < STREAMS.least || way.length * DIG_CELL > STREAMS.most) continue;
-    const line = way.map((i) => ({ x: middle(i)[0], z: middle(i)[1] }));
-    line.push(ends[way[way.length - 1]]);
-    const points = evenly(meander(evenly(rounded(line)), { far: 32, long: 250, seed: tries }));
+function digStreams(rivers, { sill, spring, room }) {
+  STREAMS.forEach(({ name, into, through }, n) => {
+    const corners = through.map(([x, z]) => ({ x: x ?? spring(z), z }));
+    const end = corners[corners.length - 1];
+    const parent = rivers.list.find((river) => river.name === into);
+    let joined = 0;
+    if (parent) {
+      const off = (p) => Math.hypot(p.x - end.x, p.z - end.z);
+      joined = parent.points.reduce((best, p, i) => (off(p) < off(parent.points[best]) ? i : best), 0);
+      corners.push({ x: parent.points[joined].x, z: parent.points[joined].z });
+    } else if (into === 'the Sill') {
+      corners.push({ x: sill(end.z + 40), z: end.z + 40 });
+    }
+    const line = evenly(rounded(corners));
+    const points = evenly(meander(line, { far: 105, long: 360, seed: n + 11, calm: 9, room: (i) => room(line[i].x, line[i].z) }));
     const last = points.length - 1;
-    rivers.add(STREAM_NAMES[rivers.list.length - 1], points.map((point, i) => ({ ...point, wide: lerp(STREAM_WIDE.spring, STREAM_WIDE.mouth, smoothstep(0, 1, i / last)) })));
-    // The next one keeps its distance.
-    for (let i = 0; i < count; i++) {
-      const [cx, cz] = middle(i);
-      if (toil[i] !== Infinity && line.some((p) => Math.abs(p.x - cx) < STREAMS.apart && Math.abs(p.z - cz) < STREAMS.apart && Math.hypot(p.x - cx, p.z - cz) < STREAMS.apart)) toil[i] = Infinity;
-    }
-  }
-}
-
-/** The easiest way from a spring to the first place that ends a stream. */
-function runDown(start, { toil, ends, columns, count }) {
-  const cost = new Float32Array(count).fill(Infinity);
-  const before = new Int32Array(count).fill(-1);
-  const queue = new Queue();
-  cost[start] = 0;
-  queue.push(start, 0);
-  while (queue.size) {
-    const at = queue.pop();
-    if (ends[at]) {
-      const way = [];
-      for (let i = at; i !== -1; i = before[i]) way.push(i);
-      return way.reverse();
-    }
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const next = at + dz * columns + dx;
-        const column = (at % columns) + dx;
-        if ((!dx && !dz) || column < 0 || column >= columns || next < 0 || next >= count) continue;
-        const price = cost[at] + toil[next] * Math.hypot(dx, dz);
-        if (price >= cost[next]) continue;
-        cost[next] = price;
-        before[next] = at;
-        queue.push(next, price);
-      }
-    }
-  }
-  return null;
+    rivers.add(name, points.map((point, i) => ({ ...point, wide: lerp(STREAM_WIDE.spring, STREAM_WIDE.mouth, smoothstep(0, 0.9, i / last)) })));
+    if (parent && parent.name !== MICKLE.name) for (const point of parent.points.slice(joined)) point.wide += 0.07;
+  });
 }
 
 /**
@@ -12919,25 +12918,15 @@ function createCountry(seed) {
 
 function digRivers(rng) {
   const rivers = new Rivers(BOUNDS);
-  const mickle = digMickle(rivers, rng);
+  const mickle = digMickle(rivers);
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
   const settled = (x, z) => closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z);
-  const mouthOf = (x, z) => {
-    if (isSea(x, z)) return { x, z };
-    if (Math.abs(x - riverX(z)) < 40) return { x: riverX(z), z };
-    const other = rivers.near(x, z);
-    return other?.river === mickle && other.gap < 40 ? { ...mickle.points[Math.round(other.at)] } : null;
-  };
-  digStreams(rivers, rng, {
-    level: inland,
-    drain: (x, z) => {
-      const mouth = mouthOf(x, z);
-      return mouth && { x: mouth.x, z: mouth.z };
-    },
-    keepOff: (x, z) => crossed(x, z) || settled(x, z) || x > 3420,
-  });
+  // Near where people live and cross, streams keep closer to the course that was drawn.
+  const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD];
+  const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(150, 550, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0)))) * 0.8 + 0.2;
+  digStreams(rivers, { sill: riverX, spring: (z) => crest(z) - 730, room });
 
   // Side channels keep away from every place where you cross.
   const streams = rivers.list.slice(1);
@@ -12945,7 +12934,7 @@ function digRivers(rng) {
   splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
   const sill = Array.from({ length: (BOUNDS.south - BOUNDS.north) / SPACING }, (_, i) => BOUNDS.north + i * SPACING).map((z) => ({ x: riverX(z), z, wide: 1 }));
   splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
-  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 2, thin: 0.8, free });
+  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 1, thin: 0.8, free });
   return rivers;
 }
 

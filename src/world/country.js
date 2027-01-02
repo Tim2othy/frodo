@@ -72,25 +72,15 @@ export function createCountry(seed) {
 
 function digRivers(rng) {
   const rivers = new Rivers(BOUNDS);
-  const mickle = digMickle(rivers, rng);
+  const mickle = digMickle(rivers);
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
   const settled = (x, z) => closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z);
-  const mouthOf = (x, z) => {
-    if (isSea(x, z)) return { x, z };
-    if (Math.abs(x - riverX(z)) < 40) return { x: riverX(z), z };
-    const other = rivers.near(x, z);
-    return other?.river === mickle && other.gap < 40 ? { ...mickle.points[Math.round(other.at)] } : null;
-  };
-  digStreams(rivers, rng, {
-    level: inland,
-    drain: (x, z) => {
-      const mouth = mouthOf(x, z);
-      return mouth && { x: mouth.x, z: mouth.z };
-    },
-    keepOff: (x, z) => crossed(x, z) || settled(x, z) || x > 3420,
-  });
+  // Near where people live and cross, streams keep closer to the course that was drawn.
+  const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD];
+  const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(150, 550, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0)))) * 0.8 + 0.2;
+  digStreams(rivers, { sill: riverX, spring: (z) => crest(z) - 730, room });
 
   // Side channels keep away from every place where you cross.
   const streams = rivers.list.slice(1);
@@ -98,7 +88,7 @@ function digRivers(rng) {
   splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
   const sill = Array.from({ length: (BOUNDS.south - BOUNDS.north) / SPACING }, (_, i) => BOUNDS.north + i * SPACING).map((z) => ({ x: riverX(z), z, wide: 1 }));
   splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
-  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 2, thin: 0.8, free });
+  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 1, thin: 0.8, free });
   return rivers;
 }
 

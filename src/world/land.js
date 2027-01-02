@@ -24,7 +24,18 @@ export const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 export const FORDS = [-2650, -430, 1180];
 
 /** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-export const riverX = (z) => 560 + 65 * Math.sin(z / 410 + 0.7) + 72 * Math.sin(z / 175 + 1.6 * Math.sin(z / 530)) + 20 * Math.sin(z / 83 + 2);
+const SILL = { north: -6000, step: 4 };
+const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
+/** Worked out once, every few metres: the height of the land asks for it all the time. */
+const SILL_COURSE = Float32Array.from({ length: 3600 }, (_, i) => {
+  const z = SILL.north + i * SILL.step;
+  return 560 + 120 * sillBend(z, 430, 91) + 85 * sillBend(z, 170, 92) + 32 * sillBend(z, 67, 93);
+});
+export function riverX(z) {
+  const at = clamp((z - SILL.north) / SILL.step, 0, SILL_COURSE.length - 2);
+  const i = Math.floor(at);
+  return SILL_COURSE[i] + (SILL_COURSE[i + 1] - SILL_COURSE[i]) * (at - i);
+}
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
 
 /** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
