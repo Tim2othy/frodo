@@ -45,7 +45,7 @@ import { SIGNPOSTS } from './world/village.js';
 import { inThicket } from './world/cover.js';
 import { INN_DOOR } from './world/city.js';
 import { createCountry } from './world/country.js';
-import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, sillGap, wilds } from './world/land.js';
+import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBridge, riverDistance, riverX, wilds } from './world/land.js';
 import { TOOLS } from './actors/chores.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
@@ -178,7 +178,7 @@ export class Game {
     const { roads, rivers, farms } = LAND;
     this.renderer.setCountry({
       roads: roads.paint(ROAD_PIXEL, SQUARES), bounds: BOUNDS, city: CITY,
-      water: paintWater(rivers, WATER_PIXEL, { sill: sillGap, sillX: riverX, sea: isSea, fields: farms.fields, fieldAt: (x, z) => farms.at(x, z) }),
+      water: paintWater(rivers, WATER_PIXEL, { sill: LAND.sill.points, sea: isSea, fields: farms.fields, fieldAt: (x, z) => farms.at(x, z) }),
     });
     this.fixtures = furnish(this.batches);
     this.terrain.clear();

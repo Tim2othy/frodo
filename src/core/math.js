@@ -101,3 +101,34 @@ export function jointed(parent, x, y, z, pitch = 0, roll = 0) {
   }
   return out;
 }
+
+/**
+ * A long course drawn by hand: how far east it lies at each `z`, through the `[z, x]` corners,
+ * with the corners rounded off. Worked out once, since the land asks for it all the time.
+ * `more` adds to it. Returns `x(z)`.
+ */
+export function course(corners, more) {
+  const [north, step] = [corners[0][0], 4];
+  const count = Math.ceil((corners[corners.length - 1][0] - north) / step) + 1;
+  let line = new Float32Array(count);
+  for (let i = 0, k = 0; i < count; i++) {
+    const z = north + i * step;
+    while (k < corners.length - 2 && z > corners[k + 1][0]) k++;
+    const [[za, a], [zb, b]] = [corners[k], corners[k + 1]];
+    line[i] = lerp(a, b, clamp((z - za) / (zb - za), 0, 1));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const sums = new Float64Array(count + 1);
+    for (let i = 0; i < count; i++) sums[i + 1] = sums[i] + line[i];
+    line = line.map((_, i) => {
+      const reach = Math.min(70, i, count - 1 - i);
+      return (sums[i + reach + 1] - sums[i - reach]) / (2 * reach + 1);
+    });
+  }
+  line = line.map((x, i) => x + more(north + i * step));
+  return (z) => {
+    const at = clamp((z - north) / step, 0, count - 2);
+    const i = Math.floor(at);
+    return line[i] + (line[i + 1] - line[i]) * (at - i);
+  };
+}

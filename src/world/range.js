@@ -1,15 +1,24 @@
 /**
  * The mountain range and the ways through it, as pure functions of position. The range runs
- * from the north edge of the world to the south edge along a crooked line, and its middle is
- * a wall of rock. There are three ways past: the Gap in the south, where the range sinks; the
+ * from the north edge of the world to the south edge along a crooked line: nearly east to west
+ * at its northern end, north to south for most of the way, and off to the south-west past the
+ * Gap. Its middle is a wall of rock. There are three ways past: the Gap in the south, where the range sinks; the
  * Cold Stair, a narrow path over the top; and the mine behind Tinker's Door.
  */
 
-import { clamp, lerp, smoothstep } from '../core/math.js';
+import { clamp, course, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
 
-/** The highest line of the range. */
-export const crest = (z) => 4550 + 230 * Math.sin(z / 1250 + 0.4) + 110 * Math.sin(z / 470 + 2.1) + 45 * Math.sin(z / 190);
+const bend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
+/** It keeps to the drawn line at the Cold Stair and the mine, which are built along it. */
+const calm = (z) => Math.min(smoothstep(250, 900, Math.abs(z - 2320)), smoothstep(150, 800, Math.abs(z + 520)));
+/** The highest line of the range, `x` at each `z`. */
+export const crest = course(
+  [[-6000, -200], [-4700, 1700], [-3900, 2850], [-3000, 3700], [-2000, 4300], [-1100, 4520], [-200, 4430], [900, 4250], [1900, 4560], [2750, 4640], [3700, 4980], [4600, 4900], [5300, 4560], [6000, 3950], [6800, 3000], [8000, 1700]],
+  (z) => calm(z) * (150 * bend(z, 520, 54) + 70 * bend(z, 210, 55) + 30 * bend(z, 90, 56)),
+);
+/** A slanting range is wider from west to east than it is across. This says how much. */
+export const lean = (z) => Math.hypot(1, (crest(z + 60) - crest(z - 60)) / 120);
 /** Metres from the crest to the foot, on both sides. */
 export const FOOT = 950;
 /** Half the width of the summit, and of the walls of rock that hold it up. */
@@ -38,7 +47,7 @@ export const STAIR = [
  * @param {number} peaks height of the jagged mountains here, if there were no ways through
  */
 export function rangeRise(x, z, peaks) {
-  const d = Math.abs(x - crest(z));
+  const d = Math.abs(x - crest(z)) / lean(z);
   if (d >= FOOT) return 0;
   const rise = 1 - smoothstep(SUMMIT, FOOT, d);
   const gap = Math.abs(z - gapZ(x));
@@ -78,7 +87,7 @@ export function cutCleft(x, z, h, floorAt) {
 }
 
 /** True among the mountains, where a slope can be too steep to climb. */
-export const inRange = (x, z) => Math.abs(x - crest(z)) < FOOT;
+export const inRange = (x, z) => Math.abs(x - crest(z)) < FOOT * lean(z);
 
 /** From 0 to 1: how deep the snow lies at this height. */
 export const snowAt = (y) => clamp((y - 300) / 120, 0, 1);

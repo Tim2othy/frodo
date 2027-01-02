@@ -13,13 +13,13 @@ import { CITY_STREETS, cityGate } from './city.js';
 import { Farms } from './farms.js';
 import {
   BOUNDS, BRIDGE, BRIDGES, CITY, CREEPWOOD, FALLS, FERRY, FORDS, LAND, TOWN, bog, creep, height, inland, isSea,
-  onCrossing, riverDistance, riverGap, riverX, roadEdge, spanRiver, wilds, woodland,
+  SILL_SPRING, onCrossing, riverDistance, riverGap, riverX, roadEdge, sillWidth, spanRiver, wilds, woodland,
 } from './land.js';
 import { DENS, PADDOCK, WAITING, beside, placeById, settle } from './places.js';
 import { MICKLE, MICKLE_WAYS } from './plan.js';
 import { SPACING } from './lines.js';
-import { CLEFT_MOUTH_X, DOOR_X, DOOR_Z, FOOT, GAP_Z, STAIR, cleftZ, crest, gapZ } from './range.js';
-import { Rivers, acrossRiver, crossingsOf, digMickle, digStreams, splitRiver } from './rivers.js';
+import { CLEFT_MOUTH_X, DOOR_X, DOOR_Z, FOOT, GAP_Z, STAIR, cleftZ, crest, gapZ, lean } from './range.js';
+import { Rivers, acrossRiver, crossingsOf, digMickle, digSill, digStreams, splitRiver } from './rivers.js';
 import { Roads, Surveyor } from './roads.js';
 
 /** For a road that should go on rather than turn back along itself. */
@@ -49,7 +49,7 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createCountry(seed) {
   const rng = createRng(Math.imul(seed, 7919) + 13);
-  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [] });
+  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, sill: null, farms: null, pads: [] });
   BRIDGES.length = 1;
   spanRiver(BRIDGE, rng.range(-130, 130));
   spanRiver(FERRY, rng.range(500, 640));
@@ -72,33 +72,25 @@ export function createCountry(seed) {
 
 function digRivers(rng) {
   const rivers = new Rivers(BOUNDS);
-  const mickle = digMickle(rivers, rng);
+  // Where you cross, and where people live, rivers keep close to the course that was drawn.
+  const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD, ...FORDS.map((z) => ({ x: riverX(z), z }))];
+  const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(40, 230, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0))));
+  const ways = (x, z) => 0.1 + 0.9 * Math.min(...MICKLE_WAYS.map((way) => smoothstep(60, 260, Math.abs(way.z - z))));
+  const mickle = digMickle(rivers, ways);
+  LAND.sill = digSill(rivers, riverX, SILL_SPRING, sillWidth, room);
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
   const settled = (x, z) => closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z);
-  const mouthOf = (x, z) => {
-    if (isSea(x, z)) return { x, z };
-    if (Math.abs(x - riverX(z)) < 40) return { x: riverX(z), z };
-    const other = rivers.near(x, z);
-    return other?.river === mickle && other.gap < 40 ? { ...mickle.points[Math.round(other.at)] } : null;
-  };
-  digStreams(rivers, rng, {
-    level: inland,
-    drain: (x, z) => {
-      const mouth = mouthOf(x, z);
-      return mouth && { x: mouth.x, z: mouth.z };
-    },
-    keepOff: (x, z) => crossed(x, z) || settled(x, z) || x > 3420,
-  });
+  digStreams(rivers, { sill: LAND.sill.points, spring: (z) => crest(z) - 730 * lean(z), room: (x, z) => 0.25 + 0.75 * room(x, z) });
 
   // Side channels keep away from every place where you cross.
   const streams = rivers.list.slice(1);
   const free = (x, z) => !crossed(x, z) && !settled(x, z) && !isSea(x, z);
   splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
-  const sill = Array.from({ length: (BOUNDS.south - BOUNDS.north) / SPACING }, (_, i) => BOUNDS.north + i * SPACING).map((z) => ({ x: riverX(z), z, wide: 1 }));
+  const sill = LAND.sill.points.filter((point) => point.z > SILL_SPRING + 900).map(({ x, z }) => ({ x, z, wide: 1 }));
   splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
-  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 2, thin: 0.8, free });
+  for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 1, thin: 0.8, free });
   return rivers;
 }
 
@@ -230,7 +222,8 @@ class Layout {
     const stops = [[0.3, 160], [0.68, 160]].map(([t, aside]) => this.near(lerp(north.x, CITY.x, t) + rng.range(-aside, aside), lerp(north.z, CITY.z, t) + rng.range(-aside, aside)));
     const line = [north, ...stops, cityGate('south')];
     for (let i = 0; i + 1 < line.length; i++) this.connect(line[i], line[i + 1], 'big', ONWARD);
-    const moorside = this.near(rng.range(-500, -200), rng.range(-2900, -2500), 140);
+    const moorZ = rng.range(-2900, -2500);
+    const moorside = this.near(riverX(moorZ) - rng.range(450, 750), moorZ, 140);
     this.connect(cityGate('east'), moorside, 'small');
     this.connect(moorside, gates.farFord.west, 'small');
     const shore = coastAt(CITY.z + rng.range(-120, 120));
@@ -278,7 +271,7 @@ class Layout {
     this.approach(ferryside, forge, 15);
 
     const [high, highFar, highLast] = [[1780, -1000, -760], [2560, -1100, -700], [3000, -1150, -700]].map(([x, a, b]) => this.near(x + rng.range(-60, 60), rng.range(a, b)));
-    const moor = this.near(rng.range(1250, 1500), rng.range(-2300, -1900), 140);
+    const moor = this.near(rng.range(850, 1100), rng.range(-2300, -1900), 140);
     this.connect(stops[1], high, 'small');
     this.connect(high, bandits.west, 'small');
     this.connect(bandits.east, highFar, 'small');
@@ -310,7 +303,7 @@ class Layout {
     this.lay([door, { x: withy.x, z: withy.z + 52 }], 'big');
     this.connect({ x: withy.x, z: withy.z + 52 }, last, 'big');
 
-    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980);
+    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980 * lean(GAP_Z));
     const gapRoad = Array.from({ length: 50 }, (_, i) => lerp(ends[0], ends[1], i / 49)).map((x) => ({ x, z: gapZ(x) }));
     this.lay(gapRoad, 'small');
     const [west, east] = [gapRoad[0], gapRoad[gapRoad.length - 1]];
@@ -319,7 +312,6 @@ class Layout {
 
     const stair = this.#climb(STAIR);
     const [foot, down] = [stair[0], stair[stair.length - 1]];
-    this.surveyor.link(foot, down);
     const goatherd = this.site(foot.x - 110, foot.z - 70);
     this.approach(lowLast, goatherd, 12);
     this.connect(beside(goatherd, 0, 52), foot, 'small');
@@ -447,7 +439,7 @@ const waterside = (x, z) => 24 + 15 * (riverDistance(x, z) / Math.max(riverGap(x
 /** What the surveyor asks about a spot. */
 function surveyed(x, z) {
   const y = height(x, z);
-  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < FOOT - 150 && Math.abs(z - gapZ(x)) > 90);
+  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < (FOOT - 150) * lean(z) && Math.abs(z - gapZ(x)) > 90);
   // A little whim, so that no road is quite the shortest.
   const whim = valueNoise(x / 190, z / 190, LAND.salt + 61) * 1.6;
   return { y, toil: blocked ? Infinity : 1 + whim + bog(x, z) * 14 + woodland(x, z) * 1.2 };

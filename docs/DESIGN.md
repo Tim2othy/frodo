@@ -31,9 +31,9 @@ you. Lines of a friend who isn't there are dropped or go to Tansy.
 About 7 km from the sea in the west to the mountains in the east, and the same for everybody.
 `src/world/plan.js` holds a small sketch of it: one letter for each quarter mile says sea,
 farmland, wood, forest, bog or mountain. What has to be in a certain spot is fixed there too,
-such as the city, the Mickle and its crossings. One number, `SEED`, grows everything else
-around that: hills, trees, streams, bends in the roads, farms. To change the country, change
-the sketch.
+such as the city, the Mickle and its crossings, and roughly where every stream runs. One
+number, `SEED`, grows everything else around that: hills, trees, bends in the roads, farms.
+To change the country, change the plan.
 
 | Place | Where | What it is for |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ the sketch.
 | Kettle Cottage | just over the bridge, by the big road | Brindle, Fig and the ponies wait here. Safe to sleep |
 | The Creepwood | 1.2 km east, 0.9 km north | The forest that closes in |
 | Clinker Forge | about 1.1 km east, 0.7 km south | Swords. Safe to sleep near |
-| The Mickle | about 2.1 km east, from north to south | The river you can't wade. Four ways over |
+| The Mickle | about 2.1 km east; from the southern mountains to the sea in the north-west | The river you can't wade. Four ways over |
 | Halfway Hut | by the big road, about 2.5 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
 | Tinker's Door | 4 km east and a little north, up a cleft | A copper door into the mine. The necklace opens it |
@@ -71,7 +71,8 @@ Nobody climbs steep rock, and ponies less than people.
 
 ### Rivers
 
-- **The Sill** runs close to home: one bridge, one ferry, three fords.
+- **The Sill** rises on the northern moor, runs close to home and turns south-west to the sea:
+  one bridge, one ferry, three fords.
 - **The Mickle** lies between home and the mountains, too deep to wade anywhere. At its bank
   you see no bridge. Your friends say what they suspect each way, and you choose, or go
   somewhere else first. No way over is free:
@@ -83,10 +84,12 @@ Nobody climbs steep rock, and ponies less than people.
   | Mickle Gate | The big road's own bridge. Its gate creaks loudly enough to bring riders, and one often waits there: about every second time by day, five times in six at night |
   | Gnawbone Hollow | A bridge with goblins. They sleep by day |
 
-- **Rivers bend and split.** Each has its own bends, and here and there it parts round an island
+- **Rivers loop and split.** They swing in horseshoes that nearly double back, and keep
+  straighter where you cross. Each has its own bends, and here and there it parts round an island
   and comes together again. Never where you cross.
-- **Seven streams** run into the two rivers or the sea. Near their spring you can wade
-  them, further down you look for a footbridge.
+- **Streams** come down out of the mountains and the hills, join one another, and run into
+  the two rivers or the sea. Near their spring you can wade them, further down you look for a
+  footbridge.
 
 ### Lanthorn
 

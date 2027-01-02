@@ -1,6 +1,6 @@
 /** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
 
-import { TAU, clamp, lerp, smoothstep } from '../core/math.js';
+import { clamp, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
 
 const BUCKET = 48;
@@ -88,8 +88,9 @@ export function evenly(line) {
 }
 
 /**
- * Lets a line swing from side to side the way rivers do: bends that lean over, each one
- * different. Its ends stay. The points are then no longer evenly spaced.
+ * Lets a line wander the way rivers do: wide sweeps, sharp kinks and quiet stretches, none
+ * like the last. Several noises of unrelated lengths are laid over each other, so nothing
+ * repeats. Its ends stay. The points are then no longer evenly spaced.
  * @param {{x,z}[]} points `SPACING` metres apart
  * @param {{far:number, long:number, seed:number, calm?:number, room?:(i:number) => number}} bends about
  *   how far and how long they are, over how many points they begin and end, and how much of
@@ -98,15 +99,51 @@ export function evenly(line) {
 export function meander(points, { far, long, seed, calm = 12, room = () => 1 }) {
   const last = points.length - 1;
   return points.map((point, i) => {
-    const [a, b] = [points[Math.max(0, i - 3)], points[Math.min(last, i + 3)]];
+    const [a, b] = [points[Math.max(0, i - 5)], points[Math.min(last, i + 5)]];
     const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
     const [ax, az] = [(b.x - a.x) / length, (b.z - a.z) / length];
     const s = (i * SPACING) / long;
-    const phase = TAU * s + (valueNoise(s / 1.7, seed, 78) - 0.5) * 9;
-    const size = far * (0.2 + 1.15 * valueNoise(s / 1.3, seed, 79)) * smoothstep(0, calm, Math.min(i, last - i)) * room(i);
-    const [along, across] = [-0.32 * size * Math.sin(2 * phase), size * Math.sin(phase)];
+    const swing = (often, salt) => 2 * valueNoise(s * often, seed, salt) - 1;
+    // Some stretches run almost straight, others twist.
+    const size = far * (0.3 + 1.5 * valueNoise(s * 0.45, seed, 79)) * smoothstep(0, calm, Math.min(i, last - i)) * room(i);
+    const across = size * (0.95 * swing(1.3, 78) + 0.55 * swing(3.1, 80) + 0.22 * swing(7.3, 81));
+    const along = size * (0.45 * swing(2.1, 82) + 0.22 * swing(4.7, 83));
     return { x: point.x + ax * along - az * across, z: point.z + az * along + ax * across };
   });
+}
+
+/**
+ * Lets a river loop over its plain. The heading swings to and fro, past square to the way it
+ * is going, so that it doubles back in horseshoes. No two bends are the same length or depth.
+ * @param {{x,z}[]} base the course of the valley, `SPACING` metres apart
+ * @param {{long:number, swing:number, seed:number, room?:(i:number) => number}} bends about how
+ *   many metres of water a bend and the next one take, how far the heading swings in radians,
+ *   and how much of this there is room for at a point of `base`, from 0 to 1
+ * @returns {{x,z}[]} not evenly spaced
+ */
+export function twist(base, { long, swing, seed, room = () => 1 }) {
+  const n = base.length - 1;
+  const total = n * SPACING;
+  const step = 4;
+  const out = [{ ...base[0] }];
+  let [u, v, phase] = [0, 0, seed];
+  for (let s = 0; u < total && s < total * 6; s += step) {
+    const noise = (often, salt) => valueNoise((s / long) * often, seed, salt);
+    const k = clamp(Math.floor(u / SPACING), 0, n - 1);
+    const free = room(k) * smoothstep(0, 160, Math.min(u, total - u));
+    phase += (TAU * step) / (long * (0.3 + 1.6 * noise(0.9, 84)));
+    const heading = clamp(free * (swing * (0.05 + 1.5 * noise(0.6, 85)) * Math.sin(phase) + 1.3 * (noise(3.4, 86) - 0.5)), -2.1, 2.1);
+    u += Math.cos(heading) * step;
+    // It keeps coming back to the middle of its valley.
+    v = (v + Math.sin(heading) * step) * (1 - step / (long * 0.7));
+    const at = clamp(u / SPACING - k, -40, 1);
+    const [a, b, c, d] = [base[k], base[k + 1], base[Math.max(0, k - 24)], base[Math.min(n, k + 24)]];
+    const length = Math.hypot(d.x - c.x, d.z - c.z) || 1;
+    const aside = v * Math.min(1, free * 2.5);
+    out.push({ x: lerp(a.x, b.x, at) - ((d.z - c.z) / length) * aside, z: lerp(a.z, b.z, at) + ((d.x - c.x) / length) * aside });
+  }
+  out.push({ ...base[n] });
+  return out;
 }
 
 /** A queue that hands out the cheapest thing first. */

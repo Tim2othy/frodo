@@ -4,12 +4,13 @@
  * the road, grows from `SEED`, so the country is the same in every journey.
  */
 
-import { lerp } from '../core/math.js';
+import { lerp, smoothstep } from '../core/math.js';
+import { crest } from './range.js';
 
 /** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
 export const SEED = 3;
 /** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-export const EDITION = 3;
+export const EDITION = 7;
 
 const MILE = 1609;
 const QUARTER = MILE / 4;
@@ -65,10 +66,11 @@ const milesFromHome = ({ north, west }) => ({ x: -west * MILE, z: -north * MILE 
 export const CITY_AT = milesFromHome({ north: 2, west: 1 });
 
 /**
- * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
- * from the north edge of the world to the south edge, roughly through these points.
+ * The Mickle: a second great river, too deep to wade, between you and the mountains. It comes
+ * out of the mountains in the far south, runs north between Puddlewick and Withy Cross, and
+ * turns west past the city to the sea. The points run from the mouth to the source.
  */
-export const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900], [2210, 3900], [2080, 5000], [2260, 6000], [2150, 6900]] };
+export const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[-3300, -4050], [-2300, -3750], [-1500, -4050], [-700, -3650], [100, -3900], [500, -3250], [1350, -3100], [1850, -2450], [1500, -1900], [2150, -1450], [2250, -900], [1950, -480], [2140, 130], [2030, 650], [2250, 1100], [2450, 1700], [1750, 2100], [1500, 2800], [2350, 3150], [2300, 3700], [1450, 3950], [1300, 4600], [2150, 5000], [2350, 5600], [3000, 5700], [3350, 6150], [3750, 6200]] };
 /**
  * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
  * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
@@ -77,8 +79,42 @@ export const MICKLE_WAYS = [
   { kind: 'wood', z: -1420 }, { kind: 'bandits', z: -620 }, { kind: 'gate', z: 130 }, { kind: 'goblins', z: 1080 },
 ];
 
-/** Smaller rivers and streams. The seed decides where they run. */
-export const STREAM_NAMES = ['Otterwash', 'the Nettlebeck', 'Pennywater', 'the Lull', 'Crookburn', 'the Wend', 'Frogmouth'];
+/**
+ * Smaller rivers and streams, drawn roughly from spring to mouth; the seed adds the fine
+ * bends. Each runs `into` the sea, the Sill, or a river listed above it. A spring given as
+ * `[null, z]` comes out of the mountains.
+ */
+export const STREAMS = [
+  // West of the Sill, from the hills down to the sea.
+  { name: 'Pennywater', into: 'sea', through: [[-180, -1650], [-620, -1380], [-820, -950], [-1330, -1020], [-1700, -620], [-2550, -780]] },
+  { name: 'the Lull', into: 'Pennywater', through: [[-700, -2250], [-880, -1900], [-720, -1620], [-980, -1240]] },
+  { name: 'Crookburn', into: 'sea', through: [[-230, 760], [-520, 1250], [-1080, 1380], [-1360, 1950], [-1900, 2050], [-2550, 2300]] },
+  { name: 'Frogmouth', into: 'Crookburn', through: [[-620, 250], [-960, 720], [-1000, 1080]] },
+  { name: 'Hollow Brook', into: 'the Sill', through: [[100, 3700], [-500, 3350], [-1200, 3250]] },
+  { name: 'the Sallow', into: 'sea', through: [[-450, 4750], [-750, 5080], [-1150, 5000], [-1600, 5500], [-2550, 5450]] },
+  { name: 'Withywind', into: 'the Sallow', through: [[-850, 4150], [-950, 4600], [-1250, 4950]] },
+  // Into the Sill.
+  { name: 'Tansy Beck', into: 'the Sill', through: [[-900, -2750], [-520, -2300], [-300, -2150]] },
+  { name: 'Otterwash', into: 'the Sill', through: [[1250, -2150], [900, -1900], [880, -1650], [720, -1500]] },
+  { name: 'the Nettlebeck', into: 'the Sill', through: [[1400, 2600], [1180, 2200], [1150, 1850], [1000, 1650]] },
+  { name: 'Dipper Gill', into: 'the Nettlebeck', through: [[1660, 1480], [1400, 1650], [1200, 1950]] },
+  { name: 'Marl Water', into: 'the Sill', through: [[1150, 3350], [750, 2900], [650, 2300]] },
+  // Out of the mountains and into the Mickle.
+  { name: 'Harebell', into: 'the Mickle', through: [[1300, -4150], [850, -3800], [750, -3500]] },
+  { name: 'the Wend', into: 'the Mickle', through: [[-700, -2800], [-1150, -3200], [-1050, -3600]] },
+  { name: 'Greywater', into: 'the Mickle', through: [[null, -3100], [2350, -2850], [1750, -3050], [1300, -2700]] },
+  { name: 'Coldbeck', into: 'the Mickle', through: [[null, -1650], [3250, -1350], [2900, -1600], [2620, -1150], [2350, -1100]] },
+  { name: 'Ravensike', into: 'Coldbeck', through: [[null, -2300], [3000, -1900], [2880, -1620]] },
+  { name: 'the Wend Water', into: 'the Mickle', through: [[null, 700], [3250, 930], [2980, 560], [2600, 780], [2400, 620]] },
+  { name: 'Ashbeck', into: 'the Wend Water', through: [[null, 1500], [3050, 1330], [2980, 950]] },
+  { name: 'Stair Beck', into: 'the Mickle', through: [[null, 1930], [3100, 1780], [2650, 1980], [2300, 1750]] },
+  { name: 'Blackrun', into: 'the Mickle', through: [[null, 3650], [3300, 3850], [2900, 3520], [2450, 3600]] },
+  { name: 'Nightgill', into: 'Blackrun', through: [[null, 2800], [3100, 3000], [2870, 3500]] },
+  { name: 'Lowwater', into: 'the Mickle', through: [[null, 4700], [3100, 4850], [2600, 4500], [2050, 4850], [1700, 4600]] },
+  { name: 'Darkwater', into: 'the Mickle', through: [[200, 5900], [800, 5500], [900, 4900]] },
+  // Out of the western hills into the Mickle.
+  { name: 'Larkbourne', into: 'the Mickle', through: [[650, 2750], [900, 3300], [1550, 3450]] },
+];
 
 const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
 const cellOf = (column, row) => {
@@ -88,7 +124,9 @@ const cellOf = (column, row) => {
 
 /** What the plan says about a point, blended from the four closest letters. */
 export function planned(x, z) {
-  const column = x / QUARTER + PUDDLEWICK.column;
+  // The sketch has the mountains running straight, at x = 4550. Near them, it moves with them.
+  const top = crest(z);
+  const column = (x - (top - 4550) * smoothstep(top - 2200, top - 1000, x)) / QUARTER + PUDDLEWICK.column;
   const row = z / QUARTER + PUDDLEWICK.row;
   const [c, r] = [Math.floor(column), Math.floor(row)];
   const [u, v] = [column - c, row - r].map((t) => t * t * (3 - 2 * t));
