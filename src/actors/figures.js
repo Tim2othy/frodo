@@ -196,17 +196,18 @@ function blowAt(p, slash) {
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
  *   `blow` runs from 0 to 1 during one blow, which comes from the side if it is a `slash`. `guard` is how far the
- *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1. `arms` are two pitches, for hands that hold something:
+ *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1, and `fallen` how flat they lie on their back. `arms` are two pitches, for hands that hold something:
  *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
  * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, arms = null, spread = 0.22, bow = 0 }) {
+export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, fallen = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
   size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
-  const root = placed(x, y + bob, z, yaw, size);
+  const stood = (turn) => (fallen ? jointed(placed(x, y + fallen * 0.16 * size, z, yaw, size), 0, 0, 0, -1.5 * fallen) : placed(x, y + bob, z, yaw + turn, size));
+  const root = stood(0);
   const hit = blowAt(blow, slash);
-  const trunk = blow ? placed(x, y + bob, z, yaw + hit.twist, size) : root;
+  const trunk = blow ? stood(hit.twist) : root;
   const body = jointed(trunk, 0, 0, 0, swing * 0.1 + bow + hit.bow - flinch * 0.4, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;

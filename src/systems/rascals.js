@@ -18,6 +18,9 @@ function walk(who, to, speed, dt) {
   who.swing = damp(who.swing, step > 0.001 ? 1 : 0, 10, dt);
 }
 
+/** Each keeps up with you a little worse than the one before, so that you can draw them apart. */
+const FIGHT_PACE = [5.4, 4.6, 3.9];
+
 export class Bandits {
   /** waiting, talking, chasing, fighting, fleeing, friendly */
   mood = 'waiting';
@@ -93,7 +96,7 @@ export class Bandits {
       if (beaten) walk(one.body, { x: one.body.x * 2 - hero.x, z: one.body.z * 2 - hero.z }, 6.5, dt);
       else {
         const spot = skirmish.footing(one, 1.25);
-        if (distance(one.body, spot) > 0.3) walk(one.body, spot, 4.4, dt);
+        if (distance(one.body, spot) > 0.3) walk(one.body, spot, FIGHT_PACE[skirmish.gang.indexOf(one)], dt);
         else one.body.swing = damp(one.body.swing, 0, 8, dt);
         // Close by they never take their eyes off you, even on the way round.
         if (distance(one.body, foe) < 4) one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 18, dt);

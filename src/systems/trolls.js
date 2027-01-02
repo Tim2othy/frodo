@@ -45,7 +45,7 @@ const FULL_HOURS = 24;
 const TOSS = 8;
 const PONY_FRIGHT = 12;
 /** In a fight. Four of you win it if you help. Its fists shake your arm more than a stick does. */
-const TROLL_MIGHT = { force: 2.8, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true };
+const TROLL_MIGHT = { force: 4, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true, sturdy: true };
 const FIGHT_LOST = 45;
 const TROLL_GIRTH = 0.75;
 const TROLL_STRIDE = 0.8;

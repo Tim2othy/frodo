@@ -41,7 +41,7 @@ const NASTY = 1 / 10;
 const BORED = 9;
 /** A sword swung this close makes them jump. */
 const STARTLE = 3.6;
-const GOBLIN_MIGHT = { force: 0.8, health: 4, every: 1.9, wind: 0.5, wary: 0.15 };
+const GOBLIN_MIGHT = { force: 1.7, health: 4, every: 1.5, wind: 0.5, wary: 0.15 };
 /** What they ask for the bridge. */
 export const GOBLIN_PRICE = 3;
 
@@ -291,7 +291,7 @@ export class Goblins {
       if (one.health <= 0) this.#go(one.body, this.#awayFrom(one.body, hero), GOBLIN_PACE.flee, dt);
       else {
         const spot = skirmish.footing(one, 1.1);
-        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[3] : 0, dt, foe);
+        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[skirmish.gang.indexOf(one)] * 0.85 : 0, dt, foe);
       }
     }
     if (skirmish.won) {

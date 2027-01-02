@@ -7,6 +7,7 @@ import { going } from '../world/going.js';
 import { inWall, offWalls, roomGap } from '../world/walls.js';
 import { STRIDE, poseFigure, poseMount } from './figures.js';
 import { Herd } from './ponies.js';
+import { flatness, getUp, topple } from './tumble.js';
 
 const PACE = { sneak: 2.2, walk: 4.6, run: 7.6, trot: 8.5, gallop: 13.5 };
 /** Seconds of running from fresh to worn out, and seconds to recover. */
@@ -36,6 +37,10 @@ export class Party {
   /** @param {(x:number, z:number) => Iterable<{x,z,solid,soft}>} solidsNear `soft` things only turn you aside */
   constructor(solidsNear) {
     this.solidsNear = solidsNear;
+    /** Who you are. Only somebody who joins a friend's journey isn't Pell. */
+    this.self = 'pell';
+    /** Companions whom other players have taken over, and would give back. */
+    this.lent = [];
     this.hero = { x: 0, y: 0, z: 0, yaw: 0, vy: 0, stride: 0, swing: 0, grounded: true, breath: 1, winded: false, pace: 'still', speed: 0, sunk: 0 };
     this.everyone = FRIENDS.map((name) => ({ name, x: 0, y: 0, z: 0, yaw: 0, stride: 0, swing: 0, side: 0 }));
     /** The friends who walk with you. */
@@ -52,7 +57,7 @@ export class Party {
 
   /** You and your friends, by name. */
   get members() {
-    return ['pell', ...this.friends.map((friend) => friend.name)];
+    return [this.self, ...this.friends.map((friend) => friend.name)];
   }
 
   /** From now on exactly these friends walk with you. */
@@ -67,6 +72,20 @@ export class Party {
     this.friends.push(friend);
   }
 
+  /** Another player is now this friend. */
+  lend(name) {
+    if (!this.friends.some((one) => one.name === name)) return;
+    this.friends = this.friends.filter((one) => one.name !== name);
+    this.lent.push(name);
+  }
+
+  /** The player has left, and the friend walks with you again. */
+  takeBack(name) {
+    if (!this.lent.includes(name)) return;
+    this.lent = this.lent.filter((one) => one !== name);
+    this.join(name, { x: this.hero.x, z: this.hero.z, yaw: this.hero.yaw });
+  }
+
   /** Calls the ponies of everyone here. You mount when they have come. Returns those out of earshot. */
   call() {
     const missing = this.herd.tooFar(this.members, this.hero);
@@ -79,7 +98,7 @@ export class Party {
     this.calling = 0;
     if (!this.riding) return;
     this.riding = false;
-    for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
+    for (const rider of [{ name: this.self, ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
   }
 
   moveTo(x, z, yaw = this.hero.yaw) {
@@ -98,6 +117,11 @@ export class Party {
   /** @param {{x:number, y:number}} wish stick direction @param {number} cameraYaw */
   update(dt, wish, cameraYaw, { run, sneak, jump, vigour = 1, recovery = 1 }) {
     const { hero } = this;
+    for (const one of [hero, ...this.friends]) getUp(one, dt);
+    if (hero.down) {
+      wish = { x: 0, y: 0 };
+      jump = false;
+    }
     const moving = Math.hypot(wish.x, wish.y) > 0.1;
     const running = run && moving && (this.riding || !hero.winded) && !sneak;
     hero.breath = clamp(hero.breath + (running && !this.riding ? -dt / RUN_SECONDS : (dt * recovery) / RECOVER_SECONDS), 0, 1);
@@ -128,7 +152,7 @@ export class Party {
 
   #ponies(dt) {
     if (this.riding) {
-      for (const rider of [{ name: 'pell', ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
+      for (const rider of [{ name: this.self, ...this.hero }, ...this.friends]) this.herd.put(rider.name, rider);
     }
     const called = this.calling > 0;
     this.calling = Math.max(0, this.calling - dt);
@@ -138,37 +162,47 @@ export class Party {
     this.riding = true;
   }
 
-  /** @param {number} [hop] how fast you go up. Without it you keep your feet. */
+  /** @param {number} [hop] how fast you go up, and you land on your back. Without it you keep your feet. */
   knock(fromX, fromZ, force, hop = 3) {
     const length = Math.hypot(this.hero.x - fromX, this.hero.z - fromZ) || 1;
     this.push = { x: ((this.hero.x - fromX) / length) * force, z: ((this.hero.z - fromZ) / length) * force };
     if (!hop) return;
+    topple(this.hero);
     this.hero.vy = hop;
     this.hero.grounded = false;
   }
 
   /**
+   * You and the friends you lead, the way they look now.
    * @param {{armed:boolean, drawn:boolean, pose:object, facing:number|null, fighters:object[]|null}} arms who has a sword
    *   out, how you hold yours, which way you turn in a fight, and how it goes for your friends
    */
-  draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
-    const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
-    this.herd.draw(batches, this.hero, this.riding ? this.members : []);
-    riders.forEach((rider, i) => {
-      const fighter = arms.fighters?.[i];
-      const weapon = arms.armed ? 'sword' : null;
-      if (!this.riding) {
-        const down = fighter && fighter.health <= 0;
-        poseFigure(batches, rider.name, {
-          ...rider, yaw: i ? rider.yaw : arms.facing ?? rider.yaw, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
-          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
-        });
-        return;
-      }
-      poseMount(batches, this.herd.of(rider.name).look, { ...rider, size: 0.95 });
-      const bounce = Math.abs(Math.sin(rider.stride)) * 0.1 * rider.swing;
-      poseFigure(batches, rider.name, { ...rider, y: rider.y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon });
+  figures(arms) {
+    return [this.hero, ...this.friends].map((one, i) => {
+      const fighter = arms.fighters?.find(({ body }) => body === one);
+      const beaten = Boolean(fighter) && fighter.health <= 0;
+      return {
+        name: i ? one.name : this.self, x: one.x, y: one.y - (one.sunk ?? 0), z: one.z, yaw: i || this.riding ? one.yaw : arms.facing ?? one.yaw,
+        stride: one.stride, swing: one.swing, riding: this.riding, armed: arms.armed, fallen: beaten && !this.riding ? 1 : flatness(one),
+        drawn: !beaten && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
+      };
     });
+  }
+
+  /** @param {object[]} figures from `figures`, and those that other players move @param {string|null} talkingTo who waves */
+  draw(batches, figures, talkingTo, time) {
+    this.herd.draw(batches, this.hero, figures.filter((one) => one.riding).map((one) => one.name));
+    for (const figure of figures) {
+      const { name, riding, armed, y, stride, swing } = figure;
+      const weapon = armed ? 'sword' : null;
+      if (!riding) {
+        poseFigure(batches, name, { ...figure, weapon, wave: name === talkingTo ? time : 0 });
+        continue;
+      }
+      poseMount(batches, this.herd.of(name).look, { ...figure, size: 0.95 });
+      const bounce = Math.abs(Math.sin(stride)) * 0.1 * swing;
+      poseFigure(batches, name, { ...figure, y: y + 0.72 + bounce, stride: 0, swing: 0, seated: true, weapon, drawn: false, blow: 0, guard: 0, fallen: 0 });
+    }
   }
 
   #walk(dx, dz) {
@@ -296,6 +330,7 @@ export class Party {
 
   #follow(dt) {
     this.friends.forEach((friend, i) => {
+      if (friend.down) return;
       const post = this.#post(friend, i, dt);
       const to = this.stations?.[i] ?? post;
       const before = { x: friend.x, z: friend.z };

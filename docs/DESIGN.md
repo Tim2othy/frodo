@@ -247,10 +247,24 @@ you block. Dragging still turns the camera. F and R do the same as the two butto
 - **Who starts**: bandits and goblins who chase you attack as soon as they are close, if you have a
   sword. Without one, bandits rob you and goblins steal, as before.
 
-Every third of your health that is gone counts as one hit. Friends who go down sit out the rest of
-the fight. In simulated fights, four of you beat three bandits if you take part. Alone against three
-you nearly always lose, and alone against the six goblins about half the time. A troll takes all
-four of you, or three who fight well. A beaten troll never bothers you again, and leaves two cheeses.
+You are small and weak, and so are your friends. The way to fight is to **hit once and run**:
+
+- Whoever is hit falls on their back and needs about a second to get up. Nobody hits them again
+  before they stand.
+- Your own sword needs 1.2 seconds from one blow to the next. Foes need about as long.
+- A foe you hit reels for a second. Use it to get away. Trolls don't reel.
+- Bandits and goblins run at different speeds, so running draws them apart.
+
+Every third of your health that is gone counts as one hit, which is one bandit's blow or two from a
+goblin. Friends who go down sit out the rest of the fight. In simulated fights, standing there and
+striking alone always loses. With blocking it still loses to three bandits six times out of seven.
+Hitting and running wins, if you do it perfectly. Four of you beat three bandits if you take part.
+A beaten troll never bothers you again, and leaves two cheeses.
+
+## Playing with friends
+
+Friends who join online take the places of the companions. Voices carry 20 metres. See
+[ONLINE.md](ONLINE.md).
 
 ## One key for the rest
 

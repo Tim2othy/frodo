@@ -41,6 +41,11 @@ kbd { display: inline-block; min-width: 25px; padding: 1px 7px; margin-right: 6p
 #softly.show { opacity: 0.85; }
 #softly svg { width: 24px; fill: none; stroke: var(--cream); stroke-width: 2; stroke-linejoin: round; }
 
+#company { position: absolute; bottom: 92px; right: 24px; padding: 8px 15px; border-radius: 99px; background: var(--panel); font: 15px/1 var(--sans); opacity: 0.85; }
+#company.speaking { box-shadow: 0 0 0 2px var(--gold); }
+#invite { display: grid; justify-items: center; gap: 8px; }
+#invite-words { max-width: 560px; user-select: text; }
+
 /* The ring of choices. --x and --y say on which side of the middle a choice is: -1, 0 or 1. */
 #wheel { --rx: 215px; --ry: min(215px, 50vh - 80px); --slant-x: 0.71; --slant-y: 0.71; --disc: 62px; --wide: 132px; position: fixed; inset: 0; background: radial-gradient(circle, rgba(20, 27, 38, 0.86), rgba(20, 27, 38, 0.6)); opacity: 0; visibility: hidden; scale: 1.05; transition: opacity 0.13s, scale 0.13s, visibility 0.13s; }
 #wheel.open { opacity: 1; visibility: visible; scale: 1; }

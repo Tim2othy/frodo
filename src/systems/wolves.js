@@ -101,7 +101,7 @@ export class Wolves {
     if (this.mood === 'leaving' && !this.pack.length) this.mood = 'quiet';
     if (!sense.armed || !this.near) this.guards = null;
     else {
-      this.guards ??= [hero, ...sense.friends].map(() => ({ health: 1, pose: { blow: 0 } }));
+      this.guards ??= [hero, ...sense.friends].map((body) => ({ body, health: 1, pose: { blow: 0 } }));
       for (const { pose } of this.guards) if (pose.blow) pose.blow = pose.blow + dt * 2 < 1 ? pose.blow + dt * 2 : 0;
     }
     return news;
