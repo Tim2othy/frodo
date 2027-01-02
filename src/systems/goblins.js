@@ -58,9 +58,9 @@ export class Goblins {
    * @param {{peace:string|null, hoard:object}} kept what `pack` gave. `peace` is how you came to terms:
    *   'traded' or 'beaten'. `hoard` is what they have of yours.
    */
-  constructor(solidsNear, { peace = null, hoard = {} } = {}) {
-    Object.assign(this, { solidsNear, peace, hoard: { ...hoard } });
-    this.camp = placeById('goblins');
+  constructor(solidsNear, { peace = null, hoard = {} } = {}, campId = 'goblins') {
+    Object.assign(this, { solidsNear, peace, campId, hoard: { ...hoard } });
+    this.camp = placeById(campId);
     this.gang = Array.from({ length: GOBLIN_COUNT }, (_, i) => {
       const seat = { ...beside(this.camp, Math.sin((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1, Math.cos((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1) };
       return { seat, look: i % 2 ? 'goblinB' : 'goblinA', size: 0.92 + (i % 3) * 0.08, stride: i, swing: 0 };

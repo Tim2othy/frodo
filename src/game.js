@@ -4,6 +4,9 @@ import { TAU, clamp, damp, distance, placed } from './core/math.js';
 import { Input } from './core/input.js';
 import { NEAR_WAYS, RIVER_REMARKS } from './content/river.js';
 import { NEIGHBOURS, SIGNED, SIGNS } from './content/village.js';
+import { MOUNTAIN_FOLK } from './content/mountains.js';
+import { TEST_SPOTS } from './systems/testing.js';
+import { CAVE_ENTRY, CAVE_EXIT, CAVE_RUBBLE, underground } from './world/caves.js';
 import { FRIEND_TALK, HERMIT, INTRO, REMARKS, SCENES, SMITH, VILLAGERS } from './content/talk.js';
 import { FIGURES, poseFigure } from './actors/figures.js';
 import { FRIENDS, Party } from './actors/party.js';
@@ -46,8 +49,9 @@ import { BOUNDS, CITY, FERRY, LAND, SQUARES, bog, deepWood, ground, isSea, onBri
 import { TOOLS } from './actors/chores.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
-import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
+import { BED, HOME, PADDOCK, PLACES, WAITING, beside, placeAt, placeById } from './world/places.js';
 import { EDITION, SEED } from './world/plan.js';
+import { inRange } from './world/range.js';
 import { DECKS } from './world/raft.js';
 import { paintWater } from './world/rivers.js';
 import { Scatter } from './world/scatter.js';
@@ -72,7 +76,11 @@ const TALES = {
   map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
   trolls: ['A Boulder That Snores', 'Trolls sleep by day and walk by night. This one had moss on it, and opinions about cheese.'],
   goblins: ['Twelve Hands', 'The goblins of Gnawbone Hollow took an interest in our bags.'],
-  mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
+  mine: ['A Moth-Shaped Keyhole', 'We found the copper door, and the necklace opened it.'],
+  caves: ['Under the Mountain', 'We went in by torchlight. Two caves, and a fall of rock.'],
+  withy: ['Seven Roofs', 'There is a town in the middle of the southern forest, and it has bread.'],
+  stair: ['Snow and Teeth', 'We went up the Cold Stair, where the ponies would not look down.'],
+  gap: ['The Low Way', 'We went round by the Gap, where the mountains sit down.'],
 };
 const EYE_HEIGHT = 0.85;
 /** How far the camera stays above the ground. */
@@ -91,6 +99,10 @@ const LONG_TRIP = 1100;
 const HUNCH = { off: 190, far: 270 };
 /** Where the ponies graze when everyone is at home. */
 const HOME_PADDOCK = { x: 20, z: 78 };
+/** How the camera treats a cave: like a small room. */
+const CAVERN = { radius: 3.6 };
+/** Seconds one torch burns. */
+const TORCH_SECONDS = 180;
 /** Until your friends have joined you, ponies further away than this are not worth calling. */
 const PONIES_APART = 60;
 const SWING_TIME = 0.5;
@@ -146,6 +158,7 @@ export class Game {
       input: this.input, settings: this.settings,
       onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
+      spots: TEST_SPOTS, onTest: (id, options) => this.test(id, options),
       onSettings: (change) => this.#applySettings(change),
     });
     this.#reset();
@@ -184,7 +197,8 @@ export class Game {
     return true;
   }
 
-  begin(journey) {
+  /** `quiet` leaves out the opening talk. */
+  begin(journey, quiet = false) {
     this.sound.start();
     this.sound.setVolume(this.settings.volume);
     this.#reset();
@@ -193,19 +207,47 @@ export class Game {
     this.hud.show(true);
     this.#setMode('play');
     this.hintsUntil = this.time + 45;
-    if (!journey) this.#say(INTRO);
+    if (!journey && !quiet) this.#say(INTRO);
+  }
+
+  /** A journey from the Test menu: everyone together at one spot. It is never saved. */
+  test(id, { map, night }) {
+    this.begin(null, true);
+    this.testing = true;
+    const { party, bag } = this;
+    Object.assign(this.story.flags, { together: true, swords: true, wheel: true, ate: true });
+    for (const { name } of WAITING) {
+      party.join(name, { x: HOME.x, z: HOME.z, yaw: 0 });
+      bag.unpack(name);
+    }
+    for (const [item, many] of [['apple', 4], ['bread', 4], ['cheese', 3], ['wood', 6]]) bag.add(item, many);
+    this.clock = new Clock(night ? 23 : 11);
+    const { at, look } = TEST_SPOTS.find((spot) => spot.id === id).go();
+    const yaw = Math.atan2(look.x - at.x, look.z - at.z);
+    const mine = placeById('mine');
+    const graze = underground(at.x) ? { x: mine.x - 8, z: mine.z } : { x: at.x - Math.sin(yaw) * 5, z: at.z - Math.cos(yaw) * 5 };
+    party.herd.settle(graze);
+    party.moveTo(at.x, at.z, yaw);
+    this.camera.yaw = yaw + Math.PI;
+    this.wake = underground(at.x) ? graze : { x: at.x, z: at.z };
+    if (!map) return;
+    this.map.study();
+    this.#learn(PLACES.map((place) => place.id));
   }
 
   save() {
-    if (this.mode === 'title') return;
+    if (this.mode === 'title' || this.testing) return;
     const { hero } = this.party;
+    // From the caves you come back to the door.
+    const mine = placeById('mine');
+    const { x, z } = underground(hero.x) ? { x: mine.x - 3, z: mine.z } : hero;
     saveJourney({
-      seed: this.seed, edition: EDITION, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
+      seed: this.seed, edition: EDITION, x, z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
-      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(),
+      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(), gapGoblins: this.gapGoblins.pack(),
     });
   }
 
@@ -234,6 +276,13 @@ export class Game {
     const lamps = this.fixtures.lights.filter((l) => (!l.night || night > 0.3) && Math.hypot(l.x - hero.x, l.z - hero.z) < 90)
       .map((l) => ({ ...l, color: l.color.map((c) => c * (l.night ? night : 1) * (1 + Math.sin(this.time * 9 + l.x) * 0.04)) }));
 
+    if (this.torch > 0) {
+      const flicker = 1 + Math.sin(this.time * 13) * 0.07;
+      const [x, z] = [hero.x + Math.sin(hero.yaw + 0.9) * 0.45, hero.z + Math.cos(hero.yaw + 0.9) * 0.45];
+      lamps.unshift({ x, y: hero.y + 2.2, z, reach: 17, color: [2.5, 1.5, 0.65].map((c) => c * flicker) });
+      renderer.dots.add(x, hero.y + 1.5, z, 0.12 * flicker, 1, 0.65, 0.2);
+    }
+
     const indoors = this.mode === 'title' ? null : roomAt(hero);
     for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
@@ -253,6 +302,7 @@ export class Game {
     this.grubkins.draw(batches);
     this.trolls.draw(batches, hero);
     this.goblins.draw(batches, hero);
+    this.gapGoblins.draw(batches, hero);
     this.wolves.draw(batches, renderer.dots, hero, night);
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
@@ -261,7 +311,9 @@ export class Game {
     drawMotes(renderer.dots, hero, this.time, night, { chimneys: this.fixtures.chimneys, fires: this.#fires() });
 
     this.hud.follow(this.#headOf(this.hud.speaker));
-    const sky = skyAt(hour);
+    const dark = underground(hero.x);
+    const black = [0, 0, 0];
+    const sky = dark ? { ...skyAt(12), uSunColor: black, uZenith: black, uFogColor: black, uFogSun: black, uSky: [0.035, 0.035, 0.055], uBounce: [0.025, 0.022, 0.02], uFog: 1 / 90, uNight: 0, uGlow: 0.5 } : skyAt(hour);
     renderer.draw({ eye: this.#eye(), forward: this.look }, sky, {
       terrain: this.terrain, focus: [hero.x, hero.y + 1, hero.z], feet: [hero.x, hero.y, hero.z], lamps, time: this.time,
       mist: this.creepwood.gloom * 0.016 + this.creepwood.dread * 0.05,
@@ -272,12 +324,17 @@ export class Game {
 
   /** The fight that goes on now, whoever it is with. */
   get skirmish() {
-    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.trolls.skirmish;
+    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.gapGoblins.skirmish ?? this.trolls.skirmish;
+  }
+
+  /** The two lots of goblins. */
+  get bands() {
+    return [this.goblins, this.gapGoblins];
   }
 
   /** True while somebody is after you who could be right behind you. Threshers and wolves have rules of their own. */
   get hunted() {
-    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.goblins.hunting || this.trolls.hunting;
+    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.bands.some((band) => band.hunting) || this.trolls.hunting;
   }
 
   // ---- one step of play
@@ -294,6 +351,12 @@ export class Game {
       const hours = clock.update(dt);
       this.weariness.update(hours);
       this.hunger.update(hours, clock.hour);
+    }
+    /** In the caves nothing from outside can reach you. */
+    const below = underground(hero.x);
+    if (this.torch > 0) {
+      this.torch -= dt;
+      if (this.torch <= 0) this.#remark('torchOut');
     }
     if (free && input.wasPressed('swing')) this.#swing();
     const wasUp = !hero.grounded;
@@ -318,11 +381,11 @@ export class Game {
       this.#remark('ponies');
     }
     necklace.update(dt);
-    this.map.reveal(hero.x, hero.z);
-    if (!held) this.#dangers(dt);
+    if (!below) this.map.reveal(hero.x, hero.z);
+    if (!held && !below) this.#dangers(dt);
     this.#passers(dt);
-    if (!held) this.#wade(dt);
-    if (!held) this.#atRivers(dt);
+    if (!held && !below) this.#wade(dt);
+    if (!held && !below) this.#atRivers(dt);
     this.#places();
     this.#offer(free && !talking);
     if (!held && !talking) this.#mutter(dt);
@@ -347,7 +410,7 @@ export class Game {
     const safe = this.#isSafe();
     const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
-    this.chased = rode.chasing || this.trolls.hunting || this.goblins.hunting;
+    this.chased = rode.chasing || this.trolls.hunting || this.bands.some((band) => band.hunting);
     this.fear = damp(this.fear, rode.chasing ? 0.45 : this.trolls.hunting ? 0.25 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
     if (rode.watched) this.#remark('watched');
@@ -389,7 +452,7 @@ export class Game {
     }
     Object.assign(sense, { thicket: inThicket(hero.x, hero.z), vigour: this.weariness.vigour * this.hunger.vigour });
     this.#meetTrolls(dt, { ...sense, now: clock.day * 24 + clock.hour });
-    this.#meetGoblins(dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
+    for (const band of this.bands) this.#meetGoblins(band, dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
     const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || this.hunted;
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
     this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
@@ -417,13 +480,13 @@ export class Game {
     }
   }
 
-  #meetGoblins(dt, sense) {
-    const { goblins, bag, party: { hero } } = this;
+  #meetGoblins(goblins, dt, sense) {
+    const { bag, party: { hero } } = this;
     const news = goblins.update(dt, hero, sense);
     this.#cries(news.cries);
     if (news.remark) this.#remark(news.remark);
     if (goblins.hunting) this.#tell('goblins');
-    if (news.hail) this.#greetGoblins();
+    if (news.hail) this.#greetGoblins(goblins);
     if (news.stole) {
       bag.take(news.stole);
       this.sound.pick();
@@ -439,9 +502,8 @@ export class Game {
     if (news.won) this.#remark('goblinsBeaten');
   }
 
-  async #greetGoblins() {
-    const { goblins } = this;
-    const effect = await this.#say(SCENES.goblins, goblins.camp);
+  async #greetGoblins(goblins) {
+    const effect = await this.#say(SCENES[goblins === this.goblins ? 'goblins' : 'gapGoblins'], goblins.camp);
     if (effect === 'tradeGoblins' && this.bag.share(GOBLIN_PRICE)) {
       goblins.befriend('traded');
       this.#remark('goblinsTraded');
@@ -453,8 +515,8 @@ export class Game {
   }
 
   /** What they stole lies on the heap. */
-  #takeBack() {
-    if (this.goblins.takeBack((item, many) => this.bag.add(item, many))) {
+  #takeBack(goblins) {
+    if (goblins.takeBack((item, many) => this.bag.add(item, many))) {
       this.sound.pick();
       this.#remark('tookBack');
     } else this.#remark('full');
@@ -591,7 +653,7 @@ export class Game {
 
   /** F: a blow with your sword, if you have one. */
   #swing() {
-    const { bandits, goblins, trolls, party } = this;
+    const { bandits, trolls, party } = this;
     if (!this.story.flags.swords) {
       this.#remark('noSword');
       return;
@@ -601,9 +663,11 @@ export class Game {
     this.sound.swish();
     if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight(bandits);
     // Goblins stand and fight only when four swords come at them.
-    if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
-    else goblins.startle(party.hero);
-    goblins.rouse(party.hero);
+    for (const goblins of this.bands) {
+      if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
+      else goblins.startle(party.hero);
+      goblins.rouse(party.hero);
+    }
     trolls.rouse(party.hero);
     const troll = trolls.foe(party.hero);
     if (troll) {
@@ -659,7 +723,7 @@ export class Game {
   #endChases() {
     this.bandits.calm();
     this.trolls.scatter();
-    this.goblins.scatter();
+    for (const band of this.bands) band.scatter();
   }
 
   #recover(dt) {
@@ -692,11 +756,13 @@ export class Game {
     for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable, this.creepwood.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly, this.bandits.camp));
-    const { trolls, goblins } = this;
+    const { trolls } = this;
     const beggar = this.bag.count('cheese') ? trolls.beggar(hero) : null;
     if (beggar) options.push({ gap: 0, label: 'Give the troll some cheese', run: () => this.#feedTroll(beggar) });
-    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded'], goblins.camp));
-    if (goblins.lenient && goblins.loot) offer(goblinHeap(), 3, 'Take back your things', () => this.#takeBack());
+    for (const goblins of this.bands) {
+      if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded'], goblins.camp));
+      if (goblins.lenient && goblins.loot) offer(goblinHeap(goblins.campId), 3, 'Take back your things', () => this.#takeBack(goblins));
+    }
     const way = this.ferry.offer(hero);
     if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
     if (way === 'haul') offer(hero, 1, 'Haul the ferry over', () => {
@@ -707,10 +773,14 @@ export class Game {
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
     offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
-    offer(mine, 6, 'Try the copper door', async () => {
-      await this.#say(SCENES.mine, mine);
-      this.#tell('mine');
-    });
+    const open = this.story.flags.doorOpen;
+    offer(mine, 6, open ? 'Go into the mine' : 'Try the copper door', () => this.#openDoor());
+    if (underground(hero.x)) {
+      offer(CAVE_EXIT, 4.5, 'Go back outside', () => this.#goThrough({ x: mine.x - 3, z: mine.z, yaw: -TAU / 4 }, 'Out into the air.'));
+      offer(CAVE_RUBBLE, 4.5, 'Look at the fallen rock', () => this.#say(SCENES.rubble));
+    }
+    if (this.torch <= 0 && this.bag.count('wood') && (underground(hero.x) || distance(mine, hero) < 14)) options.push({ gap: 0.98, label: 'Light a torch (1 wood)', run: () => this.#lightTorch() });
+    offer(beside(placeById('withy'), -9, -15), 3.5, 'Sleep in the loft', () => this.#sleep('Straw, a blanket, and a ladder between you and the forest.'));
     offer(placeById('sitters'), 6, 'Sleep among the Sitters', () => this.#sleep('Five rocks keep watch.'));
     offer(placeById('bench'), 3, 'Sit and look at the sea', () => this.#say(FRIEND_TALK.find((t) => t.id === 'bench')));
     const { camp, bag } = this;
@@ -731,6 +801,44 @@ export class Game {
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
     }
     return options.sort((a, b) => a.gap - b.gap)[0] ?? null;
+  }
+
+  async #openDoor() {
+    const mine = placeById('mine');
+    if (!this.story.flags.doorOpen) {
+      this.talkingTo = null;
+      await this.#say(SCENES.mine, mine);
+      this.#tell('mine');
+      // Walk off in the middle of it, and the door stays shut.
+      if (this.dialogue.left) return;
+      this.story.flags.doorOpen = true;
+    }
+    await this.#goThrough(CAVE_ENTRY, 'Down into the dark.');
+    this.#tell('caves');
+    if (this.torch <= 0) this.#remark('noTorch');
+  }
+
+  /** In or out of the mine. */
+  async #goThrough({ x, z, yaw }, text) {
+    this.busy = true;
+    this.#putAway();
+    this.party.dismount();
+    this.#endChases();
+    this.threshers.scatter();
+    this.wolves.scatter();
+    await this.hud.fade(text);
+    this.party.moveTo(x, z, yaw);
+    this.camera.yaw = yaw + Math.PI;
+    await new Promise((done) => setTimeout(done, 900));
+    this.hud.clearFade();
+    this.busy = false;
+  }
+
+  #lightTorch() {
+    if (!this.bag.take('wood', 1)) return;
+    this.torch = TORCH_SECONDS;
+    this.sound.pick();
+    this.#remark('torch');
   }
 
   #shake(tree) {
@@ -878,6 +986,8 @@ export class Game {
     for (const id of ids) this.story.heard.add(`place:${id}`);
     if (!fresh.length) return;
     this.map.learn(fresh);
+    // The goatherd draws the whole path for you.
+    if (fresh.includes('coldstair')) for (const { x, z } of LAND.roads.list.find((road) => road.shoulder).points) this.map.reveal(x, z, 45);
     this.sound.found();
     this.hud.remark(null, `New on your map: ${fresh.map((id) => placeById(id).name).join(', ')}.`);
   }
@@ -909,9 +1019,9 @@ export class Game {
   #context() {
     const { hero } = this.party;
     return {
-      ...bearings(hero), knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
+      ...bearings(hero), z: hero.z, heading: Math.sin(hero.yaw) > 0.7 ? 'east' : Math.sin(hero.yaw) < -0.7 ? 'west' : null, knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
+      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.bands.some((band) => band.hunting),
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
@@ -925,6 +1035,7 @@ export class Game {
   #noRide() {
     const { party } = this;
     const { hero, herd } = party;
+    if (underground(hero.x)) return 'refuse';
     if (party.riding) return hero.grounded ? null : 'airborne';
     if (party.calling) return null;
     if (!this.story.flags.together && herd.gapTo(hero) > PONIES_APART) return 'apart';
@@ -954,6 +1065,7 @@ export class Game {
     const { hero } = this.party;
     if (this.calmFor < 4 || this.threshers.nearest(hero) < 160 || this.trolls.about(hero, 60)) return 'danger';
     if (distance(hero, CITY) < CITY.radius) return 'inCity';
+    if (underground(hero.x)) return 'indoors';
     if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
     return roomGap(hero) < 1 ? 'indoors' : null;
   }
@@ -1115,24 +1227,28 @@ export class Game {
       this.story.found.add(at.id);
       if (first || this.at !== undefined) this.hud.place(at.name, at.text);
       if (first && at.id !== 'town') this.sound.found();
-      if (at.id === 'city') this.#tell('city');
+      if (at.id === 'city' || at.id === 'withy' || at.id === 'gap') this.#tell(at.id);
+      if (at.id === 'coldstair') this.#tell('stair');
     }
     this.at = at?.id ?? null;
-    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
+    const edge = !underground(hero.x) && (hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1);
     if (edge && !this.atEdge) this.hud.remark('tansy', "The map stops here, and so do my feet. Let's turn round.");
     this.atEdge = edge;
   }
 
   #isSafe() {
     const { hero } = this.party;
-    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
+    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway', 'withy', 'goatherd'].includes(placeAt(hero.x, hero.z)?.id);
   }
 
   #folk() {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
+    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), ...MOUNTAIN_FOLK.map((one) => {
+      const [id, side, south] = one.at;
+      return { ...one, x: placeById(id).x + side, z: placeById(id).z + south };
+    }), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
     return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge', 'dill'].includes(f.id)));
   }
 
@@ -1214,7 +1330,8 @@ export class Game {
       this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
-      this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
+      const mine = placeById('mine');
+      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
     }
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
@@ -1260,7 +1377,7 @@ export class Game {
     this.dialogue.drop();
     this.#setMode('title');
     this.hud.show(false);
-    this.menus.title(true, true);
+    this.menus.title(true, Boolean(loadJourney()));
   }
 
   #reset() {
@@ -1277,6 +1394,9 @@ export class Game {
     this.citizens = new Citizens();
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
+    this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), undefined, 'gapcamp');
+    this.torch = 0;
+    this.testing = false;
     this.farmhands = new Farmhands();
     this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
     this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
@@ -1334,6 +1454,7 @@ export class Game {
     this.bandits = new Bandits(journey.bandits);
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z), journey.trolls);
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.goblins);
+    this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.gapGoblins, 'gapcamp');
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -1374,17 +1495,31 @@ export class Game {
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       camera.yaw -= input.direction().x * 0.95 * dt;
     }
-    const indoors = this.mode === 'title' ? null : roomAt(hero);
-    const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;
+    const indoors = this.mode === 'title' ? null : roomAt(hero) ?? (underground(hero.x) ? CAVERN : null);
+    const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, indoors === CAVERN ? 0.45 : 0.78) : camera.pitch;
     const far = this.mode === 'title' ? 30 : (indoors ? indoors.radius + 3.1 : camera.far) + (this.party.riding ? 3.5 : 0);
-    const free = indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
+    const below = indoors === CAVERN;
+    // Between walls of rock it comes closer, and doesn't tip over to look down.
+    const hemmed = below || (inRange(hero.x, hero.z) && hero.y > 60);
+    const free = hemmed && this.mode !== 'title' ? this.#rockBehind(far, pitch) : indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
     camera.shown = damp(camera.shown, free, free < camera.shown ? 12 : 4, dt);
     // Close behind you it looks down over your head.
-    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' ? -1 : this.#riseBehind(free));
+    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' || hemmed ? -1 : this.#riseBehind(free));
     camera.shownPitch = damp(camera.shownPitch ?? tilt, tilt, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);
     const flat = Math.cos(camera.shownPitch);
     this.look = [-Math.sin(camera.yaw) * flat, -Math.sin(camera.shownPitch), -Math.cos(camera.yaw) * flat];
+  }
+
+  /** How far back the camera can go, in a cave or a gully, before it is in the rock. */
+  #rockBehind(far, pitch) {
+    const { camera, party: { hero } } = this;
+    for (let d = 1; d <= far; d += 0.5) {
+      const back = d * Math.cos(pitch);
+      const top = ground(hero.x + Math.sin(camera.yaw) * back, hero.z + Math.cos(camera.yaw) * back);
+      if (top > hero.y + EYE_HEIGHT + d * Math.sin(pitch) - 0.5) return Math.max(underground(hero.x) ? 3 : 4.5, d - 0.5);
+    }
+    return far;
   }
 
   /** How steeply the camera has to look down to see you over the ground behind you. */

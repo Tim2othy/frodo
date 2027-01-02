@@ -7,6 +7,7 @@ import {
 } from './land.js';
 import { CITY_WALL, isPaved } from './city.js';
 import { thicket } from './cover.js';
+import { underground } from './caves.js';
 import { growFields } from './crops.js';
 import { DENS, DEN_CLEARING, HOME, PLACES, placeById } from './places.js';
 import { treeNames, variantFor } from './trees.js';
@@ -246,9 +247,11 @@ const pickFrom = (list, roll) => list[Math.min(list.length - 1, Math.floor(roll 
 
 function growCell(cx, cz) {
   const items = [];
-  growSites(cx, cz, items);
-  growThicket(cx, cz, items);
-  growFields(cx, cz, CELL, items);
+  if (!underground(cx * CELL)) {
+    growSites(cx, cz, items);
+    growThicket(cx, cz, items);
+    growFields(cx, cz, CELL, items);
+  }
   const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
   const loose = new Map();
   for (const item of items) {
@@ -451,6 +454,7 @@ const isTrampled = (x, z) => Math.hypot(x - placeById('goblins').x, z - placeByI
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
   const out = [];
+  if (underground(px * PATCH)) return out;
   for (let i = 0; i < PATCH_SITES; i++) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;

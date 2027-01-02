@@ -10,6 +10,7 @@ export const NEIGHBOURS = [
     { when: (c) => c.night, lines: [['quince', 'Cannot sleep either? I count the lamps. Twelve. Then I count them again, in case one of them has gone for a walk.']] },
     { lines: [['quince', 'I have sat on this bench for sixty years. Well, next to it. I like to leave room for somebody interesting.']] },
     { lines: [['quince', "Your aunt went over the Mickle once, by the only bridge that has a gate. She said the gate was not the trouble. The trouble was who stands there counting who goes through."]], learn: ['gate'] },
+    { lines: [['quince', 'If you ever want to go over the mountains and not through them, there is a goatherd, Bramwell. Lives hard up against them, south of the big road. Your aunt gave him a cheese for something.']], learn: ['goatherd'] },
     { lines: [['quince', "People with a cloak and a pack always know something. Ask them. They want to be asked. It is a lonely thing, to know where a waterfall is."]] },
   ] },
   { id: 'corin', look: 'neighbourC', talk: [

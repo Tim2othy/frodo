@@ -142,6 +142,8 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
 #fade.show { opacity: 1; pointer-events: auto; }
 #fade p { font: italic 27px/1.4 var(--serif); max-width: 540px; padding: 24px; text-align: center; }
 
+#testing .spots { display: grid; grid-template-columns: repeat(2, minmax(0, 15em)); gap: 0.4em; }
+
 </style>
 </head>
 <body>
@@ -200,8 +202,20 @@ input[type='range'] { accent-color: var(--gold); width: 120px; }
   <div class="buttons">
     <button id="continue" hidden>Continue</button>
     <button id="new">Set out</button>
+    <button id="test" class="quiet">Test</button>
   </div>
   <p id="loading">Growing the world</p>
+</section>
+
+<section id="testing" class="menu" hidden>
+  <h2>Test</h2>
+  <p>Jump straight to something, with your friends, the ponies, swords and supplies. Nothing here is saved.</p>
+  <div class="spots"></div>
+  <div class="settings">
+    <label><input id="test-map" type="checkbox"> Give me the whole map</label>
+    <label><input id="test-night" type="checkbox"> Make it night</label>
+  </div>
+  <div class="buttons"><button id="test-back" class="quiet">Back</button></div>
 </section>
 
 <section id="pause" class="menu" hidden>
@@ -580,6 +594,7 @@ const NEIGHBOURS = [
     { when: (c) => c.night, lines: [['quince', 'Cannot sleep either? I count the lamps. Twelve. Then I count them again, in case one of them has gone for a walk.']] },
     { lines: [['quince', 'I have sat on this bench for sixty years. Well, next to it. I like to leave room for somebody interesting.']] },
     { lines: [['quince', "Your aunt went over the Mickle once, by the only bridge that has a gate. She said the gate was not the trouble. The trouble was who stands there counting who goes through."]], learn: ['gate'] },
+    { lines: [['quince', 'If you ever want to go over the mountains and not through them, there is a goatherd, Bramwell. Lives hard up against them, south of the big road. Your aunt gave him a cheese for something.']], learn: ['goatherd'] },
     { lines: [['quince', "People with a cloak and a pack always know something. Ask them. They want to be asked. It is a lonely thing, to know where a waterfall is."]] },
   ] },
   { id: 'corin', look: 'neighbourC', talk: [
@@ -615,6 +630,1009 @@ const SIGNS = {
 const SIGNED = { north: ['city', 'falls'], west: ['bench'], south: ['ferry', 'sitters'], east: ['bridge'] };
 
 const VILLAGE_NAMES = { dill: 'Dill Hobday', quince: 'Old Quince', corin: 'Corin Ladle', midge: 'Midge', otto: 'Otto', wren: 'Wren', signpost: 'The signpost' };
+
+// ---- content/mountains.js
+/**
+ * The people of Withy Cross and the goatherd by the mountains, in the style of `VILLAGERS` in
+ * talk.js. `at` is where they stand: a place, metres to one side of it, and metres south.
+ */
+
+const MOUNTAIN_FOLK = [
+  { id: 'maud', look: 'villagerC', at: ['withy', -9, -12], yaw: 1.2, talk: [
+    { when: (c) => c.meals < 2, daily: true, gift: { bread: 2, cheese: 2 }, lines: [['maud', 'Nobody leaves Withy Cross with an empty bag. Bread and cheese. Eat the bread first, it is older.']] },
+    { lines: [['maud', 'The south road goes on to the Gap. The mountains get tired down there and sit down a bit. There are goblins in it, naturally.']] },
+    { lines: [['maud', 'Sleep in my loft if you like. Nothing with teeth has ever got up the ladder.']] },
+  ] },
+  { id: 'perkin', look: 'neighbourC', at: ['withy', 12, 9], yaw: -2, talk: [
+    { lines: [['perkin', 'Do not want the Gap? There is a way over the top. Only one man knows it: Bramwell, the goatherd. His cottage is north of here, right where the land runs into rock.']], learn: ['goatherd'] },
+    { lines: [['perkin', 'Gather wood before you go anywhere dark. A stick and a rag make a torch, and a torch makes a cave much smaller.']] },
+    { lines: [['perkin', 'Wolves in these woods go round you and count. Four is a number they do not like. Stay close to your friends.']] },
+  ] },
+  { id: 'linnet', look: 'neighbourA', at: ['withy', 8, -20], yaw: 2.8, talk: [
+    { lines: [['linnet', 'My father cut wood here, and his father. The forest has not noticed.']] },
+    { lines: [['linnet', "The copper door? A long way north of here, past where the goatherd lives. Then east, into the mountain's own face."]] },
+  ] },
+  { id: 'bramwell', look: 'villagerB', at: ['goatherd', 4, 5], yaw: -2.2, talk: [
+    { when: (c) => !c.knows('coldstair'), lines: [
+      ['bramwell', 'Over the top? You? Well. Give me your map, and hold it flat.'],
+      ['bramwell', 'East of my door the path starts, and it goes up like a dropped string, this way and that. That is the Cold Stair. Do not cut the corners. There is nothing under them.'],
+      ['bramwell', 'Your ponies will walk the path. They will not walk up rock, and neither will you. Up in the snow everything goes slow except the wolves.'],
+      ['fig', 'Except the WHAT?'],
+    ], learn: ['coldstair', 'beyond'] },
+    { lines: [['bramwell', 'Eat before you climb. Take wood, and make your fire where the wind is not.']] },
+    { lines: [['bramwell', 'I had forty goats. The wolves and I disagree about how many I have now.']] },
+  ] },
+];
+
+const MOUNTAIN_SCENES = {
+  mine: { lines: [
+    ['pell', 'This is it. Copper. And the keyhole...'],
+    ['brindle', 'It is a moth. Of course it is a moth.'],
+    ['pell', 'The moths on the necklace are moving. There. Something in the door has turned.'],
+    ['tansy', 'It is black as a boot in there. We will want torches, and torches want wood.'],
+  ] },
+  rubble: { lines: [
+    ['tansy', 'The passage goes on, and the roof has come down in it.'],
+    ['brindle', 'I can feel air through the stones. There is more down there. We would want a pick, and a week.'],
+    ['fig', 'Something on the other side knocked. I am not knocking back.'],
+  ] },
+};
+
+const MOUNTAIN_REMARKS = {
+  noTorch: [['tansy', 'I cannot see my own nose. Find some wood and we can light a torch.'], ['fig', 'Who turned the mountain off?']],
+  torch: [['brindle', 'There. Now we can see what is going to eat us.'], ['tansy', 'Good. Do not drop it.']],
+  torchOut: [['tansy', 'The torch has burned down. Have we more wood?'], ['fig', 'It is dark again. I preferred the other thing.']],
+};
+
+const MOUNTAIN_NAMES = { maud: 'Maud Thistle', perkin: 'Perkin Ash', linnet: 'Linnet', bramwell: 'Bramwell the goatherd' };
+
+// ---- core/rng.js
+/** Seeded randomness and noise. Pure functions: same input, same output. */
+
+/** @param {number} seed */
+function createRng(seed) {
+  let state = seed >>> 0;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return {
+    next,
+    range: (min, max) => min + (max - min) * next(),
+    pick: (list) => list[Math.floor(next() * list.length)],
+    chance: (p) => next() < p,
+  };
+}
+
+/** A repeatable value from 0 to 1 for a whole-number grid point. */
+function hash2(x, y, seed = 0) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth noise from 0 to 1. */
+function valueNoise(x, y, seed = 0) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx);
+  const v = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, seed);
+  const b = hash2(ix + 1, iy, seed);
+  const c = hash2(ix, iy + 1, seed);
+  const d = hash2(ix + 1, iy + 1, seed);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+/** Layered noise from 0 to 1. */
+function fbm(x, y, seed = 0, octaves = 3) {
+  let sum = 0;
+  let weight = 0;
+  let amplitude = 1;
+  for (let i = 0; i < octaves; i++) {
+    sum += valueNoise(x, y, seed + i * 17) * amplitude;
+    weight += amplitude;
+    amplitude *= 0.5;
+    x *= 2;
+    y *= 2;
+  }
+  return sum / weight;
+}
+
+// ---- world/plan.js
+/**
+ * The plan of the country, drawn by hand. This is the file to change if something should
+ * be somewhere else. Everything finer, such as single hills, trees, streams and bends in
+ * the road, grows from `SEED`, so the country is the same in every journey.
+ */
+
+
+/** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
+const SEED = 3;
+/** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
+const EDITION = 3;
+
+const MILE = 1609;
+const QUARTER = MILE / 4;
+
+/**
+ * One letter is a quarter of a mile. Puddlewick is under the `P` and the city under the `C`.
+ *   ~ sea    f farmland   g grass and copses   w woods   F old forest   m moor   b bog   ^ mountains
+ */
+const SKETCH = [
+  '~~~gwwFFFwmmFFFFm^^^^',
+  '~~ggfwwFFwmmmFFFm^^^^',
+  '~~gCffgwwFFwmmFFFm^^^',
+  '~~gfffggwFFFwmmFFm^^^',
+  '~~gffgwwwwFFFmmmFm^^^',
+  '~~ggfgwFFwwFFwmmmm^^^',
+  '~~~ggfwFFwbwFFFmmm^^^',
+  '~~~gwffgwwwwFFFbmm^^^',
+  '~~ggwgffgwwwwFFFmm^^^',
+  '~~gggfffffgwwgFFmm^^^',
+  '~~ggwgfPffffgwmFFm^^^',
+  '~~gwwgffffffgmmFFm^^^',
+  '~~gwggfffffgwwmmFm^^^',
+  '~~ggwwgffggwwbmmFF^^^',
+  '~~~gwwggwgwFFwmbFm^^^',
+  '~~~ggwwggwFFFFwmmm^^^',
+  '~~~~ggwwgwwFFFwwmm^^^',
+  '~~~~ggwwggFFFFFwwm^^^',
+  '~~~~ggwwgwFFFbFFwm^^^',
+  '~~~~ggwwwFFFFFFFww^^^',
+  '~~~~ggwwwFFFbFFFFw^^^',
+  '~~~~ggwwFFFFFFFFFF^^^',
+  '~~~~ggwwFFFFwwFFFF^^^',
+  '~~~~ggwwFFFgggwFFF^^^',
+  '~~~~ggwwFFFgggFFFF^^^',
+  '~~~~ggwwFFFFFFFFbF^^^',
+  '~~~~ggwwwFFFFFFFFm^^^',
+  '~~~~ggwwwFFFFFFFwm^^^',
+  '~~~~ggwwwwFFFFFwmm^^^',
+].map((row) => row + 'gg');
+/** East of the mountains the land goes on, and the last letters of each row count for it. */
+const PUDDLEWICK = { column: 7, row: 10 };
+
+/** From 0 to 1: how wooded, how wild, how wet, and how much sea. */
+const COUNTRYSIDE = {
+  '~': [0.1, 0.3, 0, 1], f: [0, 0, 0, 0], g: [0.33, 0.25, 0.1, 0], w: [0.6, 0.45, 0.1, 0],
+  F: [0.95, 0.85, 0.15, 0], m: [0.25, 0.9, 0.3, 0], b: [0.3, 0.7, 1, 0], '^': [0.3, 1, 0, 0],
+};
+COUNTRYSIDE.P = COUNTRYSIDE.C = COUNTRYSIDE.f;
+
+/** A spot so many miles from the well in Puddlewick. */
+const milesFromHome = ({ north, west }) => ({ x: -west * MILE, z: -north * MILE });
+
+const CITY_AT = milesFromHome({ north: 2, west: 1 });
+
+/**
+ * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
+ * from the north edge of the world to the south edge, roughly through these points.
+ */
+const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900], [2210, 3900], [2080, 5000], [2260, 6000], [2150, 6900]] };
+/**
+ * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
+ * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
+ */
+const MICKLE_WAYS = [
+  { kind: 'wood', z: -1420 }, { kind: 'bandits', z: -620 }, { kind: 'gate', z: 130 }, { kind: 'goblins', z: 1080 },
+];
+
+/** Smaller rivers and streams. The seed decides where they run. */
+const STREAM_NAMES = ['Otterwash', 'the Nettlebeck', 'Pennywater', 'the Lull', 'Crookburn', 'the Wend', 'Frogmouth'];
+
+const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
+const cellOf = (column, row) => {
+  const line = rowsOfSketch[Math.max(0, Math.min(rowsOfSketch.length - 1, row))];
+  return line[Math.max(0, Math.min(line.length - 1, column))];
+};
+
+/** What the plan says about a point, blended from the four closest letters. */
+function planned(x, z) {
+  const column = x / QUARTER + PUDDLEWICK.column;
+  const row = z / QUARTER + PUDDLEWICK.row;
+  const [c, r] = [Math.floor(column), Math.floor(row)];
+  const [u, v] = [column - c, row - r].map((t) => t * t * (3 - 2 * t));
+  const [a, b, d, e] = [cellOf(c, r), cellOf(c + 1, r), cellOf(c, r + 1), cellOf(c + 1, r + 1)];
+  const [wood, wild, wet, sea] = a.map((_, i) => lerp(lerp(a[i], b[i], u), lerp(d[i], e[i], u), v));
+  return { wood, wild, wet, sea };
+}
+
+// ---- world/range.js
+/**
+ * The mountain range and the ways through it, as pure functions of position. The range runs
+ * from the north edge of the world to the south edge along a crooked line, and its middle is
+ * a wall of rock. There are three ways past: the Gap in the south, where the range sinks; the
+ * Cold Stair, a narrow path over the top; and the mine behind Tinker's Door.
+ */
+
+
+/** The highest line of the range. */
+const crest = (z) => 4550 + 230 * Math.sin(z / 1250 + 0.4) + 110 * Math.sin(z / 470 + 2.1) + 45 * Math.sin(z / 190);
+/** Metres from the crest to the foot, on both sides. */
+const FOOT = 950;
+/** Half the width of the summit, and of the walls of rock that hold it up. */
+const SUMMIT = 150;
+const WALL = { wide: 40, high: 260 };
+
+/** The Gap runs west to east along z = gapZ(x). */
+const GAP_Z = 5300;
+const gapZ = (x) => GAP_Z + 110 * Math.sin((x - 4200) / 260);
+
+/** Tinker's Door is at the end of a crooked cleft that runs into the west face. */
+const DOOR_Z = -520;
+const DOOR_X = crest(DOOR_Z) - 560;
+const CLEFT_MOUTH_X = DOOR_X - 380;
+const cleftZ = (x) => DOOR_Z + 55 * Math.sin((x - DOOR_X) / 75);
+
+/** The corners of the Cold Stair, west to east: metres from the crest, z, and height (null: the land's). */
+const STAIR = [
+  [-1080, 2300, null], [-860, 2340, 60], [-700, 2200, 125], [-590, 2420, 195], [-460, 2230, 265], [-340, 2410, 240],
+  [-230, 2220, 325], [-120, 2430, 415], [-20, 2240, 505], [70, 2380, 585], [170, 2220, 545], [270, 2400, 430],
+  [370, 2250, 475], [490, 2380, 340], [630, 2220, 225], [790, 2340, 120], [1010, 2300, null],
+].map(([d, z, y]) => ({ x: crest(z) + d, z, y }));
+
+/**
+ * What the range adds to the land at a point.
+ * @param {number} peaks height of the jagged mountains here, if there were no ways through
+ */
+function rangeRise(x, z, peaks) {
+  const d = Math.abs(x - crest(z));
+  if (d >= FOOT) return 0;
+  const rise = 1 - smoothstep(SUMMIT, FOOT, d);
+  const gap = Math.abs(z - gapZ(x));
+  // Toward the Gap the mountains get smaller, and past it they grow again.
+  const low = 1 - 0.5 * smoothstep(3400, 4900, z) * (1 - smoothstep(5700, 6400, z));
+  const wall = WALL.high * (1 - smoothstep(SUMMIT, SUMMIT + WALL.wide, d)) * smoothstep(60, 140, gap);
+  return rise * peaks * low * lerp(0.015, 1, smoothstep(50, 430, gap)) + wall * low;
+}
+
+/** The heights along the Cold Stair, by metres from the crest. The ends are low ground. */
+const PROFILE = STAIR.map((corner, i) => ({ d: corner.x - crest(corner.z), y: corner.y ?? (i ? 15 : 40) }));
+
+/**
+ * Round the Cold Stair the mountains make a saddle: the rock stands only a little higher than
+ * the path, so that you see the sky, and is too broken to walk over.
+ */
+function cutSaddle(x, z, h) {
+  const d = x - crest(z);
+  const weight = (1 - smoothstep(170, 480, Math.abs(z - 2320))) * (1 - smoothstep(720, 960, Math.abs(d)));
+  if (weight <= 0) return h;
+  const i = clamp(PROFILE.findIndex((corner) => corner.d > d), 1, PROFILE.length - 1);
+  const [a, b] = [PROFILE[i - 1], PROFILE[i]];
+  const level = lerp(a.y, b.y, clamp((d - a.d) / (b.d - a.d), 0, 1));
+  const crags = 8 + 60 * valueNoise(x / 38, z / 38, 52) ** 2 + 26 * valueNoise(x / 13, z / 13, 53);
+  return lerp(h, level + crags * (1 - smoothstep(700, 900, Math.abs(d))), weight);
+}
+
+/** The floor of the cleft is cut out of whatever stands there. */
+function cutCleft(x, z, h, floorAt) {
+  if (x < CLEFT_MOUTH_X - 60 || x > DOOR_X + 14) return h;
+  const gap = Math.abs(z - cleftZ(x));
+  if (gap > 34) return h;
+  const floor = lerp(floorAt(CLEFT_MOUTH_X - 60, cleftZ(CLEFT_MOUTH_X - 60)), 46, smoothstep(CLEFT_MOUTH_X - 60, DOOR_X, x));
+  // Behind the door the rock stands straight up again.
+  const open = smoothstep(9, 26, gap);
+  return lerp(h, lerp(floor, h, open), 1 - smoothstep(DOOR_X + 5, DOOR_X + 12, x));
+}
+
+/** True among the mountains, where a slope can be too steep to climb. */
+const inRange = (x, z) => Math.abs(x - crest(z)) < FOOT;
+
+/** From 0 to 1: how deep the snow lies at this height. */
+const snowAt = (y) => clamp((y - 300) / 120, 0, 1);
+
+// ---- world/caves.js
+/**
+ * The mine behind Tinker's Door. Its caves are a piece of land of their own, far outside the
+ * map: a flat floor, with rock all round that rises where the caves end. So far there are two.
+ */
+
+
+const AT = { x: 7700, z: 7600 };
+const CAVE_FLOOR = 12;
+const HIGH = 7;
+
+/** Rooms and passages: from, to, and half their width. East and south of `AT`. */
+const HOLLOWS = [
+  [-16, 0, -8, 0, 2.6], [0, 0, 0, 0, 10], [8, -1, 17, -6, 2.6], [17, -6, 24, -6, 2.4],
+  [34, -8, 36, -8, 12.5], [45, -12, 55, -19, 2.4],
+].map(([ax, az, bx, bz, half]) => ({ a: { x: AT.x + ax, z: AT.z + az }, b: { x: AT.x + bx, z: AT.z + bz }, half }));
+
+/** Where you come in, and where the way out is. */
+const CAVE_ENTRY = { x: AT.x - 11, z: AT.z, yaw: Math.PI / 2 };
+const CAVE_EXIT = { x: AT.x - 16, z: AT.z };
+/** Where the next passage is still choked with fallen rock. */
+const CAVE_RUBBLE = { x: AT.x + 55, z: AT.z - 19 };
+/** Places for loose rocks. */
+const CAVE_ROCKS = [[-7, -8], [6, 7.5], [-5, 8], [25, -17], [43, 1], [27, 2]].map(([x, z]) => ({ x: AT.x + x, z: AT.z + z }));
+
+const underground = (x) => x > 7300;
+
+function caveHeight(x, z) {
+  let out = Infinity;
+  for (const { a, b, half } of HOLLOWS) {
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    out = Math.min(out, Math.hypot(a.x + dx * t - x, a.z + dz * t - z) - half);
+  }
+  const wall = smoothstep(0, 2.2, out + (valueNoise(x / 3, z / 3, 5) - 0.5) * 1.2);
+  return lerp(CAVE_FLOOR, CAVE_FLOOR + HIGH + valueNoise(x / 4, z / 4, 6) * 3, wall);
+}
+
+// ---- world/land.js
+/**
+ * The shape of the world, as functions of position. Units are metres; x is east, z is
+ * south. The rough plan is in src/world/plan.js. `LAND` holds what grows from the seed, and
+ * src/world/country.js fills it in. The same seed always gives the same land.
+ */
+
+
+/** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
+const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [] };
+
+const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
+const CITY = { ...CITY_AT, radius: 128, height: 15 };
+const SETTLED = [TOWN, CITY];
+/** Ground that is trodden all over: around the well, and in the middle of the city. */
+const SQUARES = [{ x: TOWN.x, z: TOWN.z, radius: 11 }, { x: CITY.x, z: CITY.z, radius: 27 }];
+const BOUNDS = { west: -2950, east: 6600, north: -4200, south: 6800 };
+const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
+/** Where the Sill is shallow enough to wade. */
+const FORDS = [-2650, -430, 1180];
+
+/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
+const riverX = (z) => 560 + 65 * Math.sin(z / 410 + 0.7) + 72 * Math.sin(z / 175 + 1.6 * Math.sin(z / 530)) + 20 * Math.sin(z / 83 + 2);
+const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
+
+/** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
+const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3, rise: 2.4 };
+/** All bridges: this one, and those over other rivers. `kind` is set on the ways over the Mickle. */
+const BRIDGES = [BRIDGE];
+const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
+/** The Sill is this many times as wide at the ferry. */
+const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
+/** Metres to the middle of the Sill. */
+const sillDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
+/** The same, as if the Sill were equally wide everywhere. */
+const sillGap = (x, z) => sillDistance(x, z) / sillWidth(z);
+
+/** The closest river of all. The last point is remembered. */
+const water = { x: NaN, z: NaN, rivers: null };
+function nearWater(x, z) {
+  const { rivers } = LAND;
+  if (water.x === x && water.z === z && water.rivers === rivers && water.ferry === FERRY.z) return water;
+  const [sill, wideSill] = [sillDistance(x, z), sillWidth(z)];
+  const other = rivers?.near(x, z) ?? null;
+  const closer = other && other.gap / other.wide < sill / wideSill;
+  return Object.assign(water, { x, z, rivers, ferry: FERRY.z, sill, wideSill, other, gap: closer ? other.gap : sill, wide: closer ? other.wide : wideSill });
+}
+
+/** Metres to the middle of the closest river. */
+const riverDistance = (x, z) => nearWater(x, z).gap;
+/** The same, as if all rivers were as wide as the Sill: below 12 there is water. */
+function riverGap(x, z) {
+  const { gap, wide } = nearWater(x, z);
+  return gap / wide;
+}
+/** True if somebody would get wet feet on the straight way from `a` to `b`. */
+function waterBetween(a, b) {
+  const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 4);
+  for (let i = 0; i <= steps; i++) if (riverGap(lerp(a.x, b.x, i / steps), lerp(a.z, b.z, i / steps)) < 9) return true;
+  return false;
+}
+
+/**
+ * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
+ * `low` from its tip to `foot`, and rises to `high` at `top`, where the bank begins.
+ */
+const STAGE = { tip: 28, foot: 30, top: 38.5, end: 41.5, halfWidth: 1.7, low: 0.72, high: 1.6 };
+/** The raft's deck. `along` is how far east of the middle it is. src/systems/ferry.js moves it. */
+const RAFT = { along: -24, y: 0.5, halfLength: 4, halfWidth: 2.1 };
+
+/** A point on a crossing: metres east along it, and metres to its right. */
+function onCrossing({ x, z, yaw }, along, across = 0) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { x: x + s * along - c * across, z: z + c * along + s * across };
+}
+
+/** The same the other way round: where a point lies as seen from the crossing. */
+function alongCrossing({ x: cx, z: cz, yaw }, { x, z }) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { along: (x - cx) * s + (z - cz) * c, across: (z - cz) * s - (x - cx) * c };
+}
+
+/** Puts a crossing square over the river at `z`. */
+function spanRiver(crossing, z) {
+  Object.assign(crossing, { x: riverX(z), z, yaw: Math.atan2(1, -riverSlope(z)) });
+}
+
+// ---- fields: how wild, wooded and wet a spot is, each from 0 to 1
+
+/** What several fields need at the same point. The last point is remembered. */
+const spot = { x: NaN, z: NaN, salt: NaN };
+function look(x, z) {
+  const { salt } = LAND;
+  if (spot.x === x && spot.z === z && spot.salt === salt) return spot;
+  // Bending the coordinates keeps hills and valleys from lining up.
+  const wx = x + (valueNoise(x / 290, z / 290, salt + 1) - 0.5) * 170;
+  const wz = z + (valueNoise(x / 290, z / 290, salt + 2) - 0.5) * 170;
+  const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
+  const fromCity = Math.hypot(x - CITY.x, z - CITY.z);
+  // The plan has soft borders that wander.
+  const plan = planned(x + (valueNoise(x / 410, z / 410, salt + 33) - 0.5) * 340, z + (valueNoise(x / 410, z / 410, salt + 34) - 0.5) * 340);
+  // Valleys follow the lines where a slow noise crosses its middle.
+  const crossing = Math.abs(2 * valueNoise(wx / 620, wz / 620, salt + 3) - 1);
+  return Object.assign(spot, {
+    x, z, salt, wx, wz, fromTown, fromCity, plan,
+    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown) * smoothstep(200, 420, fromCity),
+    wild: plan.wild * smoothstep(150, 500, fromTown),
+  });
+}
+
+/** 0 in the home country, 1 where nobody has ever cleared a field. */
+const wilds = (x, z) => look(x, z).wild;
+
+/** 0 outside the Creepwood, 1 deep inside. */
+const creep = (x, z) =>
+  1 - smoothstep(0.45, 1, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
+
+/** How boggy a spot is. Bogs lie on valley floors. */
+function bog(x, z) {
+  const { valley, fromTown, fromCity, wild, plan } = look(x, z);
+  const floor = lerp(0.5, 0.2, plan.wet);
+  if (valley < floor || fromTown < 330 || fromCity < 330 || x > 3500 || plan.sea > 0.1) return 0;
+  const dryer = lerp(0.19, -0.2, plan.wet) + 0.3 * smoothstep(3200, 3450, x);
+  const wet = smoothstep(lerp(0.58, 0.47, wild) + dryer, lerp(0.72, 0.63, wild) + dryer, valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
+  if (!wet) return 0;
+  let dry = smoothstep(1.05, 1.4, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius) * smoothstep(70, 170, riverDistance(x, z));
+  for (const pad of LAND.pads) dry *= smoothstep(pad.radius * 1.5, pad.radius * 4, Math.hypot(x - pad.x, z - pad.z));
+  return wet * smoothstep(floor, floor + 0.4, valley) * dry;
+}
+
+/** How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. */
+function woodland(x, z) {
+  const { fromTown, fromCity, plan } = look(x, z);
+  if (LAND.farms?.tilled(x, z)) return 0;
+  const inCreepwood = 1 - smoothstep(0.8, 1.05, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
+  const edge = lerp(0.68, 0.14, plan.wood);
+  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(110, 230, fromTown) * smoothstep(CITY.radius + 20, CITY.radius + 130, fromCity);
+  return Math.max(trees * (1 - 0.8 * bog(x, z)), inCreepwood);
+}
+
+/** How deep in old, wild forest a spot is. Wolves live by this. */
+const deepWood = (x, z) => smoothstep(0.55, 0.95, woodland(x, z)) * lerp(0.3, 1, wilds(x, z)) * (1 - creep(x, z));
+
+// ---- height
+
+const ridge = (x, z, seed) => 1 - Math.abs(2 * valueNoise(x, z, seed) - 1);
+
+/** Round hills, at most one in each square of a loose grid. */
+function knoll(x, z, salt) {
+  const size = 290;
+  const cx = Math.floor(x / size);
+  // Every second column is shifted, which hides the grid.
+  const shifted = z + (cx & 1) * size * 0.5;
+  const cz = Math.floor(shifted / size);
+  const roll = hash2(cx, cz, salt + 41);
+  if (roll < 0.38) return 0;
+  const radius = 48 + hash2(cx, cz, salt + 42) * 72;
+  const middle = (cell, seed) => cell * size + radius + hash2(cx, cz, salt + seed) * (size - 2 * radius);
+  const gap = Math.hypot(x - middle(cx, 43), shifted - middle(cz, 44)) / radius;
+  return gap < 1 ? (1 - gap * gap) ** 2 * radius * (0.13 + (roll - 0.38) * 0.24) : 0;
+}
+
+/** The land before roads, levelled spots and the river. */
+function inland(x, z) {
+  const { salt } = LAND;
+  const { wx, wz, wild, valley } = look(x, z);
+  const swell = 9 + valueNoise(wx / 950, wz / 950, salt + 4) * 30;
+  const downs = smoothstep(0.3, 0.95, valueNoise(wx / 210, wz / 210, salt + 5)) * lerp(19, 40, wild);
+  let h = swell + downs + knoll(wx, wz, salt) * (1 - 0.6 * valley) + (fbm(x / 62, z / 62, salt + 6, 2) - 0.5) * lerp(3, 8, wild);
+  h = lerp(h, 5 + swell * 0.22, valley * 0.88);
+
+  // Out in the wilds some slopes break into ledges.
+  const broken = wild * smoothstep(0.56, 0.7, valueNoise(x / 260, z / 260, salt + 9)) * (1 - valley);
+  if (broken > 0.01) {
+    const t = h / 8;
+    h = lerp(h, (Math.floor(t) + smoothstep(0.3, 0.7, t - Math.floor(t))) * 8, broken * 0.8);
+  }
+
+  const wet = bog(x, z);
+  if (wet > 0) h = lerp(h, 0.42 + (fbm(x / 11, z / 11, salt + 10, 2) - 0.5) * 2.4, smoothstep(0.15, 0.7, wet));
+  for (const place of SETTLED) h = lerp(place.height, h, smoothstep(place.radius, place.radius * 2.6, Math.hypot(x - place.x, z - place.z)));
+
+  if (inRange(x, z)) {
+    const peaks = 190 + 640 * ridge(x / 820, z / 820, salt + 21) ** 1.4 + 240 * ridge(x / 250, z / 250, salt + 22) + 60 * ridge(x / 90, z / 90, salt + 23);
+    h = cutSaddle(x, z, h + rangeRise(x, z, peaks));
+  }
+  return h;
+}
+
+// ---- the waterfall: a cliff beside the river
+
+const FALLS = { z: -700, x: riverX(-700) - 46, drop: 24 };
+
+function cliff(x, z) {
+  const dx = FALLS.x - x;
+  const spread = Math.hypot(dx * 0.55, z - FALLS.z);
+  if (spread > 130) return 0;
+  return smoothstep(-3, 3, dx + (valueNoise(x / 7, z / 7, 9) - 0.5) * 5) * (1 - smoothstep(50, 130, spread)) * FALLS.drop;
+}
+
+/** Height of the bare land, without bridges. Water lies at 0. */
+function height(x, z) {
+  if (underground(x)) return caveHeight(x, z);
+  let h = cutCleft(x, z, inland(x, z), inland);
+  const way = LAND.roads?.near(x, z);
+  if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + (way.road.shoulder ?? 24), way.gap));
+  for (const pad of LAND.pads) {
+    if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
+    const gap = Math.hypot(x - pad.x, z - pad.z);
+    if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
+  }
+
+  // Every river lies in a valley.
+  const { sill, wideSill, other } = nearWater(x, z);
+  let valley = smoothstep(2 + 15 * wideSill, 150 + 15 * (wideSill - 1), sill);
+  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2), other.gap);
+  h = lerp(1.5, h, valley) + cliff(x, z);
+  const ford = Math.min(...FORDS.map((f) => Math.abs(z - f)));
+  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wideSill, 15 * wideSill, sill));
+  // Close to its spring you can wade through a stream.
+  if (other) h = lerp(lerp(-0.45, -2.6, smoothstep(0.36, 0.5, other.wide)), h, smoothstep(9 * other.wide, 15 * other.wide, other.gap));
+
+  // The stream that runs from the foot of the falls to the river.
+  if (x > FALLS.x + 1 && x < riverX(z) && Math.abs(z - FALLS.z) < 16) {
+    const pool = Math.hypot(x - FALLS.x - 9, z - FALLS.z) - 6;
+    h = lerp(-0.6, h, smoothstep(2.2, 6, Math.min(Math.abs(z - FALLS.z), Math.max(pool, 0))));
+  }
+
+  const { sea } = look(x, z).plan;
+  if (!sea) return h;
+  const coast = (0.5 - sea) * 400 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 300 * Math.min(1, sea * 5);
+  return lerp(-9, h, smoothstep(-130, 160, coast));
+}
+
+/** True in the open sea, and false in a river or a bog. */
+const isSea = (x, z) => look(x, z).plan.sea > 0.35 && height(x, z) < 0;
+
+/** Metres to the middle of the closest road, or Infinity if none is within about 40. */
+const roadDistance = (x, z) => LAND.roads?.near(x, z)?.gap ?? Infinity;
+
+/** Metres to the edge of the closest road; below 0 on it, Infinity if none is near. */
+function roadEdge(x, z) {
+  const way = LAND.roads?.near(x, z);
+  return way ? way.gap - way.road.half : Infinity;
+}
+
+function bridgeDeck(x, z) {
+  for (const bridge of BRIDGES) {
+    const [dx, dz] = [x - bridge.x, z - bridge.z];
+    if (Math.abs(dx) > bridge.halfLength + 3 || Math.abs(dz) > bridge.halfLength + 3) continue;
+    const { along, across } = alongCrossing(bridge, { x, z });
+    if (Math.abs(along) > bridge.halfLength || Math.abs(across) > bridge.halfWidth) continue;
+    return 1.3 + bridge.rise * (1 - (along / bridge.halfLength) ** 2);
+  }
+  return -Infinity;
+}
+
+/** The landing stages and the raft, wherever it is now. */
+function ferryDeck(x, z) {
+  if (Math.abs(z - FERRY.z) > STAGE.end || Math.abs(x - FERRY.x) > STAGE.end) return -Infinity;
+  const { along, across } = alongCrossing(FERRY, { x, z });
+  const out = Math.abs(along);
+  if (Math.abs(across) <= STAGE.halfWidth && out >= STAGE.tip && out <= STAGE.end) {
+    return lerp(STAGE.low, STAGE.high, clamp((out - STAGE.foot) / (STAGE.top - STAGE.foot), 0, 1));
+  }
+  return Math.abs(across) <= RAFT.halfWidth && Math.abs(along - RAFT.along) <= RAFT.halfLength + 0.01 ? RAFT.y : -Infinity;
+}
+
+const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
+
+/** Height that someone stands at. */
+const ground = (x, z) => Math.max(height(x, z), deck(x, z));
+/** True on a bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
+const onBridge = (x, z) => deck(x, z) > -Infinity;
+
+/** True where the water is too deep to wade. */
+const deepWater = (x, z) => ground(x, z) < -0.7;
+
+/**
+ * True where the rock, in the mountains or in the caves, is too steep to climb any higher:
+ * `limit` is metres up per metre along. Going down or along it is another matter.
+ */
+function tooSteep(x, z, limit) {
+  if (!underground(x) && !inRange(x, z)) return false;
+  if (deck(x, z) > -Infinity) return false;
+  return Math.hypot(height(x + 0.7, z) - height(x - 0.7, z), height(x, z + 0.7) - height(x, z - 0.7)) / 1.4 > limit;
+}
+
+/** Keeps a walker inside the world. Returns true if it had to. */
+function keepInside(p) {
+  if (underground(p.x)) return false;
+  const x = clamp(p.x, BOUNDS.west, BOUNDS.east);
+  const z = clamp(p.z, BOUNDS.north, BOUNDS.south);
+  const moved = x !== p.x || z !== p.z;
+  p.x = x;
+  p.z = z;
+  return moved;
+}
+
+// ---- world/city.js
+/** Lanthorn, the city: where its wall, gates, streets, houses and everything between them stand. */
+
+
+/** Streets run from the square to three gates, and one goes round in a ring. Headings from the middle. */
+const GATE_HEADINGS = { south: 0, east: TAU / 4, west: -TAU / 4 };
+const CITY_SQUARE = 24;
+const RING_STREET = 62;
+const OUTSIDE = CITY.radius + 34;
+
+const fromMiddle = (heading, far) => ({ x: CITY.x + Math.sin(heading) * far, z: CITY.z + Math.cos(heading) * far });
+
+/** Where the road outside a gate begins. */
+const cityGate = (way) => fromMiddle(GATE_HEADINGS[way], OUTSIDE);
+
+const CITY_STREETS = [
+  ...Object.values(GATE_HEADINGS).map((heading) => ({ size: 'big', points: [CITY_SQUARE - 4, 60, 95, OUTSIDE].map((far) => fromMiddle(heading, far)) })),
+  { size: 'small', points: Array.from({ length: 33 }, (_, i) => fromMiddle((i / 32) * TAU, RING_STREET)) },
+];
+
+/** The wall, in straight pieces. At each gate two of them are left out. `gate` is half the way through. */
+const CITY_WALL = { x: CITY.x, z: CITY.z, radius: 121, thick: 2.4, pieces: 96, gate: 3.1, gateTower: { side: 6.2, radius: 3.1 } };
+const GATE_YAWS = Object.values(GATE_HEADINGS);
+const TOWER_EVERY = TAU / 12;
+
+/** The mapmaker's house, on the north side of the square. You can go in. */
+const MAP_HOUSE = { ...fromMiddle(TAU / 2, 35), radius: 4.6, door: 0 };
+/** In that house, metres to the side of its middle and toward the door: where she stands, and what is in the way. */
+const MAP_ROOM = { maker: [1.75, -1.2], table: [[-1, -1.1], [-0.2, -1.1], [0.5, -1.1]], stove: [-2.6, -2.6], globe: [-3, 0.9], racks: [[0.9, -3.7], [2, -3.3], [3.3, -1.6]] };
+
+/** What stands on the ground, and the top of the chimney. Shapes are in src/world/citymodels.js. */
+const HOUSE_KINDS = {
+  cityNarrow: { wide: 5.4, deep: 6.6, chimney: [1.9, 11.9, -1.6] },
+  cityTwin: { wide: 10.4, deep: 6.4, chimney: [0, 10.4, -1.2] },
+  cityCorner: { wide: 7.2, deep: 6.6, chimney: [-2.3, 9.8, -1.4] },
+  cityShop: { wide: 7.4, deep: 6.4, chimney: [2.6, 10.3, -1.3] },
+  cityStone: { wide: 6.2, deep: 7, chimney: [-2, 11.6, -1.5] },
+  cityInn: { wide: 11.4, deep: 7, chimney: [3.9, 11.6, -1.6] },
+};
+/** Colours over a whole house, so that two of a kind still differ. */
+const WASHES = [[1, 1, 1], [1, 0.92, 0.84], [0.88, 0.93, 0.98], [0.93, 0.97, 0.86], [1, 0.88, 0.88], [0.86, 0.85, 0.92], [1, 0.97, 0.8]];
+
+const EIGHTH = TAU / 8;
+/** Half the room that a big street and a lane leave between the houses. */
+const STREET_ROOM = 4.7;
+const LANE_ROOM = 2.3;
+/**
+ * Rows of houses, one list for each eighth of the circle, beginning at the south gate and going
+ * east. `far` is the line that their fronts stand on, and `out` the way their doors look.
+ */
+const CITY_ROWS = [
+  { far: 29.6, out: -1, eighths: [['cityCorner', 'cityNarrow'], ['cityInn'], ['cityStone', 'cityShop'], ['cityNarrow', 'cityCorner'], ['cityShop', 'cityNarrow'], ['cityNarrow', 'cityStone'], ['cityCorner', 'cityShop'], ['cityNarrow', 'cityCorner']] },
+  { far: 56.6, out: 1, eighths: [['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityNarrow', 'cityStone', 'cityCorner'], ['cityTwin', 'cityCorner'], ['cityStone', 'cityTwin'], ['cityCorner', 'cityNarrow', 'cityStone'], ['cityTwin', 'cityCorner'], ['cityNarrow', 'cityTwin']] },
+  { far: 64.6, out: -1, eighths: [['cityStone', 'cityTwin', 'cityNarrow'], ['cityTwin', 'cityNarrow', 'cityCorner'], ['cityCorner', 'cityTwin', 'cityStone'], ['cityNarrow', 'cityTwin', 'cityShop'], ['cityTwin', 'cityStone', 'cityCorner'], ['cityStone', 'cityNarrow', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityTwin'], ['cityCorner', 'cityTwin', 'cityStone']] },
+];
+/** Houses along the streets to the gates, from the ring street outward, on both sides. */
+const GATE_ROWS = [['cityNarrow', 'cityShop', 'cityStone'], ['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityStone', 'cityNarrow', 'cityCorner'], ['cityShop', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityNarrow']];
+const GATE_ROW = { from: 77, to: 110 };
+
+const turnedFrom = ({ x, z, yaw }, side, out) => ({ x: x + Math.cos(yaw) * side + Math.sin(yaw) * out, z: z - Math.sin(yaw) * side + Math.cos(yaw) * out });
+
+/** How much room is free around a point of a house's own plan: below 0 inside. */
+function gapToHouse({ x, z, yaw, wide, deep }, spot) {
+  const [dx, dz] = [spot.x - x, spot.z - z];
+  const side = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) - wide / 2;
+  const out = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) - deep / 2;
+  return Math.max(side, out) < 0 ? Math.max(side, out) : Math.hypot(Math.max(side, 0), Math.max(out, 0));
+}
+
+/** Everything that stands in the city. It is the same in every country. */
+class CityPlan {
+  houses = [];
+  /** Low walls between two houses: `long` metres from end to end. */
+  yards = [];
+  lamps = [];
+  /** Trees, barrels, carts and so on: `{model, x, z, yaw, size, solid}`. */
+  things = [];
+  rng = createRng(77);
+
+  constructor() {
+    CITY_ROWS.forEach((row) => row.eighths.forEach((kinds, i) => this.#arc(row, kinds, i)));
+    GATE_ROWS.forEach((kinds, i) => this.#alongStreet(GATE_YAWS[Math.floor(i / 2)], i % 2 ? 1 : -1, kinds));
+    this.inn = this.houses.find(({ kind }) => kind === 'cityInn');
+    this.#square();
+    this.#streetLamps();
+    this.#yardThings();
+  }
+
+  #build(kind, x, z, yaw) {
+    const { rng } = this;
+    const last = this.houses.at(-1);
+    let wash = Math.floor(rng.next() * WASHES.length);
+    if (wash === last?.wash) wash = (wash + 1) % WASHES.length;
+    this.houses.push({ kind, x, z, yaw, ...HOUSE_KINDS[kind], wash, tint: WASHES[wash], tall: rng.range(0.94, 1.14), lean: [rng.range(-0.014, 0.022), rng.range(-0.026, 0.026)], smokes: rng.chance(0.14) });
+  }
+
+  /** Houses side by side round a part of the circle, with the same gap between all of them. */
+  #arc({ far, out }, kinds, eighth) {
+    const inner = Math.min(far, far - out * 6.6);
+    const room = (edge) => {
+      const at = edge % 8;
+      if (at === 4) return far < 40 ? MAP_HOUSE.radius + 1.3 : 0.5;
+      return [0, 2, 6].includes(at) ? STREET_ROOM : LANE_ROOM;
+    };
+    const from = eighth * EIGHTH + Math.asin(room(eighth) / inner);
+    const to = (eighth + 1) * EIGHTH - Math.asin(room(eighth + 1) / inner);
+    const shares = kinds.map((kind) => 2 * Math.atan(HOUSE_KINDS[kind].wide / 2 / inner));
+    const gap = (to - from - shares.reduce((a, b) => a + b, 0)) / Math.max(kinds.length - 1, 1);
+    let heading = kinds.length > 1 ? from : from + gap / 2;
+    kinds.forEach((kind, i) => {
+      const at = heading + shares[i] / 2;
+      const back = far - out * (HOUSE_KINDS[kind].deep / 2 + this.rng.next() * 0.5);
+      const { x, z } = fromMiddle(at, back);
+      this.#build(kind, x, z, out > 0 ? at : at + TAU / 2);
+      // A long wall goes round the bend in short pieces.
+      const line = far - out * 1.2;
+      const pieces = i && gap * line > 1.5 ? Math.ceil((gap * line) / 5) : 0;
+      for (let k = 0; k < pieces; k++) {
+        const bend = heading - (gap * (k + 0.5)) / pieces;
+        this.yards.push({ ...fromMiddle(bend, line), yaw: bend, long: (gap * line) / pieces });
+      }
+      heading += shares[i] + gap;
+    });
+  }
+
+  #alongStreet(heading, side, kinds) {
+    const total = kinds.reduce((sum, kind) => sum + HOUSE_KINDS[kind].wide, 0);
+    const gap = (GATE_ROW.to - GATE_ROW.from - total) / kinds.length;
+    let far = GATE_ROW.from;
+    kinds.forEach((kind, i) => {
+      const { wide, deep } = HOUSE_KINDS[kind];
+      const yaw = heading - side * (TAU / 4);
+      const spot = (along, aside) => turnedFrom({ ...CITY, yaw: heading }, side * aside, along);
+      const { x, z } = spot(far + wide / 2, STREET_ROOM + deep / 2 + this.rng.next() * 0.5);
+      this.#build(kind, x, z, yaw);
+      if (i && gap > 1.6) this.yards.push({ ...spot(far - gap / 2, STREET_ROOM + 1.2), yaw, long: gap - 0.3 });
+      far += wide + gap;
+    });
+  }
+
+  #thing(model, { x, z }, yaw, solid = 0, size = 1) {
+    this.things.push({ model, x, z, yaw, solid, size });
+  }
+
+  #square() {
+    const on = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
+    const facing = (degrees) => (degrees * TAU) / 360 + TAU / 2;
+    this.#thing('cityFountain', on(180, 15), 0, 2.2);
+    [[38, 17, 0], [64, 18.5, 1], [-38, 17, 2], [-64, 18.5, 0], [122, 18, 2], [-122, 18, 1]].forEach(([at, far, goods]) => {
+      const stall = { ...on(at, far), yaw: facing(at) };
+      this.#thing(['cityFruitStall', 'cityClothStall', 'cityCheeseStall'][goods], stall, stall.yaw);
+      for (const side of [-1, 0, 1]) this.things.push({ model: null, ...turnedFrom(stall, side, 0), solid: 0.7 });
+    });
+    this.#thing('cityBoard', on(15, 25), 0, 0.5);
+    for (const at of [104, -104, 153, -153]) this.#thing('cityTree', on(at, 23.5), at, 0.4, 0.85);
+    for (const at of [166, -166]) this.#thing('cityBench', on(at, 20), facing(at), 0.7);
+    for (const at of [22, 52, 78, 113, 142, -22, -52, -78, -113, -142]) this.lamps.push(on(at, 26));
+    this.#thing('cityCart', on(51, 21), 2.2, 1.1);
+  }
+
+  #streetLamps() {
+    GATE_YAWS.forEach((heading, street) => {
+      [34, 47, 71, 83, 95, 107].forEach((far, i) => this.#lamp(turnedFrom({ ...CITY, yaw: heading }, (i + street) % 2 ? 3.7 : -3.7, far)));
+    });
+    for (let i = 0; i < 16; i++) this.#lamp(fromMiddle(((i + 0.5) / 16) * TAU, i % 2 ? 57.3 : 63.8));
+    for (const eighth of [1, 3, 5, 7]) this.#lamp(fromMiddle(eighth * EIGHTH + 0.02, 78));
+  }
+
+  #lamp(spot) {
+    const inTheWay = this.houses.some((house) => {
+      const step = turnedFrom(house, 0, house.deep / 2 + 1);
+      return gapToHouse(house, spot) < 0.35 || Math.hypot(step.x - spot.x, step.z - spot.z) < 1.5;
+    });
+    if (!inTheWay) this.lamps.push(spot);
+  }
+
+  /** True if nothing stands within `room` metres, and no street or lane runs there. */
+  #isOpen(spot, room) {
+    const [dx, dz] = [spot.x - CITY.x, spot.z - CITY.z];
+    const far = Math.hypot(dx, dz);
+    if (far < 38 || (far > 54 && far < 68) || far > CITY_WALL.radius - 2 - room) return false;
+    for (let eighth = 0; eighth < 8; eighth++) {
+      const along = dx * Math.sin(eighth * EIGHTH) + dz * Math.cos(eighth * EIGHTH);
+      const aside = Math.abs(dx * Math.cos(eighth * EIGHTH) - dz * Math.sin(eighth * EIGHTH));
+      if (along > 0 && aside < room + (eighth % 2 || eighth === 4 ? 1.6 : 4.5)) return false;
+    }
+    return this.houses.every((house) => gapToHouse(house, spot) > room) && Math.hypot(spot.x - MAP_HOUSE.x, spot.z - MAP_HOUSE.z) > MAP_HOUSE.radius + room
+      && this.things.every((thing) => Math.hypot(thing.x - spot.x, thing.z - spot.z) > room + (thing.room ?? thing.solid));
+  }
+
+  /** Gardens behind the houses, and the green under the wall. */
+  #yardThings() {
+    const { rng } = this;
+    const sow = (model, many, room, solid, size, range = [38, 118]) => {
+      for (let tries = 0, left = many; tries < 400 && left; tries++) {
+        const heading = rng.next() * TAU;
+        const spot = fromMiddle(heading, Math.sqrt(rng.range(range[0] ** 2, range[1] ** 2)));
+        if (!this.#isOpen(spot, room)) continue;
+        this.things.push({ model, ...spot, yaw: heading + (rng.chance(0.5) ? 0 : TAU / 4), solid, size: size * rng.range(0.85, 1.15), room });
+        left--;
+      }
+    };
+    sow('cityWashing', 7, 3.2, 0, 1);
+    sow('cityPump', 3, 2.2, 0.6, 1, [78, 112]);
+    sow('cityTree', 9, 2.4, 0.4, 0.9, [38, 50]);
+    sow('cityTree', 30, 3.2, 0.45, 1.15, [76, 118]);
+    sow('cityGarden', 14, 2.9, 0, 1, [76, 118]);
+    sow('cityCart', 3, 2.2, 1.1, 1, [76, 114]);
+    // Barrels and crates stand against the houses.
+    for (const house of this.houses) {
+      if (!rng.chance(0.32)) continue;
+      const spot = turnedFrom(house, (rng.chance(0.5) ? 1 : -1) * (house.wide / 2 - 0.7), house.deep / 2 + 0.55);
+      if (this.lamps.every((lamp) => Math.hypot(lamp.x - spot.x, lamp.z - spot.z) > 1.3)) this.#thing('cityBarrels', spot, house.yaw + rng.range(-0.3, 0.3), 0.55, rng.range(0.85, 1.1));
+    }
+  }
+}
+
+const CITY_PLAN = new CityPlan();
+
+/** Towers on the wall, between the gates. */
+const WALL_TOWERS = Array.from({ length: 12 }, (_, i) => i * TOWER_EVERY).filter((_, i) => ![0, 3, 9].includes(i)).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
+/** Straight pieces of the wall. */
+const WALL_PIECES = Array.from({ length: CITY_WALL.pieces }, (_, i) => ((i + 0.5) / CITY_WALL.pieces) * TAU)
+  .filter((heading) => GATE_YAWS.every((gate) => Math.cos(heading - gate) < Math.cos(TAU / CITY_WALL.pieces))).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
+const CITY_GATES = GATE_YAWS.map((yaw) => ({ ...fromMiddle(yaw, CITY_WALL.radius), yaw }));
+
+/** In front of the door of the inn. */
+const INN_DOOR = { ...turnedFrom(CITY_PLAN.inn, 0, CITY_PLAN.inn.deep / 2 + 1.1), yaw: CITY_PLAN.inn.yaw };
+
+/** Cobbles lie round the houses and along the streets. Under the wall it is green. The land shader has the same numbers. */
+function isPaved(x, z) {
+  const [dx, dz] = [x - CITY.x, z - CITY.z];
+  return Math.hypot(dx, dz) < 77 || (Math.abs(dx) < 12 && dz > 0) || Math.abs(dz) < 12;
+}
+
+/** A point in the city, by compass: degrees from south by way of east, and metres from the middle. */
+const inCity = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
+/** A point in the mapmaker's house. */
+const inMapHouse = ([side, out]) => turnedFrom({ ...MAP_HOUSE, yaw: MAP_HOUSE.door }, side, out);
+
+// ---- world/places.js
+/** Named places. Most are put where they belong by src/world/country.js. */
+
+
+/** `yaw` is the way the front door looks. */
+const PLACES = [
+  { id: 'town', name: 'Puddlewick', x: TOWN.x, z: TOWN.z, radius: TOWN.radius, icon: 'huts',
+    text: 'Home. Twenty-seven chimneys, one well, and an opinion about everything.' },
+  { id: 'city', name: 'Lanthorn', x: CITY.x, z: CITY.z, radius: CITY.radius, icon: 'city',
+    text: 'The city. Four hundred lamps, three gates, and a queue at each of them.' },
+  { id: 'bridge', name: 'Sill Bridge', radius: 34, icon: 'bridge',
+    text: 'The quick dry way over the Sill. Straw riders do not like running water.' },
+  { id: 'ferry', name: 'Dabble Ferry', radius: 30, icon: 'ferry',
+    text: 'A raft, a rope, and no ferryman. You pull yourself across.' },
+  { id: 'cottage', name: 'Kettle Cottage', radius: 26, icon: 'hut',
+    text: "Brindle's place. One kettle, always on." },
+  { id: 'sitters', name: 'The Five Sitters', radius: 26, icon: 'stones',
+    text: 'Five rocks in a ring, leaning in as if one of them is telling a story.' },
+  { id: 'falls', name: 'Tattercurtain Falls', x: FALLS.x + 10, z: FALLS.z, radius: 44, icon: 'falls',
+    text: 'A stream that arrives all at once.' },
+  { id: 'creepwood', name: 'The Creepwood', x: CREEPWOOD.x, z: CREEPWOOD.z, radius: CREEPWOOD.radius * 0.8, icon: 'wood',
+    text: 'The trees here move when nobody is looking.' },
+  { id: 'camp', name: "Ha'penny Camp", radius: 22, icon: 'camp',
+    text: 'Three bandits, one pot, no manners, and a bridge they say is theirs.' },
+  { id: 'gate', name: 'Mickle Gate', radius: 34, icon: 'gate',
+    text: 'The only proper bridge over the Mickle, with a gate on it. Everybody comes through here. Everybody.' },
+  { id: 'goblins', name: 'Gnawbone Hollow', radius: 26, icon: 'camp',
+    text: 'Goblins. They sleep all day, and they do not sleep deeply.' },
+  { id: 'fallen', name: 'The Long Oak', radius: 26, icon: 'log',
+    text: 'The tree was taller than the river is wide. That was lucky for somebody.' },
+  { id: 'forge', name: 'Clinker Forge', radius: 28, icon: 'hut',
+    text: 'You can hear the hammer before you see the smoke.' },
+  { id: 'halfway', name: 'Halfway Hut', radius: 26, icon: 'hut',
+    text: 'The last lit window before the mountains.' },
+  { id: 'bench', name: 'Gull Bench', radius: 24, icon: 'bench',
+    text: 'The sea, and somewhere to sit and look at it.' },
+  { id: 'mine', name: "Tinker's Door", radius: 30, icon: 'mine',
+    text: 'A small copper door in a very large mountain. The keyhole is shaped like a moth.' },
+  { id: 'withy', name: 'Withy Cross', radius: 58, icon: 'huts',
+    text: 'Seven roofs and one well in the middle of the forest. Doors are shut by dark.' },
+  { id: 'gap', name: "The Gap", radius: 60, icon: 'stones',
+    text: 'Where the mountains sink for a little, before they think better of it.' },
+  { id: 'gapcamp', name: 'Rattlepot Camp', radius: 24, icon: 'camp',
+    text: 'More goblins. It is their pass, they say. They found it.' },
+  { id: 'goatherd', name: 'Scree Cottage', radius: 26, icon: 'hut',
+    text: 'A goatherd without many goats lives at the foot of the mountains.' },
+  { id: 'coldstair', name: 'The Cold Stair', radius: 45, icon: 'stones',
+    text: 'Snow, wind, and a very long way down on both sides.' },
+  { id: 'beyond', name: 'The Far Side', radius: 60, icon: 'stones',
+    text: 'The other side of the mountains. It looks a lot like this side. Do not tell anyone.' },
+].map((place) => ({ x: 0, z: 0, yaw: 0, ...place }));
+
+const placeById = (id) => PLACES.find((p) => p.id === id);
+
+function placeAt(x, z) {
+  return PLACES.find((p) => Math.hypot(x - p.x, z - p.z) < p.radius) ?? null;
+}
+
+/** Moves a place. Everything that holds it sees the change. */
+function settle(id, { x, z, yaw = 0 }) {
+  Object.assign(placeById(id), { x, z, yaw });
+}
+
+/** A point near a place, as seen from its front door: metres to one side, and metres out. */
+function beside({ x, z, yaw }, side, out) {
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { x: x + c * side + s * out, z: z - s * side + c * out };
+}
+
+/** Where your two friends wait for you, and where the ponies graze until then. */
+const WAITING = [{ name: 'brindle', x: 0, z: 0, yaw: 0 }, { name: 'fig', x: 0, z: 0, yaw: 0 }];
+const PADDOCK = { x: 0, z: 0 };
+/** Where trolls sleep. Nothing grows this close to one. */
+const DENS = [];
+const DEN_CLEARING = 6;
+
+/** Your house: a round hut with a door gap that faces the well. */
+const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };
+/** Beside your bed, which stands at (-1.9, -1.3) in the house model. */
+const BED = {
+  x: HOME.x + Math.cos(HOME.door) * -1.9 + Math.sin(HOME.door) * -1.3,
+  z: HOME.z - Math.sin(HOME.door) * -1.9 + Math.cos(HOME.door) * -1.3,
+};
+
+/** Other huts in town: x, z, model, size. They face the well. */
+const TOWN_HUTS = [
+  [-30, -8, 1, 1.05], [-17, -27, 2, 1], [8, -33, 0, 1.15], [33, -22, 1, 0.95],
+  [31, 21, 2, 1.1], [7, 33, 0, 1], [-22, 36, 1, 0.9], [-44, 14, 2, 1], [3, 53, 1, 0.85], [48, 8, 0, 0.9],
+  [-53, -14, 0, 0.95], [-40, -40, 2, 1.05], [-22, -52, 1, 0.9], [14, -58, 2, 1], [36, -48, 0, 0.9], [58, -24, 2, 1.05], [68, 12, 1, 1], [54, 32, 2, 0.9],
+  [34, 50, 0, 1.05], [12, 66, 2, 0.95], [-28, 62, 0, 1], [-50, 42, 1, 1.05], [-70, 18, 0, 0.9], [-72, -18, 1, 1], [3, 80, 0, 0.8], [18, -80, 1, 0.85],
+];
+const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6], [-10, -46], [64, -8], [-58, 8], [-15, 68], [24, 36], [-38, -24]];
+
+// ---- systems/testing.js
+/** The spots of the Test menu on the title screen: where you land, and what you look at. */
+
+
+/** The closest point of a road, so that you never land in a river or up a rock. */
+function onRoad({ x, z }) {
+  const points = LAND.roads.list.flatMap((road) => road.points);
+  return points.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b));
+}
+
+/** On the road `far` metres west of a place (or wherever `dx`, `dz` say), looking at it. */
+const toward = (id, dx = -40, dz = 0) => () => {
+  const look = placeById(id);
+  return { at: onRoad({ x: look.x + dx, z: look.z + dz }), look };
+};
+const stair = (i) => () => ({ at: STAIR[i], look: STAIR[i + 1] });
+const gapAt = (x) => ({ x, z: gapZ(x) });
+
+const TEST_SPOTS = [
+  { id: 'creepwood', label: 'The Creepwood', go: () => ({ at: { x: CREEPWOOD.x - CREEPWOOD.radius - 10, z: CREEPWOOD.z }, look: CREEPWOOD }) },
+  { id: 'forest', label: 'Deep southern forest', go: () => ({ at: onRoad({ x: 3100, z: 3300 }), look: placeById('withy') }) },
+  { id: 'withy', label: 'Withy Cross', go: toward('withy', 0, -45) },
+  { id: 'gap', label: 'The Gap (south pass)', go: () => ({ at: gapAt(crest(GAP_Z) - 270), look: gapAt(crest(GAP_Z)) }) },
+  { id: 'goatherd', label: "Goatherd's cottage", go: () => ({ at: beside(placeById('goatherd'), 2, 16), look: placeById('goatherd') }) },
+  { id: 'stair', label: 'Foot of the Cold Stair', go: stair(0) },
+  { id: 'summit', label: 'Snow on the Cold Stair', go: stair(8) },
+  { id: 'mine', label: "Tinker's Door (the mine)", go: () => ({ at: { x: DOOR_X - 14, z: cleftZ(DOOR_X - 14) }, look: placeById('mine') }) },
+  { id: 'caves', label: 'Inside the caves', go: () => ({ at: CAVE_ENTRY, look: CAVE_RUBBLE }) },
+  { id: 'beyond', label: 'The far side', go: toward('beyond', 30, 0) },
+  { id: 'camp', label: 'Bandit camp', go: toward('camp', -30, 0) },
+  { id: 'goblins', label: 'Goblin hollow', go: toward('goblins', -32, 0) },
+  { id: 'gate', label: 'Mickle Gate', go: toward('gate', -60, 0) },
+  { id: 'troll', label: 'A troll', go: () => ({ at: { x: DENS[0].x - 28, z: DENS[0].z }, look: DENS[0] }) },
+  { id: 'cottage', label: 'Kettle Cottage', go: toward('cottage', -18, 0) },
+  { id: 'city', label: 'Lanthorn, the city', go: () => ({ at: { x: cityGate('south').x, z: cityGate('south').z - 14 }, look: CITY }) },
+];
 
 // ---- content/city.js
 /**
@@ -759,6 +1777,19 @@ const TROUBLE_SCENES = {
       { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Those are SHARP spoons. Why do they all have sharp spoons?']] },
       { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'They are running! That means it is GOOD food!']] },
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'It popped! The small one POPPED! Nobody stand where it was standing!']] },
+    ],
+  },
+  gapGoblins: {
+    lines: [
+      ['goblin', 'Halt! This is our mountain. Well, the gap in it. The gap is the good part.'],
+      ['pell', 'You cannot own a gap.'],
+      ['goblin', 'We found it with nobody in it. What is in the bags?'],
+    ],
+    choices: [
+      { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [['goblin', 'Bread that has never been under a rock! Go through. Go through all you like.']] },
+      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Four sharp spoons! Nobody said four!']] },
+      { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'Running in OUR gap!']] },
+      { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'The mountain ate it! Leave, leave, it is hungry!']] },
     ],
   },
   goblinsTraded: { lines: [['goblin', 'The bread people! Cross, cross. Mind the third plank. We are using it for something.']] },
@@ -1056,6 +2087,7 @@ const ROAD_NAMES = {
 
 const NAMES = {
   ...CITY_NAMES,
+  ...MOUNTAIN_NAMES,
   pell: 'Pell', tansy: 'Tansy', brindle: 'Brindle', fig: 'Fig', marrable: 'Marrable the Pruner', bandit: "Ha'penny Joss", smith: 'Wendle Clinker',
   hodge: 'Hodge', wilma: 'Wilma Crumb', orrin: 'Orrin', sedge: 'Sedge', hermit: 'Quill, of Halfway', goblin: 'Nib',
   ...Object.fromEntries(HANDS.map((name, i) => [`hand${i}`, name])), ...ROAD_NAMES, ...VILLAGE_NAMES,
@@ -1186,20 +2218,13 @@ const SCENES = {
     ],
   },
   marrable: { lines: [['marrable', 'The straw riders? Somebody lost a harvest once and would not let it go. Keep to water. Keep the necklace short. Keep each other.']] },
-  mine: {
-    lines: [
-      ['pell', 'This is it. Copper. And the keyhole...'],
-      ['brindle', 'It is a moth. Of course it is a moth.'],
-      ['tansy', 'Is it locked?'],
-      ['pell', 'It is warm. And it is locked. And something behind it just stopped humming.'],
-      ['fig', 'Then we knock another day. I vote soup.'],
-    ],
-  },
+  ...MOUNTAIN_SCENES,
   falls: { lines: [['fig', 'I can see a face in the water.'], ['brindle', 'That is you.'], ['fig', 'I look worried.']] },
 };
 
 /** Short remarks that appear without stopping the game. */
 const REMARKS = {
+  ...MOUNTAIN_REMARKS,
   ...TROUBLE_REMARKS,
   thresher: [['tansy', 'It saw us! The river! Get to the river!'], ['brindle', "It's seen us. We can't outrun that. Water, Pell, find water!"]],
   hooves: [
@@ -1284,64 +2309,6 @@ const REMARKS = {
   notHungry: [['tansy', "We've only just eaten."], ['brindle', 'Save it. It will taste better later.'], ['fig', 'I am full. Write that down.']],
   noTime: [['tansy', 'Now? Swallow later!'], ['brindle', 'Not now. I cannot chew and be frightened.']],
 };
-
-// ---- core/rng.js
-/** Seeded randomness and noise. Pure functions: same input, same output. */
-
-/** @param {number} seed */
-function createRng(seed) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return {
-    next,
-    range: (min, max) => min + (max - min) * next(),
-    pick: (list) => list[Math.floor(next() * list.length)],
-    chance: (p) => next() < p,
-  };
-}
-
-/** A repeatable value from 0 to 1 for a whole-number grid point. */
-function hash2(x, y, seed = 0) {
-  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 1274126177);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Smooth noise from 0 to 1. */
-function valueNoise(x, y, seed = 0) {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx);
-  const v = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy, seed);
-  const b = hash2(ix + 1, iy, seed);
-  const c = hash2(ix, iy + 1, seed);
-  const d = hash2(ix + 1, iy + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-/** Layered noise from 0 to 1. */
-function fbm(x, y, seed = 0, octaves = 3) {
-  let sum = 0;
-  let weight = 0;
-  let amplitude = 1;
-  for (let i = 0; i < octaves; i++) {
-    sum += valueNoise(x, y, seed + i * 17) * amplitude;
-    weight += amplitude;
-    amplitude *= 0.5;
-    x *= 2;
-    y *= 2;
-  }
-  return sum / weight;
-}
 
 // ---- gfx/shapes.js
 /** Builds flat-shaded models out of simple solids. */
@@ -1989,466 +2956,6 @@ function poseWolf(batches, { x, y, z, yaw, stride, swing, size, coat, low, run, 
 /** Distance covered by one radian of stride, so feet don't slide. */
 const STRIDE = { folk: 0.34, pony: 0.62, thresher: 1.05, wolf: 0.24 };
 
-// ---- world/plan.js
-/**
- * The plan of the country, drawn by hand. This is the file to change if something should
- * be somewhere else. Everything finer, such as single hills, trees, streams and bends in
- * the road, grows from `SEED`, so the country is the same in every journey.
- */
-
-
-/** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
-const SEED = 3;
-/** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-const EDITION = 2;
-
-const MILE = 1609;
-const QUARTER = MILE / 4;
-
-/**
- * One letter is a quarter of a mile. Puddlewick is under the `P` and the city under the `C`.
- *   ~ sea    f farmland   g grass and copses   w woods   F old forest   m moor   b bog   ^ mountains
- */
-const SKETCH = [
-  '~~~gwwFFFwmmFFFFm^^^^',
-  '~~ggfwwFFwmmmFFFm^^^^',
-  '~~gCffgwwFFwmmFFFm^^^',
-  '~~gfffggwFFFwmmFFm^^^',
-  '~~gffgwwwwFFFmmmFm^^^',
-  '~~ggfgwFFwwFFwmmmm^^^',
-  '~~~ggfwFFwbwFFFmmm^^^',
-  '~~~gwffgwwwwFFFbmm^^^',
-  '~~ggwgffgwwwwFFFmm^^^',
-  '~~gggfffffgwwgFFmm^^^',
-  '~~ggwgfPffffgwmFFm^^^',
-  '~~gwwgffffffgmmFFm^^^',
-  '~~gwggfffffgwwmmFm^^^',
-  '~~ggwwgffggwwbmmFF^^^',
-  '~~~gwwggwgwFFwmbFm^^^',
-  '~~~ggwwggwFFFFwmmm^^^',
-  '~~~~ggwwgwwFFFwwmm^^^',
-];
-const PUDDLEWICK = { column: 7, row: 10 };
-
-/** From 0 to 1: how wooded, how wild, how wet, and how much sea. */
-const COUNTRYSIDE = {
-  '~': [0.1, 0.3, 0, 1], f: [0, 0, 0, 0], g: [0.33, 0.25, 0.1, 0], w: [0.6, 0.45, 0.1, 0],
-  F: [0.95, 0.85, 0.15, 0], m: [0.25, 0.9, 0.3, 0], b: [0.3, 0.7, 1, 0], '^': [0.3, 1, 0, 0],
-};
-COUNTRYSIDE.P = COUNTRYSIDE.C = COUNTRYSIDE.f;
-
-/** A spot so many miles from the well in Puddlewick. */
-const milesFromHome = ({ north, west }) => ({ x: -west * MILE, z: -north * MILE });
-
-const CITY_AT = milesFromHome({ north: 2, west: 1 });
-
-/**
- * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
- * from the north edge of the world to the south edge, roughly through these points.
- */
-const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900]] };
-/**
- * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
- * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
- */
-const MICKLE_WAYS = [
-  { kind: 'wood', z: -1420 }, { kind: 'bandits', z: -620 }, { kind: 'gate', z: 130 }, { kind: 'goblins', z: 1080 },
-];
-
-/** Smaller rivers and streams. The seed decides where they run. */
-const STREAM_NAMES = ['Otterwash', 'the Nettlebeck', 'Pennywater', 'the Lull', 'Crookburn', 'the Wend', 'Frogmouth'];
-
-const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
-const cellOf = (column, row) => {
-  const line = rowsOfSketch[Math.max(0, Math.min(rowsOfSketch.length - 1, row))];
-  return line[Math.max(0, Math.min(line.length - 1, column))];
-};
-
-/** What the plan says about a point, blended from the four closest letters. */
-function planned(x, z) {
-  const column = x / QUARTER + PUDDLEWICK.column;
-  const row = z / QUARTER + PUDDLEWICK.row;
-  const [c, r] = [Math.floor(column), Math.floor(row)];
-  const [u, v] = [column - c, row - r].map((t) => t * t * (3 - 2 * t));
-  const [a, b, d, e] = [cellOf(c, r), cellOf(c + 1, r), cellOf(c, r + 1), cellOf(c + 1, r + 1)];
-  const [wood, wild, wet, sea] = a.map((_, i) => lerp(lerp(a[i], b[i], u), lerp(d[i], e[i], u), v));
-  return { wood, wild, wet, sea };
-}
-
-// ---- world/land.js
-/**
- * The shape of the world, as functions of position. Units are metres; x is east, z is
- * south. The rough plan is in src/world/plan.js. `LAND` holds what grows from the seed, and
- * src/world/country.js fills it in. The same seed always gives the same land.
- */
-
-
-/** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
-const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [], pass: { z: 0, phase: 0 } };
-
-const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
-const CITY = { ...CITY_AT, radius: 128, height: 15 };
-const SETTLED = [TOWN, CITY];
-/** Ground that is trodden all over: around the well, and in the middle of the city. */
-const SQUARES = [{ x: TOWN.x, z: TOWN.z, radius: 11 }, { x: CITY.x, z: CITY.z, radius: 27 }];
-const BOUNDS = { west: -2950, east: 5250, north: -4200, south: 2400 };
-const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
-const MINE_X = 4700;
-/** Where the Sill is shallow enough to wade. */
-const FORDS = [-2650, -430, 1180];
-
-/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-const riverX = (z) => 560 + 65 * Math.sin(z / 410 + 0.7) + 72 * Math.sin(z / 175 + 1.6 * Math.sin(z / 530)) + 20 * Math.sin(z / 83 + 2);
-const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
-
-/** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
-const BRIDGE = { x: 0, z: 0, yaw: 0, halfLength: 23, halfWidth: 2.3, rise: 2.4 };
-/** All bridges: this one, and those over other rivers. `kind` is set on the ways over the Mickle. */
-const BRIDGES = [BRIDGE];
-const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
-/** The Sill is this many times as wide at the ferry. */
-const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
-/** Metres to the middle of the Sill. */
-const sillDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
-/** The same, as if the Sill were equally wide everywhere. */
-const sillGap = (x, z) => sillDistance(x, z) / sillWidth(z);
-
-/** The closest river of all. The last point is remembered. */
-const water = { x: NaN, z: NaN, rivers: null };
-function nearWater(x, z) {
-  const { rivers } = LAND;
-  if (water.x === x && water.z === z && water.rivers === rivers && water.ferry === FERRY.z) return water;
-  const [sill, wideSill] = [sillDistance(x, z), sillWidth(z)];
-  const other = rivers?.near(x, z) ?? null;
-  const closer = other && other.gap / other.wide < sill / wideSill;
-  return Object.assign(water, { x, z, rivers, ferry: FERRY.z, sill, wideSill, other, gap: closer ? other.gap : sill, wide: closer ? other.wide : wideSill });
-}
-
-/** Metres to the middle of the closest river. */
-const riverDistance = (x, z) => nearWater(x, z).gap;
-/** The same, as if all rivers were as wide as the Sill: below 12 there is water. */
-function riverGap(x, z) {
-  const { gap, wide } = nearWater(x, z);
-  return gap / wide;
-}
-/** True if somebody would get wet feet on the straight way from `a` to `b`. */
-function waterBetween(a, b) {
-  const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 4);
-  for (let i = 0; i <= steps; i++) if (riverGap(lerp(a.x, b.x, i / steps), lerp(a.z, b.z, i / steps)) < 9) return true;
-  return false;
-}
-
-/**
- * A landing stage on each bank of the ferry, in metres from the middle of the river: it is
- * `low` from its tip to `foot`, and rises to `high` at `top`, where the bank begins.
- */
-const STAGE = { tip: 28, foot: 30, top: 38.5, end: 41.5, halfWidth: 1.7, low: 0.72, high: 1.6 };
-/** The raft's deck. `along` is how far east of the middle it is. src/systems/ferry.js moves it. */
-const RAFT = { along: -24, y: 0.5, halfLength: 4, halfWidth: 2.1 };
-
-/** A point on a crossing: metres east along it, and metres to its right. */
-function onCrossing({ x, z, yaw }, along, across = 0) {
-  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-  return { x: x + s * along - c * across, z: z + c * along + s * across };
-}
-
-/** The same the other way round: where a point lies as seen from the crossing. */
-function alongCrossing({ x: cx, z: cz, yaw }, { x, z }) {
-  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-  return { along: (x - cx) * s + (z - cz) * c, across: (z - cz) * s - (x - cx) * c };
-}
-
-/** Puts a crossing square over the river at `z`. */
-function spanRiver(crossing, z) {
-  Object.assign(crossing, { x: riverX(z), z, yaw: Math.atan2(1, -riverSlope(z)) });
-}
-
-/** The valley that leads into the mountains runs along z = passZ(x). */
-const passZ = (x) => LAND.pass.z + 120 * Math.sin(x / 270 + LAND.pass.phase) + 45 * Math.sin(x / 110 + LAND.pass.phase * 2);
-
-// ---- fields: how wild, wooded and wet a spot is, each from 0 to 1
-
-/** What several fields need at the same point. The last point is remembered. */
-const spot = { x: NaN, z: NaN, salt: NaN };
-function look(x, z) {
-  const { salt } = LAND;
-  if (spot.x === x && spot.z === z && spot.salt === salt) return spot;
-  // Bending the coordinates keeps hills and valleys from lining up.
-  const wx = x + (valueNoise(x / 290, z / 290, salt + 1) - 0.5) * 170;
-  const wz = z + (valueNoise(x / 290, z / 290, salt + 2) - 0.5) * 170;
-  const fromTown = Math.hypot(x - TOWN.x, z - TOWN.z);
-  const fromCity = Math.hypot(x - CITY.x, z - CITY.z);
-  // The plan has soft borders that wander.
-  const plan = planned(x + (valueNoise(x / 410, z / 410, salt + 33) - 0.5) * 340, z + (valueNoise(x / 410, z / 410, salt + 34) - 0.5) * 340);
-  // Valleys follow the lines where a slow noise crosses its middle.
-  const crossing = Math.abs(2 * valueNoise(wx / 620, wz / 620, salt + 3) - 1);
-  return Object.assign(spot, {
-    x, z, salt, wx, wz, fromTown, fromCity, plan,
-    valley: (1 - smoothstep(0.04, 0.66, crossing)) * smoothstep(140, 320, fromTown) * smoothstep(200, 420, fromCity),
-    wild: plan.wild * smoothstep(150, 500, fromTown),
-  });
-}
-
-/** 0 in the home country, 1 where nobody has ever cleared a field. */
-const wilds = (x, z) => look(x, z).wild;
-
-/** 0 outside the Creepwood, 1 deep inside. */
-const creep = (x, z) =>
-  1 - smoothstep(0.45, 1, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
-
-/** How boggy a spot is. Bogs lie on valley floors. */
-function bog(x, z) {
-  const { valley, fromTown, fromCity, wild, plan } = look(x, z);
-  const floor = lerp(0.5, 0.2, plan.wet);
-  if (valley < floor || fromTown < 330 || fromCity < 330 || x > 3500 || plan.sea > 0.1) return 0;
-  const dryer = lerp(0.19, -0.2, plan.wet) + 0.3 * smoothstep(3200, 3450, x);
-  const wet = smoothstep(lerp(0.58, 0.47, wild) + dryer, lerp(0.72, 0.63, wild) + dryer, valueNoise(x / 330 + 40, z / 330, LAND.salt + 8));
-  if (!wet) return 0;
-  let dry = smoothstep(1.05, 1.4, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius) * smoothstep(70, 170, riverDistance(x, z));
-  for (const pad of LAND.pads) dry *= smoothstep(pad.radius * 1.5, pad.radius * 4, Math.hypot(x - pad.x, z - pad.z));
-  return wet * smoothstep(floor, floor + 0.4, valley) * dry;
-}
-
-/** How wooded a spot is: 0 open, 0.3 scattered trees, 0.6 forest, 1 deep forest. */
-function woodland(x, z) {
-  const { fromTown, fromCity, plan } = look(x, z);
-  if (LAND.farms?.tilled(x, z)) return 0;
-  const inCreepwood = 1 - smoothstep(0.8, 1.05, Math.hypot(x - CREEPWOOD.x, z - CREEPWOOD.z) / CREEPWOOD.radius);
-  const edge = lerp(0.68, 0.14, plan.wood);
-  const trees = smoothstep(edge, edge + 0.27, fbm(x / 330, z / 330, LAND.salt + 7, 3)) * smoothstep(110, 230, fromTown) * smoothstep(CITY.radius + 20, CITY.radius + 130, fromCity);
-  return Math.max(trees * (1 - 0.8 * bog(x, z)), inCreepwood);
-}
-
-/** How deep in old, wild forest a spot is. Wolves live by this. */
-const deepWood = (x, z) => smoothstep(0.55, 0.95, woodland(x, z)) * lerp(0.3, 1, wilds(x, z)) * (1 - creep(x, z));
-
-// ---- height
-
-const ridge = (x, z, seed) => 1 - Math.abs(2 * valueNoise(x, z, seed) - 1);
-
-/** Round hills, at most one in each square of a loose grid. */
-function knoll(x, z, salt) {
-  const size = 290;
-  const cx = Math.floor(x / size);
-  // Every second column is shifted, which hides the grid.
-  const shifted = z + (cx & 1) * size * 0.5;
-  const cz = Math.floor(shifted / size);
-  const roll = hash2(cx, cz, salt + 41);
-  if (roll < 0.38) return 0;
-  const radius = 48 + hash2(cx, cz, salt + 42) * 72;
-  const middle = (cell, seed) => cell * size + radius + hash2(cx, cz, salt + seed) * (size - 2 * radius);
-  const gap = Math.hypot(x - middle(cx, 43), shifted - middle(cz, 44)) / radius;
-  return gap < 1 ? (1 - gap * gap) ** 2 * radius * (0.13 + (roll - 0.38) * 0.24) : 0;
-}
-
-/** The land before roads, levelled spots and the river. */
-function inland(x, z) {
-  const { salt } = LAND;
-  const { wx, wz, wild, valley } = look(x, z);
-  const swell = 9 + valueNoise(wx / 950, wz / 950, salt + 4) * 30;
-  const downs = smoothstep(0.3, 0.95, valueNoise(wx / 210, wz / 210, salt + 5)) * lerp(19, 40, wild);
-  let h = swell + downs + knoll(wx, wz, salt) * (1 - 0.6 * valley) + (fbm(x / 62, z / 62, salt + 6, 2) - 0.5) * lerp(3, 8, wild);
-  h = lerp(h, 5 + swell * 0.22, valley * 0.88);
-
-  // Out in the wilds some slopes break into ledges.
-  const broken = wild * smoothstep(0.56, 0.7, valueNoise(x / 260, z / 260, salt + 9)) * (1 - valley);
-  if (broken > 0.01) {
-    const t = h / 8;
-    h = lerp(h, (Math.floor(t) + smoothstep(0.3, 0.7, t - Math.floor(t))) * 8, broken * 0.8);
-  }
-
-  const wet = bog(x, z);
-  if (wet > 0) h = lerp(h, 0.42 + (fbm(x / 11, z / 11, salt + 10, 2) - 0.5) * 2.4, smoothstep(0.15, 0.7, wet));
-  for (const place of SETTLED) h = lerp(place.height, h, smoothstep(place.radius, place.radius * 2.6, Math.hypot(x - place.x, z - place.z)));
-
-  if (x > 3500) {
-    const rise = smoothstep(3600, 5000, x);
-    const peaks = 190 + 640 * ridge(x / 820, z / 820, salt + 21) ** 1.4 + 240 * ridge(x / 250, z / 250, salt + 22) + 60 * ridge(x / 90, z / 90, salt + 23);
-    h += rise * peaks * lerp(0.2, 1, smoothstep(14, 460, Math.abs(z - passZ(Math.min(x, MINE_X + 20)))));
-    if (x > MINE_X + 6) h += smoothstep(MINE_X + 6, MINE_X + 60, x) * 90;
-  }
-  return h;
-}
-
-// ---- the waterfall: a cliff beside the river
-
-const FALLS = { z: -700, x: riverX(-700) - 46, drop: 24 };
-
-function cliff(x, z) {
-  const dx = FALLS.x - x;
-  const spread = Math.hypot(dx * 0.55, z - FALLS.z);
-  if (spread > 130) return 0;
-  return smoothstep(-3, 3, dx + (valueNoise(x / 7, z / 7, 9) - 0.5) * 5) * (1 - smoothstep(50, 130, spread)) * FALLS.drop;
-}
-
-/** Height of the bare land, without bridges. Water lies at 0. */
-function height(x, z) {
-  let h = inland(x, z);
-  const way = LAND.roads?.near(x, z);
-  if (way) h = lerp(way.y, h, smoothstep(way.road.half + 0.8, way.road.half + 24, way.gap));
-  for (const pad of LAND.pads) {
-    if (Math.abs(x - pad.x) > pad.radius * 2.2) continue;
-    const gap = Math.hypot(x - pad.x, z - pad.z);
-    if (gap < pad.radius * 2.2) h = lerp(pad.y, h, smoothstep(pad.radius, pad.radius * 2.2, gap));
-  }
-
-  // Every river lies in a valley.
-  const { sill, wideSill, other } = nearWater(x, z);
-  let valley = smoothstep(2 + 15 * wideSill, 150 + 15 * (wideSill - 1), sill);
-  if (other) valley *= smoothstep(2 + 15 * other.wide, 2 + 15 * other.wide + 145 * Math.min(1, other.wide * 1.2), other.gap);
-  h = lerp(1.5, h, valley) + cliff(x, z);
-  const ford = Math.min(...FORDS.map((f) => Math.abs(z - f)));
-  h = lerp(lerp(-0.3, -3, smoothstep(5, 12, ford)), h, smoothstep(9 * wideSill, 15 * wideSill, sill));
-  // Close to its spring you can wade through a stream.
-  if (other) h = lerp(lerp(-0.45, -2.6, smoothstep(0.36, 0.5, other.wide)), h, smoothstep(9 * other.wide, 15 * other.wide, other.gap));
-
-  // The stream that runs from the foot of the falls to the river.
-  if (x > FALLS.x + 1 && x < riverX(z) && Math.abs(z - FALLS.z) < 16) {
-    const pool = Math.hypot(x - FALLS.x - 9, z - FALLS.z) - 6;
-    h = lerp(-0.6, h, smoothstep(2.2, 6, Math.min(Math.abs(z - FALLS.z), Math.max(pool, 0))));
-  }
-
-  const { sea } = look(x, z).plan;
-  if (!sea) return h;
-  const coast = (0.5 - sea) * 400 + (fbm(x / 240, z / 240, 12, 2) - 0.5) * 300 * Math.min(1, sea * 5);
-  return lerp(-9, h, smoothstep(-130, 160, coast));
-}
-
-/** True in the open sea, and false in a river or a bog. */
-const isSea = (x, z) => look(x, z).plan.sea > 0.35 && height(x, z) < 0;
-
-/** Metres to the middle of the closest road, or Infinity if none is within about 40. */
-const roadDistance = (x, z) => LAND.roads?.near(x, z)?.gap ?? Infinity;
-
-/** Metres to the edge of the closest road; below 0 on it, Infinity if none is near. */
-function roadEdge(x, z) {
-  const way = LAND.roads?.near(x, z);
-  return way ? way.gap - way.road.half : Infinity;
-}
-
-function bridgeDeck(x, z) {
-  for (const bridge of BRIDGES) {
-    const [dx, dz] = [x - bridge.x, z - bridge.z];
-    if (Math.abs(dx) > bridge.halfLength + 3 || Math.abs(dz) > bridge.halfLength + 3) continue;
-    const { along, across } = alongCrossing(bridge, { x, z });
-    if (Math.abs(along) > bridge.halfLength || Math.abs(across) > bridge.halfWidth) continue;
-    return 1.3 + bridge.rise * (1 - (along / bridge.halfLength) ** 2);
-  }
-  return -Infinity;
-}
-
-/** The landing stages and the raft, wherever it is now. */
-function ferryDeck(x, z) {
-  if (Math.abs(z - FERRY.z) > STAGE.end || Math.abs(x - FERRY.x) > STAGE.end) return -Infinity;
-  const { along, across } = alongCrossing(FERRY, { x, z });
-  const out = Math.abs(along);
-  if (Math.abs(across) <= STAGE.halfWidth && out >= STAGE.tip && out <= STAGE.end) {
-    return lerp(STAGE.low, STAGE.high, clamp((out - STAGE.foot) / (STAGE.top - STAGE.foot), 0, 1));
-  }
-  return Math.abs(across) <= RAFT.halfWidth && Math.abs(along - RAFT.along) <= RAFT.halfLength + 0.01 ? RAFT.y : -Infinity;
-}
-
-const deck = (x, z) => Math.max(bridgeDeck(x, z), ferryDeck(x, z));
-
-/** Height that someone stands at. */
-const ground = (x, z) => Math.max(height(x, z), deck(x, z));
-/** True on a bridge, and on the ferry's stages and raft: nothing made of straw goes there. */
-const onBridge = (x, z) => deck(x, z) > -Infinity;
-
-/** True where the water is too deep to wade. */
-const deepWater = (x, z) => ground(x, z) < -0.7;
-
-/** Keeps a walker inside the world. Returns true if it had to. */
-function keepInside(p) {
-  const x = clamp(p.x, BOUNDS.west, BOUNDS.east);
-  const z = clamp(p.z, BOUNDS.north, BOUNDS.south);
-  const moved = x !== p.x || z !== p.z;
-  p.x = x;
-  p.z = z;
-  return moved;
-}
-
-// ---- world/places.js
-/** Named places. Most are put where they belong by src/world/country.js. */
-
-
-/** `yaw` is the way the front door looks. */
-const PLACES = [
-  { id: 'town', name: 'Puddlewick', x: TOWN.x, z: TOWN.z, radius: TOWN.radius, icon: 'huts',
-    text: 'Home. Twenty-seven chimneys, one well, and an opinion about everything.' },
-  { id: 'city', name: 'Lanthorn', x: CITY.x, z: CITY.z, radius: CITY.radius, icon: 'city',
-    text: 'The city. Four hundred lamps, three gates, and a queue at each of them.' },
-  { id: 'bridge', name: 'Sill Bridge', radius: 34, icon: 'bridge',
-    text: 'The quick dry way over the Sill. Straw riders do not like running water.' },
-  { id: 'ferry', name: 'Dabble Ferry', radius: 30, icon: 'ferry',
-    text: 'A raft, a rope, and no ferryman. You pull yourself across.' },
-  { id: 'cottage', name: 'Kettle Cottage', radius: 26, icon: 'hut',
-    text: "Brindle's place. One kettle, always on." },
-  { id: 'sitters', name: 'The Five Sitters', radius: 26, icon: 'stones',
-    text: 'Five rocks in a ring, leaning in as if one of them is telling a story.' },
-  { id: 'falls', name: 'Tattercurtain Falls', x: FALLS.x + 10, z: FALLS.z, radius: 44, icon: 'falls',
-    text: 'A stream that arrives all at once.' },
-  { id: 'creepwood', name: 'The Creepwood', x: CREEPWOOD.x, z: CREEPWOOD.z, radius: CREEPWOOD.radius * 0.8, icon: 'wood',
-    text: 'The trees here move when nobody is looking.' },
-  { id: 'camp', name: "Ha'penny Camp", radius: 22, icon: 'camp',
-    text: 'Three bandits, one pot, no manners, and a bridge they say is theirs.' },
-  { id: 'gate', name: 'Mickle Gate', radius: 34, icon: 'gate',
-    text: 'The only proper bridge over the Mickle, with a gate on it. Everybody comes through here. Everybody.' },
-  { id: 'goblins', name: 'Gnawbone Hollow', radius: 26, icon: 'camp',
-    text: 'Goblins. They sleep all day, and they do not sleep deeply.' },
-  { id: 'fallen', name: 'The Long Oak', radius: 26, icon: 'log',
-    text: 'The tree was taller than the river is wide. That was lucky for somebody.' },
-  { id: 'forge', name: 'Clinker Forge', radius: 28, icon: 'hut',
-    text: 'You can hear the hammer before you see the smoke.' },
-  { id: 'halfway', name: 'Halfway Hut', radius: 26, icon: 'hut',
-    text: 'The last lit window before the mountains.' },
-  { id: 'bench', name: 'Gull Bench', radius: 24, icon: 'bench',
-    text: 'The sea, and somewhere to sit and look at it.' },
-  { id: 'mine', name: "Tinker's Door", radius: 30, icon: 'mine',
-    text: 'A small copper door in a very large mountain. The keyhole is shaped like a moth.' },
-].map((place) => ({ x: 0, z: 0, yaw: 0, ...place }));
-
-const placeById = (id) => PLACES.find((p) => p.id === id);
-
-function placeAt(x, z) {
-  return PLACES.find((p) => Math.hypot(x - p.x, z - p.z) < p.radius) ?? null;
-}
-
-/** Moves a place. Everything that holds it sees the change. */
-function settle(id, { x, z, yaw = 0 }) {
-  Object.assign(placeById(id), { x, z, yaw });
-}
-
-/** A point near a place, as seen from its front door: metres to one side, and metres out. */
-function beside({ x, z, yaw }, side, out) {
-  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-  return { x: x + c * side + s * out, z: z - s * side + c * out };
-}
-
-/** Where your two friends wait for you, and where the ponies graze until then. */
-const WAITING = [{ name: 'brindle', x: 0, z: 0, yaw: 0 }, { name: 'fig', x: 0, z: 0, yaw: 0 }];
-const PADDOCK = { x: 0, z: 0 };
-/** Where trolls sleep. Nothing grows this close to one. */
-const DENS = [];
-const DEN_CLEARING = 6;
-
-/** Your house: a round hut with a door gap that faces the well. */
-const HOME = { x: -17, z: 12, radius: 3.5, wall: 1.5, door: Math.atan2(17, -12) };
-/** Beside your bed, which stands at (-1.9, -1.3) in the house model. */
-const BED = {
-  x: HOME.x + Math.cos(HOME.door) * -1.9 + Math.sin(HOME.door) * -1.3,
-  z: HOME.z - Math.sin(HOME.door) * -1.9 + Math.cos(HOME.door) * -1.3,
-};
-
-/** Other huts in town: x, z, model, size. They face the well. */
-const TOWN_HUTS = [
-  [-30, -8, 1, 1.05], [-17, -27, 2, 1], [8, -33, 0, 1.15], [33, -22, 1, 0.95],
-  [31, 21, 2, 1.1], [7, 33, 0, 1], [-22, 36, 1, 0.9], [-44, 14, 2, 1], [3, 53, 1, 0.85], [48, 8, 0, 0.9],
-  [-53, -14, 0, 0.95], [-40, -40, 2, 1.05], [-22, -52, 1, 0.9], [14, -58, 2, 1], [36, -48, 0, 0.9], [58, -24, 2, 1.05], [68, 12, 1, 1], [54, 32, 2, 0.9],
-  [34, 50, 0, 1.05], [12, 66, 2, 0.95], [-28, 62, 0, 1], [-50, 42, 1, 1.05], [-70, 18, 0, 0.9], [-72, -18, 1, 1], [3, 80, 0, 0.8], [18, -80, 1, 0.85],
-];
-const LAMPS = [[-8, 6], [9, -9], [21, 5], [-6, 24], [-20, -15], [40, -6], [-10, -46], [64, -8], [-58, 8], [-15, 68], [24, 36], [-38, -24]];
-
 // ---- world/cover.js
 /** Thickets: undergrowth tall enough to hide in. Also pure functions of position. */
 
@@ -2461,6 +2968,7 @@ const open = PLACES.filter((p) => !['creepwood', 'town', 'city'].includes(p.id))
 
 /** How thick the undergrowth is, from 0 to 1. It lines the roads and fills woods and bogs. */
 function thicket(x, z) {
+  if (underground(x)) return 0;
   if ([TOWN, CITY].some((place) => Math.hypot(x - place.x, z - place.z) < place.radius + TRIMMED) || riverGap(x, z) < 20) return 0;
   if (LAND.farms?.tilled(x, z)) return LAND.farms.ripe(x, z) ? STANDING_WHEAT : 0;
   const road = roadEdge(x, z);
@@ -2515,252 +3023,15 @@ const GOING = {
 
 /** From 0 to 1. @param {'foot'|'pony'|'rider'} how */
 function going(x, z, how) {
+  if (underground(x)) return 1;
+  // Snow holds everybody back, path or no path.
+  const firm = 1 - 0.35 * snowAt(height(x, z));
   const path = smoothstep(-0.5, 1.5, roadEdge(x, z));
-  if (!path || onBridge(x, z)) return 1;
+  if (!path || onBridge(x, z)) return firm;
   const slow = GOING[how];
   const held = lerp(1, slow.thicket, smoothstep(0.3, 0.6, thicket(x, z))) * lerp(1, slow.woods, woodland(x, z)) * lerp(1, slow.bog, smoothstep(0.2, 0.7, bog(x, z)));
-  return lerp(1, held, path);
+  return firm * lerp(1, held, path);
 }
-
-// ---- world/city.js
-/** Lanthorn, the city: where its wall, gates, streets, houses and everything between them stand. */
-
-
-/** Streets run from the square to three gates, and one goes round in a ring. Headings from the middle. */
-const GATE_HEADINGS = { south: 0, east: TAU / 4, west: -TAU / 4 };
-const CITY_SQUARE = 24;
-const RING_STREET = 62;
-const OUTSIDE = CITY.radius + 34;
-
-const fromMiddle = (heading, far) => ({ x: CITY.x + Math.sin(heading) * far, z: CITY.z + Math.cos(heading) * far });
-
-/** Where the road outside a gate begins. */
-const cityGate = (way) => fromMiddle(GATE_HEADINGS[way], OUTSIDE);
-
-const CITY_STREETS = [
-  ...Object.values(GATE_HEADINGS).map((heading) => ({ size: 'big', points: [CITY_SQUARE - 4, 60, 95, OUTSIDE].map((far) => fromMiddle(heading, far)) })),
-  { size: 'small', points: Array.from({ length: 33 }, (_, i) => fromMiddle((i / 32) * TAU, RING_STREET)) },
-];
-
-/** The wall, in straight pieces. At each gate two of them are left out. `gate` is half the way through. */
-const CITY_WALL = { x: CITY.x, z: CITY.z, radius: 121, thick: 2.4, pieces: 96, gate: 3.1, gateTower: { side: 6.2, radius: 3.1 } };
-const GATE_YAWS = Object.values(GATE_HEADINGS);
-const TOWER_EVERY = TAU / 12;
-
-/** The mapmaker's house, on the north side of the square. You can go in. */
-const MAP_HOUSE = { ...fromMiddle(TAU / 2, 35), radius: 4.6, door: 0 };
-/** In that house, metres to the side of its middle and toward the door: where she stands, and what is in the way. */
-const MAP_ROOM = { maker: [1.75, -1.2], table: [[-1, -1.1], [-0.2, -1.1], [0.5, -1.1]], stove: [-2.6, -2.6], globe: [-3, 0.9], racks: [[0.9, -3.7], [2, -3.3], [3.3, -1.6]] };
-
-/** What stands on the ground, and the top of the chimney. Shapes are in src/world/citymodels.js. */
-const HOUSE_KINDS = {
-  cityNarrow: { wide: 5.4, deep: 6.6, chimney: [1.9, 11.9, -1.6] },
-  cityTwin: { wide: 10.4, deep: 6.4, chimney: [0, 10.4, -1.2] },
-  cityCorner: { wide: 7.2, deep: 6.6, chimney: [-2.3, 9.8, -1.4] },
-  cityShop: { wide: 7.4, deep: 6.4, chimney: [2.6, 10.3, -1.3] },
-  cityStone: { wide: 6.2, deep: 7, chimney: [-2, 11.6, -1.5] },
-  cityInn: { wide: 11.4, deep: 7, chimney: [3.9, 11.6, -1.6] },
-};
-/** Colours over a whole house, so that two of a kind still differ. */
-const WASHES = [[1, 1, 1], [1, 0.92, 0.84], [0.88, 0.93, 0.98], [0.93, 0.97, 0.86], [1, 0.88, 0.88], [0.86, 0.85, 0.92], [1, 0.97, 0.8]];
-
-const EIGHTH = TAU / 8;
-/** Half the room that a big street and a lane leave between the houses. */
-const STREET_ROOM = 4.7;
-const LANE_ROOM = 2.3;
-/**
- * Rows of houses, one list for each eighth of the circle, beginning at the south gate and going
- * east. `far` is the line that their fronts stand on, and `out` the way their doors look.
- */
-const CITY_ROWS = [
-  { far: 29.6, out: -1, eighths: [['cityCorner', 'cityNarrow'], ['cityInn'], ['cityStone', 'cityShop'], ['cityNarrow', 'cityCorner'], ['cityShop', 'cityNarrow'], ['cityNarrow', 'cityStone'], ['cityCorner', 'cityShop'], ['cityNarrow', 'cityCorner']] },
-  { far: 56.6, out: 1, eighths: [['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityNarrow', 'cityStone', 'cityCorner'], ['cityTwin', 'cityCorner'], ['cityStone', 'cityTwin'], ['cityCorner', 'cityNarrow', 'cityStone'], ['cityTwin', 'cityCorner'], ['cityNarrow', 'cityTwin']] },
-  { far: 64.6, out: -1, eighths: [['cityStone', 'cityTwin', 'cityNarrow'], ['cityTwin', 'cityNarrow', 'cityCorner'], ['cityCorner', 'cityTwin', 'cityStone'], ['cityNarrow', 'cityTwin', 'cityShop'], ['cityTwin', 'cityStone', 'cityCorner'], ['cityStone', 'cityNarrow', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityTwin'], ['cityCorner', 'cityTwin', 'cityStone']] },
-];
-/** Houses along the streets to the gates, from the ring street outward, on both sides. */
-const GATE_ROWS = [['cityNarrow', 'cityShop', 'cityStone'], ['cityTwin', 'cityNarrow'], ['cityCorner', 'cityTwin'], ['cityStone', 'cityNarrow', 'cityCorner'], ['cityShop', 'cityTwin'], ['cityNarrow', 'cityCorner', 'cityNarrow']];
-const GATE_ROW = { from: 77, to: 110 };
-
-const turnedFrom = ({ x, z, yaw }, side, out) => ({ x: x + Math.cos(yaw) * side + Math.sin(yaw) * out, z: z - Math.sin(yaw) * side + Math.cos(yaw) * out });
-
-/** How much room is free around a point of a house's own plan: below 0 inside. */
-function gapToHouse({ x, z, yaw, wide, deep }, spot) {
-  const [dx, dz] = [spot.x - x, spot.z - z];
-  const side = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) - wide / 2;
-  const out = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) - deep / 2;
-  return Math.max(side, out) < 0 ? Math.max(side, out) : Math.hypot(Math.max(side, 0), Math.max(out, 0));
-}
-
-/** Everything that stands in the city. It is the same in every country. */
-class CityPlan {
-  houses = [];
-  /** Low walls between two houses: `long` metres from end to end. */
-  yards = [];
-  lamps = [];
-  /** Trees, barrels, carts and so on: `{model, x, z, yaw, size, solid}`. */
-  things = [];
-  rng = createRng(77);
-
-  constructor() {
-    CITY_ROWS.forEach((row) => row.eighths.forEach((kinds, i) => this.#arc(row, kinds, i)));
-    GATE_ROWS.forEach((kinds, i) => this.#alongStreet(GATE_YAWS[Math.floor(i / 2)], i % 2 ? 1 : -1, kinds));
-    this.inn = this.houses.find(({ kind }) => kind === 'cityInn');
-    this.#square();
-    this.#streetLamps();
-    this.#yardThings();
-  }
-
-  #build(kind, x, z, yaw) {
-    const { rng } = this;
-    const last = this.houses.at(-1);
-    let wash = Math.floor(rng.next() * WASHES.length);
-    if (wash === last?.wash) wash = (wash + 1) % WASHES.length;
-    this.houses.push({ kind, x, z, yaw, ...HOUSE_KINDS[kind], wash, tint: WASHES[wash], tall: rng.range(0.94, 1.14), lean: [rng.range(-0.014, 0.022), rng.range(-0.026, 0.026)], smokes: rng.chance(0.14) });
-  }
-
-  /** Houses side by side round a part of the circle, with the same gap between all of them. */
-  #arc({ far, out }, kinds, eighth) {
-    const inner = Math.min(far, far - out * 6.6);
-    const room = (edge) => {
-      const at = edge % 8;
-      if (at === 4) return far < 40 ? MAP_HOUSE.radius + 1.3 : 0.5;
-      return [0, 2, 6].includes(at) ? STREET_ROOM : LANE_ROOM;
-    };
-    const from = eighth * EIGHTH + Math.asin(room(eighth) / inner);
-    const to = (eighth + 1) * EIGHTH - Math.asin(room(eighth + 1) / inner);
-    const shares = kinds.map((kind) => 2 * Math.atan(HOUSE_KINDS[kind].wide / 2 / inner));
-    const gap = (to - from - shares.reduce((a, b) => a + b, 0)) / Math.max(kinds.length - 1, 1);
-    let heading = kinds.length > 1 ? from : from + gap / 2;
-    kinds.forEach((kind, i) => {
-      const at = heading + shares[i] / 2;
-      const back = far - out * (HOUSE_KINDS[kind].deep / 2 + this.rng.next() * 0.5);
-      const { x, z } = fromMiddle(at, back);
-      this.#build(kind, x, z, out > 0 ? at : at + TAU / 2);
-      // A long wall goes round the bend in short pieces.
-      const line = far - out * 1.2;
-      const pieces = i && gap * line > 1.5 ? Math.ceil((gap * line) / 5) : 0;
-      for (let k = 0; k < pieces; k++) {
-        const bend = heading - (gap * (k + 0.5)) / pieces;
-        this.yards.push({ ...fromMiddle(bend, line), yaw: bend, long: (gap * line) / pieces });
-      }
-      heading += shares[i] + gap;
-    });
-  }
-
-  #alongStreet(heading, side, kinds) {
-    const total = kinds.reduce((sum, kind) => sum + HOUSE_KINDS[kind].wide, 0);
-    const gap = (GATE_ROW.to - GATE_ROW.from - total) / kinds.length;
-    let far = GATE_ROW.from;
-    kinds.forEach((kind, i) => {
-      const { wide, deep } = HOUSE_KINDS[kind];
-      const yaw = heading - side * (TAU / 4);
-      const spot = (along, aside) => turnedFrom({ ...CITY, yaw: heading }, side * aside, along);
-      const { x, z } = spot(far + wide / 2, STREET_ROOM + deep / 2 + this.rng.next() * 0.5);
-      this.#build(kind, x, z, yaw);
-      if (i && gap > 1.6) this.yards.push({ ...spot(far - gap / 2, STREET_ROOM + 1.2), yaw, long: gap - 0.3 });
-      far += wide + gap;
-    });
-  }
-
-  #thing(model, { x, z }, yaw, solid = 0, size = 1) {
-    this.things.push({ model, x, z, yaw, solid, size });
-  }
-
-  #square() {
-    const on = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
-    const facing = (degrees) => (degrees * TAU) / 360 + TAU / 2;
-    this.#thing('cityFountain', on(180, 15), 0, 2.2);
-    [[38, 17, 0], [64, 18.5, 1], [-38, 17, 2], [-64, 18.5, 0], [122, 18, 2], [-122, 18, 1]].forEach(([at, far, goods]) => {
-      const stall = { ...on(at, far), yaw: facing(at) };
-      this.#thing(['cityFruitStall', 'cityClothStall', 'cityCheeseStall'][goods], stall, stall.yaw);
-      for (const side of [-1, 0, 1]) this.things.push({ model: null, ...turnedFrom(stall, side, 0), solid: 0.7 });
-    });
-    this.#thing('cityBoard', on(15, 25), 0, 0.5);
-    for (const at of [104, -104, 153, -153]) this.#thing('cityTree', on(at, 23.5), at, 0.4, 0.85);
-    for (const at of [166, -166]) this.#thing('cityBench', on(at, 20), facing(at), 0.7);
-    for (const at of [22, 52, 78, 113, 142, -22, -52, -78, -113, -142]) this.lamps.push(on(at, 26));
-    this.#thing('cityCart', on(51, 21), 2.2, 1.1);
-  }
-
-  #streetLamps() {
-    GATE_YAWS.forEach((heading, street) => {
-      [34, 47, 71, 83, 95, 107].forEach((far, i) => this.#lamp(turnedFrom({ ...CITY, yaw: heading }, (i + street) % 2 ? 3.7 : -3.7, far)));
-    });
-    for (let i = 0; i < 16; i++) this.#lamp(fromMiddle(((i + 0.5) / 16) * TAU, i % 2 ? 57.3 : 63.8));
-    for (const eighth of [1, 3, 5, 7]) this.#lamp(fromMiddle(eighth * EIGHTH + 0.02, 78));
-  }
-
-  #lamp(spot) {
-    const inTheWay = this.houses.some((house) => {
-      const step = turnedFrom(house, 0, house.deep / 2 + 1);
-      return gapToHouse(house, spot) < 0.35 || Math.hypot(step.x - spot.x, step.z - spot.z) < 1.5;
-    });
-    if (!inTheWay) this.lamps.push(spot);
-  }
-
-  /** True if nothing stands within `room` metres, and no street or lane runs there. */
-  #isOpen(spot, room) {
-    const [dx, dz] = [spot.x - CITY.x, spot.z - CITY.z];
-    const far = Math.hypot(dx, dz);
-    if (far < 38 || (far > 54 && far < 68) || far > CITY_WALL.radius - 2 - room) return false;
-    for (let eighth = 0; eighth < 8; eighth++) {
-      const along = dx * Math.sin(eighth * EIGHTH) + dz * Math.cos(eighth * EIGHTH);
-      const aside = Math.abs(dx * Math.cos(eighth * EIGHTH) - dz * Math.sin(eighth * EIGHTH));
-      if (along > 0 && aside < room + (eighth % 2 || eighth === 4 ? 1.6 : 4.5)) return false;
-    }
-    return this.houses.every((house) => gapToHouse(house, spot) > room) && Math.hypot(spot.x - MAP_HOUSE.x, spot.z - MAP_HOUSE.z) > MAP_HOUSE.radius + room
-      && this.things.every((thing) => Math.hypot(thing.x - spot.x, thing.z - spot.z) > room + (thing.room ?? thing.solid));
-  }
-
-  /** Gardens behind the houses, and the green under the wall. */
-  #yardThings() {
-    const { rng } = this;
-    const sow = (model, many, room, solid, size, range = [38, 118]) => {
-      for (let tries = 0, left = many; tries < 400 && left; tries++) {
-        const heading = rng.next() * TAU;
-        const spot = fromMiddle(heading, Math.sqrt(rng.range(range[0] ** 2, range[1] ** 2)));
-        if (!this.#isOpen(spot, room)) continue;
-        this.things.push({ model, ...spot, yaw: heading + (rng.chance(0.5) ? 0 : TAU / 4), solid, size: size * rng.range(0.85, 1.15), room });
-        left--;
-      }
-    };
-    sow('cityWashing', 7, 3.2, 0, 1);
-    sow('cityPump', 3, 2.2, 0.6, 1, [78, 112]);
-    sow('cityTree', 9, 2.4, 0.4, 0.9, [38, 50]);
-    sow('cityTree', 30, 3.2, 0.45, 1.15, [76, 118]);
-    sow('cityGarden', 14, 2.9, 0, 1, [76, 118]);
-    sow('cityCart', 3, 2.2, 1.1, 1, [76, 114]);
-    // Barrels and crates stand against the houses.
-    for (const house of this.houses) {
-      if (!rng.chance(0.32)) continue;
-      const spot = turnedFrom(house, (rng.chance(0.5) ? 1 : -1) * (house.wide / 2 - 0.7), house.deep / 2 + 0.55);
-      if (this.lamps.every((lamp) => Math.hypot(lamp.x - spot.x, lamp.z - spot.z) > 1.3)) this.#thing('cityBarrels', spot, house.yaw + rng.range(-0.3, 0.3), 0.55, rng.range(0.85, 1.1));
-    }
-  }
-}
-
-const CITY_PLAN = new CityPlan();
-
-/** Towers on the wall, between the gates. */
-const WALL_TOWERS = Array.from({ length: 12 }, (_, i) => i * TOWER_EVERY).filter((_, i) => ![0, 3, 9].includes(i)).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
-/** Straight pieces of the wall. */
-const WALL_PIECES = Array.from({ length: CITY_WALL.pieces }, (_, i) => ((i + 0.5) / CITY_WALL.pieces) * TAU)
-  .filter((heading) => GATE_YAWS.every((gate) => Math.cos(heading - gate) < Math.cos(TAU / CITY_WALL.pieces))).map((heading) => ({ ...fromMiddle(heading, CITY_WALL.radius), yaw: heading }));
-const CITY_GATES = GATE_YAWS.map((yaw) => ({ ...fromMiddle(yaw, CITY_WALL.radius), yaw }));
-
-/** In front of the door of the inn. */
-const INN_DOOR = { ...turnedFrom(CITY_PLAN.inn, 0, CITY_PLAN.inn.deep / 2 + 1.1), yaw: CITY_PLAN.inn.yaw };
-
-/** Cobbles lie round the houses and along the streets. Under the wall it is green. The land shader has the same numbers. */
-function isPaved(x, z) {
-  const [dx, dz] = [x - CITY.x, z - CITY.z];
-  return Math.hypot(dx, dz) < 77 || (Math.abs(dx) < 12 && dz > 0) || Math.abs(dz) < 12;
-}
-
-/** A point in the city, by compass: degrees from south by way of east, and metres from the middle. */
-const inCity = (degrees, far) => fromMiddle((degrees * TAU) / 360, far);
-/** A point in the mapmaker's house. */
-const inMapHouse = ([side, out]) => turnedFrom({ ...MAP_HOUSE, yaw: MAP_HOUSE.door }, side, out);
 
 // ---- world/walls.js
 /** Round walls that stop you, except where they have a gap: two houses you can enter, and the city. */
@@ -2981,6 +3252,8 @@ const RUN_SECONDS = 120;
 const RECOVER_SECONDS = 300;
 /** Worn out, you walk until this much breath is back. */
 const SECOND_WIND = 0.04;
+/** The steepest rock you can climb, in metres up per metre along, on foot and on a pony. */
+const CLIMBS = { foot: 1.35, pony: 0.75 };
 const GRAVITY = 15;
 const JUMP = 5.6;
 const CRUMB = 0.25;
@@ -3181,7 +3454,8 @@ class Party {
     if (step < 0.0001) return true;
     const ahead = 0.6 / step;
     const [x, z] = [this.hero.x + (next.x - this.hero.x) * ahead, this.hero.z + (next.z - this.hero.z) * ahead];
-    return ground(x, z) - ground(this.hero.x, this.hero.z) < 1.05;
+    const rise = ground(x, z) - ground(this.hero.x, this.hero.z);
+    return rise < 1.05 && (rise <= 0.01 || !tooSteep(next.x, next.z, CLIMBS[this.riding ? 'pony' : 'foot']));
   }
 
   #pushOut(next) {
@@ -3274,7 +3548,7 @@ class Party {
 
   /** True where the ponies refuse to go. */
   poniesRefuse() {
-    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1;
+    return creep(this.hero.x, this.hero.z) > 0.2 || roomGap(this.hero) < 1 || underground(this.hero.x);
   }
 }
 
@@ -5219,6 +5493,17 @@ function bearings(from) {
   };
 }
 
+/** What somebody on the road says about the way to the copper door, from where you stand. */
+function mineWay({ x, z, heading }) {
+  const door = placeById('mine');
+  const off = door.z - z;
+  if (x > door.x + 200) return 'The copper door? That is back on the other side of all this rock.';
+  if (Math.abs(off) < 230) return 'The copper door? You are on the right road. East till the rock stops you, then look for a crack in it. It is not where you would look.';
+  const north = off < 0;
+  const turn = heading === 'east' ? `Turn ${north ? 'left' : 'right'}` : heading === 'west' ? `Turn ${north ? 'right' : 'left'}` : 'Go on';
+  return `The copper door? Not this way. ${turn} at the next fork, and get ${Math.abs(off) > 900 ? 'a good deal ' : ''}further ${north ? 'north' : 'south'}.`;
+}
+
 /** True if somebody could say this now. */
 function isFitting(script, context) {
   const about = script.about ?? script.learn?.[0];
@@ -6027,9 +6312,9 @@ class Goblins {
    * @param {{peace:string|null, hoard:object}} kept what `pack` gave. `peace` is how you came to terms:
    *   'traded' or 'beaten'. `hoard` is what they have of yours.
    */
-  constructor(solidsNear, { peace = null, hoard = {} } = {}) {
-    Object.assign(this, { solidsNear, peace, hoard: { ...hoard } });
-    this.camp = placeById('goblins');
+  constructor(solidsNear, { peace = null, hoard = {} } = {}, campId = 'goblins') {
+    Object.assign(this, { solidsNear, peace, campId, hoard: { ...hoard } });
+    this.camp = placeById(campId);
     this.gang = Array.from({ length: GOBLIN_COUNT }, (_, i) => {
       const seat = { ...beside(this.camp, Math.sin((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1, Math.cos((i / GOBLIN_COUNT) * TAU + 0.5) * 2.1) };
       return { seat, look: i % 2 ? 'goblinB' : 'goblinA', size: 0.92 + (i % 3) * 0.08, stride: i, swing: 0 };
@@ -8011,7 +8296,7 @@ const ON_SMALL_ROAD = 0.3;
 const TURNS_OFF = 0.3;
 /** They turn back before the forest is this deep, and this far from camps and from the gate where riders wait. */
 const TOO_DEEP = 0.4;
-const SHUNNED = { camp: 110, goblins: 110, gate: 190 };
+const SHUNNED = { camp: 110, goblins: 110, gapcamp: 110, gate: 190 };
 /** From one road's end to the beginning of the next, such as across a village square. */
 const SQUARE_ACROSS = 32;
 /** They stop for you at this distance and wait so many seconds. Later they stop again. */
@@ -8213,6 +8498,11 @@ class Travellers {
     if (!one.greeted) {
       one.greeted = true;
       return say({ lines: met ? tale.again : tale.hello });
+    }
+    // Out toward the mountains, everybody has a view on the way to the door.
+    if (!context.knows('mine') && !heard.has(`way:${one.id}`) && context.x > 900) {
+      heard.add(`way:${one.id}`);
+      return say({ lines: [[one.id, mineWay(context)]] });
     }
     const untold = tale.stories.map((story, i) => ({ story, key: `road:${one.id}:${i}` })).filter(({ story, key }) => !heard.has(key) && isFitting(story, context));
     const pick = untold.find(({ story }) => isNews(story, context)) ?? untold[0];
@@ -8479,6 +8769,10 @@ const bearing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 /** True where undergrowth hides a wolf from you. */
 const covered = (from, to) => [0.03, 0.2, 0.4].some((t) => inThicket(lerp(from.x, to.x, t), lerp(from.z, to.z, t)));
 const turnTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const snowy = (x, z) => snowAt(height(x, z));
+/** Deep forest, or the snow up in the mountains, which is theirs too. */
+const wolfCountry = (x, z) => Math.max(deepWood(x, z), snowy(x, z) * 0.95);
+const inCover = (x, z) => woodland(x, z) > WOODS_EDGE || snowy(x, z) > 0.4;
 
 class Wolves {
   /** quiet, calling, hunting, leaving */
@@ -8563,12 +8857,12 @@ class Wolves {
     if (this.idle < 0) {
       this.idle = IDLE_HOWL[time] * (0.5 + Math.random());
       const far = around(hero, Math.random() * TAU, 260 + Math.random() * 160);
-      if (!sense.trouble && deepWood(far.x, far.z) > 0.45) {
+      if (!sense.trouble && wolfCountry(far.x, far.z) > 0.45) {
         this.#howl(far, hero, news);
         news.heard = !sense.safe && Math.random() < 0.4;
       }
     }
-    const depth = (deepWood(hero.x, hero.z) - SHALLOW) / (1 - SHALLOW);
+    const depth = (wolfCountry(hero.x, hero.z) - SHALLOW) / (1 - SHALLOW);
     if (depth <= 0 || this.rest > 0 || sense.safe || sense.trouble || Math.random() > (dt * depth) / PACK_EVERY[time]) return;
     const many = sense.night || depth > 0.6 ? (Math.random() < 0.3 + depth * 0.4 ? 4 : 3) : 2;
     Object.assign(this, { mood: 'calling', timer: WARNING_SECONDS, many, from: Math.random() * TAU });
@@ -8589,7 +8883,7 @@ class Wolves {
 
   #gather(dt, hero, sense) {
     this.timer -= dt;
-    const gone = sense.safe || sense.trouble || deepWood(hero.x, hero.z) < SHALLOW * 0.6;
+    const gone = sense.safe || sense.trouble || wolfCountry(hero.x, hero.z) < SHALLOW * 0.6;
     const lair = !gone && this.timer < 0 ? this.#lair(hero) : null;
     if (lair) this.#arrive(lair, hero);
     else if (gone || this.timer < -5) Object.assign(this, { mood: 'quiet', rest: PACK_REST / 2 });
@@ -8598,7 +8892,7 @@ class Wolves {
   /** The best hidden spot among the trees, roughly where the howl came from. */
   #lair(hero) {
     return Array.from({ length: 14 }, () => around(hero, this.from + (Math.random() - 0.5) * 3, 50 + Math.random() * 12))
-      .filter((at) => this.#allows(at.x, at.z) && woodland(at.x, at.z) > 0.3 && !waterBetween(at, hero))
+      .filter((at) => this.#allows(at.x, at.z) && inCover(at.x, at.z) && !waterBetween(at, hero))
       .sort((a, b) => screen(b, hero) - screen(a, hero))[0];
   }
 
@@ -8622,7 +8916,7 @@ class Wolves {
   #hunt(dt, hero, sense, news) {
     const byFire = sense.fires.some((fire) => distance(fire, hero) < FIRE_PEACE);
     this.nerve = clamp(this.nerve + this.#courage(hero, sense, byFire) * dt, 0, 1);
-    this.open = woodland(hero.x, hero.z) < WOODS_EDGE ? this.open + dt : 0;
+    this.open = inCover(hero.x, hero.z) ? 0 : this.open + dt;
     this.stay -= dt;
     this.wait -= dt;
     this.mutter -= dt;
@@ -8733,7 +9027,7 @@ class Wolves {
 
   /** Where a wolf will step. One that flees also crosses open land. */
   #allows(x, z, fleeing = false) {
-    return ground(x, z) > 0.1 && !onBridge(x, z) && creep(x, z) < 0.1 && (fleeing || woodland(x, z) > WOODS_EDGE)
+    return ground(x, z) > 0.1 && !onBridge(x, z) && creep(x, z) < 0.1 && (fleeing || inCover(x, z))
       && this.fires.every((fire) => Math.hypot(x - fire.x, z - fire.z) > FIRE_PEACE);
   }
 
@@ -9054,7 +9348,7 @@ class Dialogue {
 
 /** Title and pause menus, with settings that are remembered. */
 class Menus {
-  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings }) {
+  constructor({ input, settings, onNew, onContinue, onResume, onQuit, onSettings, spots, onTest }) {
     Object.assign(this, { input });
     $('#new').addEventListener('click', () => {
       // A new journey replaces the saved one, so ask for a second click.
@@ -9063,6 +9357,17 @@ class Menus {
       else $('#new').textContent = START_OVER;
     });
     $('#continue').addEventListener('click', onContinue);
+    const testing = (open) => {
+      $('#testing').hidden = !open;
+      $('#title').hidden = open;
+    };
+    $('#test').addEventListener('click', () => testing(true));
+    $('#test-back').addEventListener('click', () => testing(false));
+    $('#testing .spots').replaceChildren(...spots.map(({ id, label }) => {
+      const button = element('button', label);
+      button.addEventListener('click', () => onTest(id, { map: $('#test-map').checked, night: $('#test-night').checked }));
+      return button;
+    }));
     $('#resume').addEventListener('click', onResume);
     $('#home').addEventListener('click', onQuit);
     for (const id of ['volume', 'detail', 'pixels']) {
@@ -9077,6 +9382,7 @@ class Menus {
   }
 
   title(visible, canContinue = false) {
+    $('#testing').hidden = true;
     $('#title').hidden = !visible;
     $('#continue').hidden = !canContinue;
     $('#new').textContent = canContinue ? 'Start over' : 'Set out';
@@ -9084,7 +9390,7 @@ class Menus {
 
   loading(text, ready) {
     $('#loading').textContent = text;
-    for (const id of ['new', 'continue']) $(`#${id}`).disabled = !ready;
+    for (const id of ['new', 'continue', 'test']) $(`#${id}`).disabled = !ready;
   }
 
   pause(visible) {
@@ -9118,7 +9424,7 @@ class Menus {
 
 
 /** The land that fits on the map. */
-const SHEET = { west: -2950, east: 5400, north: -4200, south: 2400 };
+const SHEET = { west: -2950, east: 6600, north: -4200, south: 6800 };
 const SQUARE = 50;
 const COLUMNS = (SHEET.east - SHEET.west) / SQUARE;
 const ROWS = (SHEET.south - SHEET.north) / SQUARE;
@@ -11710,7 +12016,7 @@ const SHELTERS = [[-8.5, -2.5], [-5.5, -8.5], [-7.5, 5]];
 const HEAP = [-1.5, 8.2];
 const LOOKOUT = [8.5, 4];
 
-const goblinHeap = () => beside(placeById('goblins'), ...HEAP);
+const goblinHeap = (camp = 'goblins') => beside(placeById(camp), ...HEAP);
 
 function pot() {
   const s = new Shape();
@@ -11775,15 +12081,15 @@ const HOLLOW_SHAPES = { goblinPot: pot(), goblinShelter: shelter(), goblinHeap: 
 const BUNDLE = new Shape().ball(0, 0.16, 0, 0.18, 0.16, 0.17, '#a5743c', { lump: 0.2, rows: 4, sides: 7 }).tube(0, 0.28, 0, 0.03, 0.09, 0.12, 5, '#c9b98a');
 
 /** @param {(name:string, x:number, z:number, yaw?:number, size?:number, solid?:number) => void} put @param {(x:number, z:number) => void} fire */
-function furnishHollow(put, fire) {
-  const hollow = placeById('goblins');
+function furnishHollow(put, fire, camp = 'goblins') {
+  const hollow = placeById(camp);
   fire(hollow.x, hollow.z);
   put('goblinPot', hollow.x, hollow.z, hollow.yaw, 1, 1);
   SHELTERS.forEach((spot, i) => {
     const { x, z } = beside(hollow, ...spot);
     put('goblinShelter', x, z, Math.atan2(hollow.x - x, hollow.z - z) + (i - 1) * 0.3, 1, 1.2);
   });
-  const heap = goblinHeap();
+  const heap = goblinHeap(camp);
   put('goblinHeap', heap.x, heap.z, hollow.yaw + 2.6, 1, 1.2);
   const pole = beside(hollow, ...LOOKOUT);
   put('goblinPole', pole.x, pole.z, hollow.yaw + 0.7, 1, 0.3);
@@ -11959,6 +12265,26 @@ function furnish(batches) {
   put('tent', camp.x + 1, camp.z + 5, 3.1, 1.1, 1.3);
 
   furnishHollow(put, fire);
+  furnishHollow(put, fire, 'gapcamp');
+
+  // Withy Cross, on both sides of the south road
+  const withy = placeById('withy');
+  for (const [dx, dz, kind, size] of [[-20, -22, 0, 1], [19, -25, 1, 0.95], [-27, 2, 2, 1.1], [26, -2, 0, 0.9], [-19, 25, 1, 1], [21, 22, 2, 1], [34, 24, 1, 0.85]]) {
+    hut(withy.x + dx, withy.z + dz, kind, size, Math.atan2(-dx, -dz));
+  }
+  put('well', withy.x + 10, withy.z + 2, 0.4, 0.9, 1.05);
+  for (const [dx, dz] of [[-4, -14], [4, 16], [-12, 6]]) {
+    put('lamp', withy.x + dx, withy.z + dz, dx, 1, 0.2);
+    light(withy.x + dx, withy.z + dz, 2.2, 11, LAMP_LIGHT);
+  }
+  const goatherd = placeById('goatherd');
+  hut(goatherd.x, goatherd.z, 2, 0.9, goatherd.yaw);
+
+  // The caves: daylight at the way out, loose rocks, and the fall that stops you
+  put('mineDoor', CAVE_EXIT.x - 0.5, CAVE_EXIT.z, Math.PI / 2, 0.8);
+  light(CAVE_EXIT.x + 2, CAVE_EXIT.z, 2, 11, [0.7, 0.8, 1], false);
+  CAVE_ROCKS.forEach(({ x, z }, i) => put('sitter', x, z, i * 2.3, 0.35 + (i % 3) * 0.12, 0.5));
+  for (const [dx, dz, size] of [[-1, -1.2, 0.8], [0, 0.6, 1], [-0.4, 2, 0.6], [-2, 0.2, 0.4]]) put('sitter', CAVE_RUBBLE.x + dx, CAVE_RUBBLE.z + dz, dx * 3 + dz, size, 1.1);
 
   // Clinker Forge
   const forge = placeById('forge');
@@ -12538,7 +12864,8 @@ class Surveyor {
  *
  * Four roads leave Puddlewick. One goes north-west to the city. The main one crosses the
  * Sill and swings north and south on its way to the mountains, which lie behind a second
- * great river, the Mickle. There are only four ways over that one.
+ * great river, the Mickle. There are only four ways over that one. From beyond it, roads go
+ * on to the three ways through the mountains: the mine, the Cold Stair and the Gap.
  */
 
 
@@ -12565,12 +12892,11 @@ SPANS.bandits = SPANS.goblins = SPANS.gate;
 /** Streams narrower than this are waded, not bridged. */
 const WADED = 0.4;
 
-const mineAt = () => ({ x: MINE_X, z: passZ(MINE_X) });
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function createCountry(seed) {
   const rng = createRng(Math.imul(seed, 7919) + 13);
-  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [], pass: { z: rng.range(-420, 420), phase: rng.range(0, TAU) } });
+  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [] });
   BRIDGES.length = 1;
   spanRiver(BRIDGE, rng.range(-130, 130));
   spanRiver(FERRY, rng.range(500, 640));
@@ -12582,6 +12908,7 @@ function createCountry(seed) {
   layout.cityRoads(gates, home);
   const ways = layout.overMickle();
   const east = layout.towardMountains(ways);
+  Object.assign(east, layout.throughMountains(east));
   layout.tidy();
   LAND.roads = layout.roads;
 
@@ -12784,10 +13111,10 @@ class Layout {
     const turn = rng.chance(0.5) ? 1 : -1;
     const swing = [[1290, 260, 400], [1740, 200, 420], [2520, 240, 620], [3060, 260, 620]];
     const stops = swing.map(([x, least, most], i) => this.near(x + rng.range(-60, 60), turn * (i % 2 ? -1 : 1) * rng.range(least, most)));
-    const mouth = { x: 3580, z: passZ(3580) };
+    // The road to the mine stops short of the cleft.
+    const mouth = { x: CLEFT_MOUTH_X - 60, z: cleftZ(CLEFT_MOUTH_X - 60) };
     const main = [[first, stops[0]], [stops[0], stops[1]], [stops[1], gate.west], [gate.east, stops[2]], [stops[2], stops[3]], [stops[3], mouth]];
     for (const [from, to] of main) this.connect(from, to, 'big', ONWARD);
-    this.lay(Array.from({ length: 57 }, (_, i) => ({ x: lerp(mouth.x, MINE_X - 2, i / 56), z: passZ(lerp(mouth.x, MINE_X - 2, i / 56)) })), 'small');
 
     const [low, lowFar, lowLast] = [[1540, 800, 1050], [2520, 900, 1250], [2950, 750, 1150]].map(([x, a, b]) => this.near(x + rng.range(-70, 70), rng.range(a, b)));
     this.connect(ferryside, low, 'small');
@@ -12812,12 +13139,61 @@ class Layout {
       const from = rng.pick([...stops, low, lowFar, lowLast, high, highFar, highLast, moor]);
       this.connect(from, this.near(from.x + rng.range(-420, 420), from.z + rng.range(-420, 420), 120), 'small');
     }
-    return { stops, forge, main };
+    return { stops, forge, main, lowLast };
+  }
+
+  // ---- into and over the mountains
+
+  /** South through the forest to the Gap, over the Cold Stair, and down the far side of both. */
+  throughMountains({ lowLast }) {
+    const { rng } = this;
+    const spot = (x, z) => this.near(x + rng.range(-70, 70), z + rng.range(-70, 70), 90);
+    const withy = this.site(rng.range(2800, 2950), rng.range(4300, 4450));
+    const door = { x: withy.x, z: withy.z - 52 };
+    const [first, second, last] = [spot(2750, 2200), spot(3100, 3300), spot(3150, 5000)];
+    this.connect(lowLast, first, 'big');
+    this.connect(first, second, 'big');
+    this.connect(second, door, 'big');
+    this.lay([door, { x: withy.x, z: withy.z + 52 }], 'big');
+    this.connect({ x: withy.x, z: withy.z + 52 }, last, 'big');
+
+    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980);
+    const gapRoad = Array.from({ length: 50 }, (_, i) => lerp(ends[0], ends[1], i / 49)).map((x) => ({ x, z: gapZ(x) }));
+    this.lay(gapRoad, 'small');
+    const [west, east] = [gapRoad[0], gapRoad[gapRoad.length - 1]];
+    this.surveyor.link(west, east);
+    this.connect(last, west, 'big');
+
+    const stair = this.#climb(STAIR);
+    const [foot, down] = [stair[0], stair[stair.length - 1]];
+    this.surveyor.link(foot, down);
+    const goatherd = this.site(foot.x - 110, foot.z - 70);
+    this.approach(lowLast, goatherd, 12);
+    this.connect(beside(goatherd, 0, 52), foot, 'small');
+    this.connect(first, beside(goatherd, 0, 52), 'small');
+
+    const beyond = this.near(crest(DOOR_Z) + 1120, DOOR_Z, 120);
+    this.connect(east, down, 'small');
+    this.connect(down, beyond, 'small');
+    return { withy, goatherd, beyond };
+  }
+
+  /** A narrow path with its own heights, cut into the mountain. */
+  #climb(corners) {
+    const level = corners.map(({ x, z, y }) => ({ x, z, y: y ?? height(x, z) }));
+    const points = level.slice(1).flatMap((b, i) => {
+      const a = level[i];
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / SPACING);
+      return Array.from({ length: steps }, (_, k) => ({ x: lerp(a.x, b.x, k / steps), z: lerp(a.z, b.z, k / steps), y: lerp(a.y, b.y, k / steps) }));
+    });
+    points.push(level[level.length - 1]);
+    this.roads.add(points, 'small').shoulder = 11;
+    return points;
   }
 }
 
 /** Where people live, and what they built. */
-function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, gate, goblins }, { stops, forge }) {
+function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, gate, goblins }, { stops, forge, withy, goatherd, beyond }) {
   const pad = (at, radius) => LAND.pads.push({ x: at.x, z: at.z, radius, y: Math.max(3, height(at.x, at.z)) });
   const cottage = roadside(rng, bridge.east, first, 0.35, 0.9, 30);
   const halfway = roadside(rng, stops[2], stops[3], 0.3, 0.8, 18);
@@ -12826,11 +13202,16 @@ function settlePeople(rng, { bridge, first, sitters, bench }, { wood, bandits, g
   const hollow = { ...onCrossing(goblins.crossing, -LANDING.mickle - 12, 17), yaw: goblins.crossing.yaw };
   settle('bridge', BRIDGE);
   settle('ferry', onCrossing(FERRY, -FERRY.halfLength - 6));
-  settle('mine', mineAt());
+  settle('mine', { x: DOOR_X, z: DOOR_Z });
+  settle('beyond', beyond);
+  settle('gap', { x: crest(GAP_Z), z: gapZ(crest(GAP_Z)) });
+  settle('coldstair', STAIR[9]);
+  // The goblins of the Gap sit beside the only way through.
+  const gapCamp = { x: crest(GAP_Z) - 120, z: gapZ(crest(GAP_Z) - 120) + 26, yaw: Math.PI };
   settle('bench', bench);
   settle('gate', gate.crossing);
   settle('fallen', wood.crossing);
-  for (const [id, at, radius] of [['sitters', sitters, 11], ['forge', forge, 12], ['cottage', cottage, 12], ['camp', camp, 9], ['goblins', hollow, 13], ['halfway', halfway, 11]]) {
+  for (const [id, at, radius] of [['sitters', sitters, 11], ['forge', forge, 12], ['cottage', cottage, 12], ['camp', camp, 9], ['goblins', hollow, 13], ['halfway', halfway, 11], ['withy', withy, 46], ['goatherd', goatherd, 11], ['gapcamp', gapCamp, 13]]) {
     settle(id, at);
     pad(at, radius);
   }
@@ -12878,9 +13259,10 @@ function layFarms(rng) {
 /** Trolls sleep in the wild country, away from houses, and now and then close to a road. */
 function digDens(rng) {
   DENS.length = 0;
-  for (let i = 0; i < 900 && DENS.length < 7; i++) {
+  for (let i = 0; i < 1500 && DENS.length < 11; i++) {
     const den = { x: rng.range(700, 3450), z: rng.range(-3600, 2100), yaw: rng.range(0, TAU) };
     if (i % 3 === 0) Object.assign(den, { x: rng.range(-900, 500), z: rng.range(-3300, -1100) });
+    if (DENS.length >= 7) Object.assign(den, { x: rng.range(2500, 3450), z: rng.range(2400, 5200) });
     const { x, z } = den;
     const road = roadEdge(x, z);
     const fits = wilds(x, z) > 0.45 && road > 24 && (DENS.length % 2 || road < 44) && riverDistance(x, z) > 55 && creep(x, z) === 0 && !nearCreepwood(x, z) && bog(x, z) < 0.05
@@ -12912,7 +13294,7 @@ const waterside = (x, z) => 24 + 15 * (riverDistance(x, z) / Math.max(riverGap(x
 /** What the surveyor asks about a spot. */
 function surveyed(x, z) {
   const y = height(x, z);
-  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z);
+  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < FOOT - 150 && Math.abs(z - gapZ(x)) > 90);
   // A little whim, so that no road is quite the shortest.
   const whim = valueNoise(x / 190, z / 190, LAND.salt + 61) * 1.6;
   return { y, toil: blocked ? Infinity : 1 + whim + bog(x, z) * 14 + woodland(x, z) * 1.2 };
@@ -14163,9 +14545,11 @@ const pickFrom = (list, roll) => list[Math.min(list.length - 1, Math.floor(roll 
 
 function growCell(cx, cz) {
   const items = [];
-  growSites(cx, cz, items);
-  growThicket(cx, cz, items);
-  growFields(cx, cz, CELL, items);
+  if (!underground(cx * CELL)) {
+    growSites(cx, cz, items);
+    growThicket(cx, cz, items);
+    growFields(cx, cz, CELL, items);
+  }
   const plots = Array.from({ length: PLOTS * PLOTS }, () => []);
   const loose = new Map();
   for (const item of items) {
@@ -14368,6 +14752,7 @@ const isTrampled = (x, z) => Math.hypot(x - placeById('goblins').x, z - placeByI
 function growPatch(px, pz) {
   const rng = createRng(Math.floor(hash2(px, pz, LAND.salt + 91) * 4294967295));
   const out = [];
+  if (underground(px * PATCH)) return out;
   for (let i = 0; i < PATCH_SITES; i++) {
     const x = (px + rng.next()) * PATCH;
     const z = (pz + rng.next()) * PATCH;
@@ -14556,7 +14941,7 @@ class Terrain {
         low = Math.min(low, y);
         high = Math.max(high, y);
         floats.set([x * step, y, z * step], at * 4);
-        bytes.set([woodland(wx, wz) * 255, wilds(wx, wz) * 255, creep(wx, wz) * 255, bog(wx, wz) * 255], at * 16 + 12);
+        bytes.set(underground(wx) ? [0, 255, 255, 0] : [woodland(wx, wz) * 255, wilds(wx, wz) * 255, creep(wx, wz) * 255, bog(wx, wz) * 255], at * 16 + 12);
       }
     }
     const drop = size * 0.05;
@@ -14628,7 +15013,11 @@ const TALES = {
   map: ['The Country, by Hearsay', 'Ottoline Quire has drawn all of it and been to none of it. She gave us her good copy.'],
   trolls: ['A Boulder That Snores', 'Trolls sleep by day and walk by night. This one had moss on it, and opinions about cheese.'],
   goblins: ['Twelve Hands', 'The goblins of Gnawbone Hollow took an interest in our bags.'],
-  mine: ['A Moth-Shaped Keyhole', 'We found the copper door. It was warm, and it was locked.'],
+  mine: ['A Moth-Shaped Keyhole', 'We found the copper door, and the necklace opened it.'],
+  caves: ['Under the Mountain', 'We went in by torchlight. Two caves, and a fall of rock.'],
+  withy: ['Seven Roofs', 'There is a town in the middle of the southern forest, and it has bread.'],
+  stair: ['Snow and Teeth', 'We went up the Cold Stair, where the ponies would not look down.'],
+  gap: ['The Low Way', 'We went round by the Gap, where the mountains sit down.'],
 };
 const EYE_HEIGHT = 0.85;
 /** How far the camera stays above the ground. */
@@ -14647,6 +15036,10 @@ const LONG_TRIP = 1100;
 const HUNCH = { off: 190, far: 270 };
 /** Where the ponies graze when everyone is at home. */
 const HOME_PADDOCK = { x: 20, z: 78 };
+/** How the camera treats a cave: like a small room. */
+const CAVERN = { radius: 3.6 };
+/** Seconds one torch burns. */
+const TORCH_SECONDS = 180;
 /** Until your friends have joined you, ponies further away than this are not worth calling. */
 const PONIES_APART = 60;
 const SWING_TIME = 0.5;
@@ -14702,6 +15095,7 @@ class Game {
       input: this.input, settings: this.settings,
       onNew: () => this.begin(null), onContinue: () => this.begin(loadJourney()),
       onResume: () => this.#setMode('play'), onQuit: () => this.#quit(),
+      spots: TEST_SPOTS, onTest: (id, options) => this.test(id, options),
       onSettings: (change) => this.#applySettings(change),
     });
     this.#reset();
@@ -14740,7 +15134,8 @@ class Game {
     return true;
   }
 
-  begin(journey) {
+  /** `quiet` leaves out the opening talk. */
+  begin(journey, quiet = false) {
     this.sound.start();
     this.sound.setVolume(this.settings.volume);
     this.#reset();
@@ -14749,19 +15144,47 @@ class Game {
     this.hud.show(true);
     this.#setMode('play');
     this.hintsUntil = this.time + 45;
-    if (!journey) this.#say(INTRO);
+    if (!journey && !quiet) this.#say(INTRO);
+  }
+
+  /** A journey from the Test menu: everyone together at one spot. It is never saved. */
+  test(id, { map, night }) {
+    this.begin(null, true);
+    this.testing = true;
+    const { party, bag } = this;
+    Object.assign(this.story.flags, { together: true, swords: true, wheel: true, ate: true });
+    for (const { name } of WAITING) {
+      party.join(name, { x: HOME.x, z: HOME.z, yaw: 0 });
+      bag.unpack(name);
+    }
+    for (const [item, many] of [['apple', 4], ['bread', 4], ['cheese', 3], ['wood', 6]]) bag.add(item, many);
+    this.clock = new Clock(night ? 23 : 11);
+    const { at, look } = TEST_SPOTS.find((spot) => spot.id === id).go();
+    const yaw = Math.atan2(look.x - at.x, look.z - at.z);
+    const mine = placeById('mine');
+    const graze = underground(at.x) ? { x: mine.x - 8, z: mine.z } : { x: at.x - Math.sin(yaw) * 5, z: at.z - Math.cos(yaw) * 5 };
+    party.herd.settle(graze);
+    party.moveTo(at.x, at.z, yaw);
+    this.camera.yaw = yaw + Math.PI;
+    this.wake = underground(at.x) ? graze : { x: at.x, z: at.z };
+    if (!map) return;
+    this.map.study();
+    this.#learn(PLACES.map((place) => place.id));
   }
 
   save() {
-    if (this.mode === 'title') return;
+    if (this.mode === 'title' || this.testing) return;
     const { hero } = this.party;
+    // From the caves you come back to the door.
+    const mine = placeById('mine');
+    const { x, z } = underground(hero.x) ? { x: mine.x - 3, z: mine.z } : hero;
     saveJourney({
-      seed: this.seed, edition: EDITION, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
+      seed: this.seed, edition: EDITION, x, z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
       tales: this.story.tales, map: this.map.pack(), ferry: this.ferry.pack(), mickle: this.mickle.pack(),
-      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(),
+      bandits: this.bandits.mood === 'friendly', trolls: this.trolls.pack(), goblins: this.goblins.pack(), gapGoblins: this.gapGoblins.pack(),
     });
   }
 
@@ -14790,6 +15213,13 @@ class Game {
     const lamps = this.fixtures.lights.filter((l) => (!l.night || night > 0.3) && Math.hypot(l.x - hero.x, l.z - hero.z) < 90)
       .map((l) => ({ ...l, color: l.color.map((c) => c * (l.night ? night : 1) * (1 + Math.sin(this.time * 9 + l.x) * 0.04)) }));
 
+    if (this.torch > 0) {
+      const flicker = 1 + Math.sin(this.time * 13) * 0.07;
+      const [x, z] = [hero.x + Math.sin(hero.yaw + 0.9) * 0.45, hero.z + Math.cos(hero.yaw + 0.9) * 0.45];
+      lamps.unshift({ x, y: hero.y + 2.2, z, reach: 17, color: [2.5, 1.5, 0.65].map((c) => c * flicker) });
+      renderer.dots.add(x, hero.y + 1.5, z, 0.12 * flicker, 1, 0.65, 0.2);
+    }
+
     const indoors = this.mode === 'title' ? null : roomAt(hero);
     for (const room of ROOMS) if (room !== indoors) batches[room.roof].add(placed(room.x, ground(room.x, room.z), room.z, room.door));
     if (this.mode !== 'title') {
@@ -14809,6 +15239,7 @@ class Game {
     this.grubkins.draw(batches);
     this.trolls.draw(batches, hero);
     this.goblins.draw(batches, hero);
+    this.gapGoblins.draw(batches, hero);
     this.wolves.draw(batches, renderer.dots, hero, night);
     if (this.camp) this.#drawCamp(lamps);
     necklace.draw(renderer.dots, hero, this.time);
@@ -14817,7 +15248,9 @@ class Game {
     drawMotes(renderer.dots, hero, this.time, night, { chimneys: this.fixtures.chimneys, fires: this.#fires() });
 
     this.hud.follow(this.#headOf(this.hud.speaker));
-    const sky = skyAt(hour);
+    const dark = underground(hero.x);
+    const black = [0, 0, 0];
+    const sky = dark ? { ...skyAt(12), uSunColor: black, uZenith: black, uFogColor: black, uFogSun: black, uSky: [0.035, 0.035, 0.055], uBounce: [0.025, 0.022, 0.02], uFog: 1 / 90, uNight: 0, uGlow: 0.5 } : skyAt(hour);
     renderer.draw({ eye: this.#eye(), forward: this.look }, sky, {
       terrain: this.terrain, focus: [hero.x, hero.y + 1, hero.z], feet: [hero.x, hero.y, hero.z], lamps, time: this.time,
       mist: this.creepwood.gloom * 0.016 + this.creepwood.dread * 0.05,
@@ -14828,12 +15261,17 @@ class Game {
 
   /** The fight that goes on now, whoever it is with. */
   get skirmish() {
-    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.trolls.skirmish;
+    return this.bandits.skirmish ?? this.goblins.skirmish ?? this.gapGoblins.skirmish ?? this.trolls.skirmish;
+  }
+
+  /** The two lots of goblins. */
+  get bands() {
+    return [this.goblins, this.gapGoblins];
   }
 
   /** True while somebody is after you who could be right behind you. Threshers and wolves have rules of their own. */
   get hunted() {
-    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.goblins.hunting || this.trolls.hunting;
+    return ['chasing', 'fighting'].includes(this.bandits.mood) || this.bands.some((band) => band.hunting) || this.trolls.hunting;
   }
 
   // ---- one step of play
@@ -14850,6 +15288,12 @@ class Game {
       const hours = clock.update(dt);
       this.weariness.update(hours);
       this.hunger.update(hours, clock.hour);
+    }
+    /** In the caves nothing from outside can reach you. */
+    const below = underground(hero.x);
+    if (this.torch > 0) {
+      this.torch -= dt;
+      if (this.torch <= 0) this.#remark('torchOut');
     }
     if (free && input.wasPressed('swing')) this.#swing();
     const wasUp = !hero.grounded;
@@ -14874,11 +15318,11 @@ class Game {
       this.#remark('ponies');
     }
     necklace.update(dt);
-    this.map.reveal(hero.x, hero.z);
-    if (!held) this.#dangers(dt);
+    if (!below) this.map.reveal(hero.x, hero.z);
+    if (!held && !below) this.#dangers(dt);
     this.#passers(dt);
-    if (!held) this.#wade(dt);
-    if (!held) this.#atRivers(dt);
+    if (!held && !below) this.#wade(dt);
+    if (!held && !below) this.#atRivers(dt);
     this.#places();
     this.#offer(free && !talking);
     if (!held && !talking) this.#mutter(dt);
@@ -14903,7 +15347,7 @@ class Game {
     const safe = this.#isSafe();
     const sense = { night: clock.isNight, hidden: necklace.worn, beckons: necklace.beckons, betrays: necklace.betrays, pace: hero.pace, riding: this.party.riding, safe };
     const rode = this.threshers.update(dt, hero, sense);
-    this.chased = rode.chasing || this.trolls.hunting || this.goblins.hunting;
+    this.chased = rode.chasing || this.trolls.hunting || this.bands.some((band) => band.hunting);
     this.fear = damp(this.fear, rode.chasing ? 0.45 : this.trolls.hunting ? 0.25 : this.wolves.threat * 0.5, 2, dt);
     this.#hear(rode, safe);
     if (rode.watched) this.#remark('watched');
@@ -14945,7 +15389,7 @@ class Game {
     }
     Object.assign(sense, { thicket: inThicket(hero.x, hero.z), vigour: this.weariness.vigour * this.hunger.vigour });
     this.#meetTrolls(dt, { ...sense, now: clock.day * 24 + clock.hour });
-    this.#meetGoblins(dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
+    for (const band of this.bands) this.#meetGoblins(band, dt, { ...sense, things: this.bag.things, bites: this.bag.bites, fires: this.camp?.lit ? [this.camp] : [] });
     const trouble = rode.chasing || this.creepwood.mood !== 'quiet' || this.hunted;
     this.#meetWolves(dt, { ...sense, trouble: trouble || this.threshers.nearest(hero) < 90 });
     this.calmFor = trouble || this.grubkins.bother(hero) || this.wolves.near ? 0 : this.calmFor + dt;
@@ -14973,13 +15417,13 @@ class Game {
     }
   }
 
-  #meetGoblins(dt, sense) {
-    const { goblins, bag, party: { hero } } = this;
+  #meetGoblins(goblins, dt, sense) {
+    const { bag, party: { hero } } = this;
     const news = goblins.update(dt, hero, sense);
     this.#cries(news.cries);
     if (news.remark) this.#remark(news.remark);
     if (goblins.hunting) this.#tell('goblins');
-    if (news.hail) this.#greetGoblins();
+    if (news.hail) this.#greetGoblins(goblins);
     if (news.stole) {
       bag.take(news.stole);
       this.sound.pick();
@@ -14995,9 +15439,8 @@ class Game {
     if (news.won) this.#remark('goblinsBeaten');
   }
 
-  async #greetGoblins() {
-    const { goblins } = this;
-    const effect = await this.#say(SCENES.goblins, goblins.camp);
+  async #greetGoblins(goblins) {
+    const effect = await this.#say(SCENES[goblins === this.goblins ? 'goblins' : 'gapGoblins'], goblins.camp);
     if (effect === 'tradeGoblins' && this.bag.share(GOBLIN_PRICE)) {
       goblins.befriend('traded');
       this.#remark('goblinsTraded');
@@ -15009,8 +15452,8 @@ class Game {
   }
 
   /** What they stole lies on the heap. */
-  #takeBack() {
-    if (this.goblins.takeBack((item, many) => this.bag.add(item, many))) {
+  #takeBack(goblins) {
+    if (goblins.takeBack((item, many) => this.bag.add(item, many))) {
       this.sound.pick();
       this.#remark('tookBack');
     } else this.#remark('full');
@@ -15147,7 +15590,7 @@ class Game {
 
   /** F: a blow with your sword, if you have one. */
   #swing() {
-    const { bandits, goblins, trolls, party } = this;
+    const { bandits, trolls, party } = this;
     if (!this.story.flags.swords) {
       this.#remark('noSword');
       return;
@@ -15157,9 +15600,11 @@ class Game {
     this.sound.swish();
     if (bandits.mood === 'chasing' && bandits.gang.some((one) => distance(one, party.hero) < 5)) this.#fight(bandits);
     // Goblins stand and fight only when four swords come at them.
-    if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
-    else goblins.startle(party.hero);
-    goblins.rouse(party.hero);
+    for (const goblins of this.bands) {
+      if (goblins.mood === 'chasing' && party.friends.length === FRIENDS.length && goblins.gang.some((one) => distance(one, party.hero) < 6)) this.#fight(goblins);
+      else goblins.startle(party.hero);
+      goblins.rouse(party.hero);
+    }
     trolls.rouse(party.hero);
     const troll = trolls.foe(party.hero);
     if (troll) {
@@ -15215,7 +15660,7 @@ class Game {
   #endChases() {
     this.bandits.calm();
     this.trolls.scatter();
-    this.goblins.scatter();
+    for (const band of this.bands) band.scatter();
   }
 
   #recover(dt) {
@@ -15248,11 +15693,13 @@ class Game {
     for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
     if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable, this.creepwood.marrable));
     if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly, this.bandits.camp));
-    const { trolls, goblins } = this;
+    const { trolls } = this;
     const beggar = this.bag.count('cheese') ? trolls.beggar(hero) : null;
     if (beggar) options.push({ gap: 0, label: 'Give the troll some cheese', run: () => this.#feedTroll(beggar) });
-    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded'], goblins.camp));
-    if (goblins.lenient && goblins.loot) offer(goblinHeap(), 3, 'Take back your things', () => this.#takeBack());
+    for (const goblins of this.bands) {
+      if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded'], goblins.camp));
+      if (goblins.lenient && goblins.loot) offer(goblinHeap(goblins.campId), 3, 'Take back your things', () => this.#takeBack(goblins));
+    }
     const way = this.ferry.offer(hero);
     if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
     if (way === 'haul') offer(hero, 1, 'Haul the ferry over', () => {
@@ -15263,10 +15710,14 @@ class Game {
     offer(BED, 1.7, 'Sleep until morning', () => this.#sleep('Your own bed.'));
     offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
-    offer(mine, 6, 'Try the copper door', async () => {
-      await this.#say(SCENES.mine, mine);
-      this.#tell('mine');
-    });
+    const open = this.story.flags.doorOpen;
+    offer(mine, 6, open ? 'Go into the mine' : 'Try the copper door', () => this.#openDoor());
+    if (underground(hero.x)) {
+      offer(CAVE_EXIT, 4.5, 'Go back outside', () => this.#goThrough({ x: mine.x - 3, z: mine.z, yaw: -TAU / 4 }, 'Out into the air.'));
+      offer(CAVE_RUBBLE, 4.5, 'Look at the fallen rock', () => this.#say(SCENES.rubble));
+    }
+    if (this.torch <= 0 && this.bag.count('wood') && (underground(hero.x) || distance(mine, hero) < 14)) options.push({ gap: 0.98, label: 'Light a torch (1 wood)', run: () => this.#lightTorch() });
+    offer(beside(placeById('withy'), -9, -15), 3.5, 'Sleep in the loft', () => this.#sleep('Straw, a blanket, and a ladder between you and the forest.'));
     offer(placeById('sitters'), 6, 'Sleep among the Sitters', () => this.#sleep('Five rocks keep watch.'));
     offer(placeById('bench'), 3, 'Sit and look at the sea', () => this.#say(FRIEND_TALK.find((t) => t.id === 'bench')));
     const { camp, bag } = this;
@@ -15287,6 +15738,44 @@ class Game {
       if (idle) offer(friend, 3, 'Talk to your friends', () => this.#chat());
     }
     return options.sort((a, b) => a.gap - b.gap)[0] ?? null;
+  }
+
+  async #openDoor() {
+    const mine = placeById('mine');
+    if (!this.story.flags.doorOpen) {
+      this.talkingTo = null;
+      await this.#say(SCENES.mine, mine);
+      this.#tell('mine');
+      // Walk off in the middle of it, and the door stays shut.
+      if (this.dialogue.left) return;
+      this.story.flags.doorOpen = true;
+    }
+    await this.#goThrough(CAVE_ENTRY, 'Down into the dark.');
+    this.#tell('caves');
+    if (this.torch <= 0) this.#remark('noTorch');
+  }
+
+  /** In or out of the mine. */
+  async #goThrough({ x, z, yaw }, text) {
+    this.busy = true;
+    this.#putAway();
+    this.party.dismount();
+    this.#endChases();
+    this.threshers.scatter();
+    this.wolves.scatter();
+    await this.hud.fade(text);
+    this.party.moveTo(x, z, yaw);
+    this.camera.yaw = yaw + Math.PI;
+    await new Promise((done) => setTimeout(done, 900));
+    this.hud.clearFade();
+    this.busy = false;
+  }
+
+  #lightTorch() {
+    if (!this.bag.take('wood', 1)) return;
+    this.torch = TORCH_SECONDS;
+    this.sound.pick();
+    this.#remark('torch');
   }
 
   #shake(tree) {
@@ -15434,6 +15923,8 @@ class Game {
     for (const id of ids) this.story.heard.add(`place:${id}`);
     if (!fresh.length) return;
     this.map.learn(fresh);
+    // The goatherd draws the whole path for you.
+    if (fresh.includes('coldstair')) for (const { x, z } of LAND.roads.list.find((road) => road.shoulder).points) this.map.reveal(x, z, 45);
     this.sound.found();
     this.hud.remark(null, `New on your map: ${fresh.map((id) => placeById(id).name).join(', ')}.`);
   }
@@ -15465,9 +15956,9 @@ class Game {
   #context() {
     const { hero } = this.party;
     return {
-      ...bearings(hero), knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
+      ...bearings(hero), z: hero.z, heading: Math.sin(hero.yaw) > 0.7 ? 'east' : Math.sin(hero.yaw) < -0.7 ? 'west' : null, knows: (id) => this.#knows(id), heard: this.story.heard, hour: this.clock.hour, day: this.clock.day,
       present: (who) => this.#present(who), night: this.clock.isNight, apples: this.bag.count('apple'), meals: this.bag.meals, hearts: this.hearts, flags: this.story.flags, moths: this.necklace.moths,
-      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.goblins.hunting,
+      bites: this.bag.bites, four: this.party.friends.length === FRIENDS.length, troll: this.trolls.hunting, goblins: this.bands.some((band) => band.hunting),
       place: placeAt(hero.x, hero.z)?.id, wilds: wilds(hero.x, hero.z), bog: bog(hero.x, hero.z), deepWood: deepWood(hero.x, hero.z), x: hero.x, chased: this.chased, wolves: this.wolves.near,
     };
   }
@@ -15481,6 +15972,7 @@ class Game {
   #noRide() {
     const { party } = this;
     const { hero, herd } = party;
+    if (underground(hero.x)) return 'refuse';
     if (party.riding) return hero.grounded ? null : 'airborne';
     if (party.calling) return null;
     if (!this.story.flags.together && herd.gapTo(hero) > PONIES_APART) return 'apart';
@@ -15510,6 +16002,7 @@ class Game {
     const { hero } = this.party;
     if (this.calmFor < 4 || this.threshers.nearest(hero) < 160 || this.trolls.about(hero, 60)) return 'danger';
     if (distance(hero, CITY) < CITY.radius) return 'inCity';
+    if (underground(hero.x)) return 'indoors';
     if (hero.y < 0.6 || onBridge(hero.x, hero.z)) return 'wet';
     return roomGap(hero) < 1 ? 'indoors' : null;
   }
@@ -15671,24 +16164,28 @@ class Game {
       this.story.found.add(at.id);
       if (first || this.at !== undefined) this.hud.place(at.name, at.text);
       if (first && at.id !== 'town') this.sound.found();
-      if (at.id === 'city') this.#tell('city');
+      if (at.id === 'city' || at.id === 'withy' || at.id === 'gap') this.#tell(at.id);
+      if (at.id === 'coldstair') this.#tell('stair');
     }
     this.at = at?.id ?? null;
-    const edge = hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1;
+    const edge = !underground(hero.x) && (hero.x < BOUNDS.west + 1 || hero.x > BOUNDS.east - 1 || hero.z < BOUNDS.north + 1 || hero.z > BOUNDS.south - 1);
     if (edge && !this.atEdge) this.hud.remark('tansy', "The map stops here, and so do my feet. Let's turn round.");
     this.atEdge = edge;
   }
 
   #isSafe() {
     const { hero } = this.party;
-    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway'].includes(placeAt(hero.x, hero.z)?.id);
+    return ['town', 'city', 'cottage', 'forge', 'sitters', 'halfway', 'withy', 'goatherd'].includes(placeAt(hero.x, hero.z)?.id);
   }
 
   #folk() {
     const hermit = placeById('halfway');
     const forge = placeById('forge');
     const waiting = this.story.flags.together ? [] : WAITING.map((f) => ({ ...f, id: f.name, look: f.name, size: 1 }));
-    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
+    const all = [...waiting, ...VILLAGERS, ...NEIGHBOURS.filter((one) => 'x' in one), ...MOUNTAIN_FOLK.map((one) => {
+      const [id, side, south] = one.at;
+      return { ...one, x: placeById(id).x + side, z: placeById(id).z + south };
+    }), { ...HERMIT, ...beside(hermit, 2.6, 5.4), yaw: hermit.yaw + 1.4 }, { ...SMITH, ...beside(forge, 3.2, 6), yaw: forge.yaw + 3.5 }, ...this.citizens.out];
     return all.filter((f) => !(this.clock.isNight && ['orrin', 'sedge', 'dill'].includes(f.id)));
   }
 
@@ -15770,7 +16267,8 @@ class Game {
       this.hud.journal(this.story.found, this.story.tales.map((id) => TALES[id]), this.clock.day);
       const { hero, herd, riding } = this.party;
       const { together } = this.story.flags;
-      this.map.open({ hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
+      const mine = placeById('mine');
+      this.map.open({ hero: underground(hero.x) ? { ...hero, x: mine.x, z: mine.z } : hero, found: this.story.found, friendsWait: !together, ponies: !together ? PADDOCK : !riding && herd.gapTo(hero) > 12 ? herd.of('pell') : null, hunch: this.#smithHunch() });
     }
     document.querySelector('#bag').hidden = mode !== 'bag';
     if (mode === 'bag') this.#showBag();
@@ -15816,7 +16314,7 @@ class Game {
     this.dialogue.drop();
     this.#setMode('title');
     this.hud.show(false);
-    this.menus.title(true, true);
+    this.menus.title(true, Boolean(loadJourney()));
   }
 
   #reset() {
@@ -15833,6 +16331,9 @@ class Game {
     this.citizens = new Citizens();
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z));
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z));
+    this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), undefined, 'gapcamp');
+    this.torch = 0;
+    this.testing = false;
     this.farmhands = new Farmhands();
     this.travellers = new Travellers((x, z) => this.#solidsNear(x, z));
     this.village = new VillageLife((x, z) => this.#solidsNear(x, z));
@@ -15890,6 +16391,7 @@ class Game {
     this.bandits = new Bandits(journey.bandits);
     this.trolls = new Trolls((x, z) => this.#fixedNear(x, z), journey.trolls);
     this.goblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.goblins);
+    this.gapGoblins = new Goblins((x, z) => this.#fixedNear(x, z), journey.gapGoblins, 'gapcamp');
     this.party.moveTo(journey.x, journey.z, journey.yaw);
     if (journey.ponies) for (const pony of journey.ponies) this.party.herd.put(pony.owner, pony);
     else this.party.herd.settle(journey);
@@ -15930,17 +16432,31 @@ class Game {
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
       camera.yaw -= input.direction().x * 0.95 * dt;
     }
-    const indoors = this.mode === 'title' ? null : roomAt(hero);
-    const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;
+    const indoors = this.mode === 'title' ? null : roomAt(hero) ?? (underground(hero.x) ? CAVERN : null);
+    const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, indoors === CAVERN ? 0.45 : 0.78) : camera.pitch;
     const far = this.mode === 'title' ? 30 : (indoors ? indoors.radius + 3.1 : camera.far) + (this.party.riding ? 3.5 : 0);
-    const free = indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
+    const below = indoors === CAVERN;
+    // Between walls of rock it comes closer, and doesn't tip over to look down.
+    const hemmed = below || (inRange(hero.x, hero.z) && hero.y > 60);
+    const free = hemmed && this.mode !== 'title' ? this.#rockBehind(far, pitch) : indoors || this.mode === 'title' ? far : this.fixtures.city.roomBehind(hero, camera.yaw, pitch, far);
     camera.shown = damp(camera.shown, free, free < camera.shown ? 12 : 4, dt);
     // Close behind you it looks down over your head.
-    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' ? -1 : this.#riseBehind(free));
+    const tilt = Math.max(pitch, free < far ? 0.62 - free * 0.06 : -1, this.mode === 'title' || hemmed ? -1 : this.#riseBehind(free));
     camera.shownPitch = damp(camera.shownPitch ?? tilt, tilt, 5, dt);
     camera.height = damp(camera.height ?? hero.y, hero.y, 9, dt);
     const flat = Math.cos(camera.shownPitch);
     this.look = [-Math.sin(camera.yaw) * flat, -Math.sin(camera.shownPitch), -Math.cos(camera.yaw) * flat];
+  }
+
+  /** How far back the camera can go, in a cave or a gully, before it is in the rock. */
+  #rockBehind(far, pitch) {
+    const { camera, party: { hero } } = this;
+    for (let d = 1; d <= far; d += 0.5) {
+      const back = d * Math.cos(pitch);
+      const top = ground(hero.x + Math.sin(camera.yaw) * back, hero.z + Math.cos(camera.yaw) * back);
+      if (top > hero.y + EYE_HEIGHT + d * Math.sin(pitch) - 0.5) return Math.max(underground(hero.x) ? 3 : 4.5, d - 0.5);
+    }
+    return far;
   }
 
   /** How steeply the camera has to look down to see you over the ground behind you. */

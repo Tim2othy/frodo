@@ -50,7 +50,24 @@ the sketch.
 | The Mickle | about 2.1 km east, from north to south | The river you can't wade. Four ways over |
 | Halfway Hut | by the big road, about 2.5 km east | The last safe stop |
 | The Grindstones | from 3.6 km east | Mountains, visible from home |
-| Tinker's Door | 4.7 km east, at the end of a valley | A locked copper door. A placeholder for what comes next |
+| Tinker's Door | 4 km east and a little north, up a cleft | A copper door into the mine. The necklace opens it |
+
+### The mountains
+
+A crooked range from the north edge of the world to the south edge, with a wall of rock along
+its middle. Beyond it the land comes down again. The road to each way leads through the forest.
+
+- **The Gap**, far south, where the range sinks. The long way round: dense forest with wolves
+  and trolls, the town of Withy Cross halfway, and goblins in the pass. About four times as
+  far as going straight to the mountains.
+- **The Cold Stair**, over the top between the mine and the Gap. A narrow zigzag path into the
+  snow, where everyone is slower and wolves live. People speak of Bramwell the goatherd, and he
+  puts the path on your map.
+- **The mine**, slightly north of home. The entrance is hidden in a cleft. Travellers say
+  whether you are on the right road to it. Inside it is dark without a torch (one piece of
+  wood). So far there are two caves and a rock fall; it does not lead through yet.
+
+Nobody climbs steep rock, and ponies less than people.
 
 ### Rivers
 

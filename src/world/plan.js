@@ -9,7 +9,7 @@ import { lerp } from '../core/math.js';
 /** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
 export const SEED = 3;
 /** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-export const EDITION = 2;
+export const EDITION = 3;
 
 const MILE = 1609;
 const QUARTER = MILE / 4;
@@ -36,7 +36,20 @@ const SKETCH = [
   '~~~gwwggwgwFFwmbFm^^^',
   '~~~ggwwggwFFFFwmmm^^^',
   '~~~~ggwwgwwFFFwwmm^^^',
-];
+  '~~~~ggwwggFFFFFwwm^^^',
+  '~~~~ggwwgwFFFbFFwm^^^',
+  '~~~~ggwwwFFFFFFFww^^^',
+  '~~~~ggwwwFFFbFFFFw^^^',
+  '~~~~ggwwFFFFFFFFFF^^^',
+  '~~~~ggwwFFFFwwFFFF^^^',
+  '~~~~ggwwFFFgggwFFF^^^',
+  '~~~~ggwwFFFgggFFFF^^^',
+  '~~~~ggwwFFFFFFFFbF^^^',
+  '~~~~ggwwwFFFFFFFFm^^^',
+  '~~~~ggwwwFFFFFFFwm^^^',
+  '~~~~ggwwwwFFFFFwmm^^^',
+].map((row) => row + 'gg');
+/** East of the mountains the land goes on, and the last letters of each row count for it. */
 const PUDDLEWICK = { column: 7, row: 10 };
 
 /** From 0 to 1: how wooded, how wild, how wet, and how much sea. */
@@ -55,7 +68,7 @@ export const CITY_AT = milesFromHome({ north: 2, west: 1 });
  * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
  * from the north edge of the world to the south edge, roughly through these points.
  */
-export const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900]] };
+export const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2230, -3500], [2330, -2500], [2060, -1700], [2150, -900], [1990, -200], [2130, 500], [2020, 1200], [2170, 1900], [2090, 2900], [2210, 3900], [2080, 5000], [2260, 6000], [2150, 6900]] };
 /**
  * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
  * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.

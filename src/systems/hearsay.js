@@ -22,6 +22,17 @@ export function bearings(from) {
   };
 }
 
+/** What somebody on the road says about the way to the copper door, from where you stand. */
+export function mineWay({ x, z, heading }) {
+  const door = placeById('mine');
+  const off = door.z - z;
+  if (x > door.x + 200) return 'The copper door? That is back on the other side of all this rock.';
+  if (Math.abs(off) < 230) return 'The copper door? You are on the right road. East till the rock stops you, then look for a crack in it. It is not where you would look.';
+  const north = off < 0;
+  const turn = heading === 'east' ? `Turn ${north ? 'left' : 'right'}` : heading === 'west' ? `Turn ${north ? 'right' : 'left'}` : 'Go on';
+  return `The copper door? Not this way. ${turn} at the next fork, and get ${Math.abs(off) > 900 ? 'a good deal ' : ''}further ${north ? 'north' : 'south'}.`;
+}
+
 /** True if somebody could say this now. */
 export function isFitting(script, context) {
   const about = script.about ?? script.learn?.[0];

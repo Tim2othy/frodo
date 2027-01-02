@@ -30,6 +30,19 @@ export const TROUBLE_SCENES = {
       { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'It popped! The small one POPPED! Nobody stand where it was standing!']] },
     ],
   },
+  gapGoblins: {
+    lines: [
+      ['goblin', 'Halt! This is our mountain. Well, the gap in it. The gap is the good part.'],
+      ['pell', 'You cannot own a gap.'],
+      ['goblin', 'We found it with nobody in it. What is in the bags?'],
+    ],
+    choices: [
+      { label: 'Give them three things to eat', effect: 'tradeGoblins', when: (c) => c.bites >= 3, lines: [['goblin', 'Bread that has never been under a rock! Go through. Go through all you like.']] },
+      { label: 'Draw your swords', effect: 'fightGoblins', when: (c) => c.flags.swords && c.four, lines: [['goblin', 'Four sharp spoons! Nobody said four!']] },
+      { label: 'Run for it', effect: 'runFromGoblins', lines: [['goblin', 'Running in OUR gap!']] },
+      { label: 'Put on the necklace', effect: 'spookGoblins', lines: [['goblin', 'The mountain ate it! Leave, leave, it is hungry!']] },
+    ],
+  },
   goblinsTraded: { lines: [['goblin', 'The bread people! Cross, cross. Mind the third plank. We are using it for something.']] },
   goblinsBeaten: { lines: [['goblin', 'No sharp spoons, please. We are being good. Ask anybody. Ask Nib.'], ['pell', 'Which one is Nib?'], ['goblin', 'I am Nib. Nib says we are being good.']] },
 };
