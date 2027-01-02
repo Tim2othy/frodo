@@ -18,14 +18,18 @@ game. It needs no installation, no server and no internet connection.
 | Walk | Arrow keys or WASD |
 | Jump | Space |
 | Run | Double-tap forward, or hold Shift |
-| Talk, pick apples, sleep, choose | E or Enter |
+| Talk, pick apples, sleep | E or Enter |
+| Choose an answer | 1, 2, 3, or click |
 | Swing your sword, once you have one | F |
 | Everything else | Q, then point with the walking keys and let go |
 | Turn the camera | Drag the mouse |
 | Zoom | Mouse wheel |
 | Pause, settings, change keys | Esc |
 
-Q opens a ring of eight choices, and the game waits. You can also click one. Q or Esc closes it.
+Q opens a ring of eight choices. You can also click one. Q or Esc closes it.
+
+Only the pause menu stops the game. While you look at the map, the bag or the ring you stand
+still, and everybody else does not. You can walk on while people talk.
 
 | | | |
 | --- | --- | --- |

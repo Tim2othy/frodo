@@ -6,7 +6,7 @@
 
 import { TAU, lerp, smoothstep } from '../core/math.js';
 import { valueNoise } from '../core/rng.js';
-import { LineIndex, Queue, SPACING, alongPiece, evenly, rounded } from './lines.js';
+import { LineIndex, Queue, SPACING, alongPiece, evenly, meander, rounded } from './lines.js';
 import { MICKLE, STREAM_NAMES } from './plan.js';
 
 /** How far from its middle a river still shapes the land. */
@@ -25,7 +25,7 @@ export class Rivers {
   constructor({ west, east, north, south }) {
     this.bounds = { west, east, north, south };
     this.index = new LineIndex({ west, east, north: north - PAST_EDGE, south: south + PAST_EDGE }, RIVER_REACH);
-    /** @type {{name:string, points:{x,z,wide:number}[]}[]} from spring to mouth */
+    /** @type {{name:string, points:{x,z,wide:number}[], arm?:true}[]} from spring to mouth. An `arm` is a side channel. */
     this.list = [];
   }
 
@@ -36,15 +36,17 @@ export class Rivers {
     return river;
   }
 
-  /** The closest of these rivers: metres to its middle, and its width there. Null if none is near. */
+  /** The closest of these rivers, by its bank: metres to its middle, and its width there. Null if none is near. */
   near(x, z) {
     const pieces = this.index.at(x, z);
     if (!pieces) return null;
-    let [gap, wide, river, at] = [RIVER_REACH, 0, null, 0];
+    let [gap, wide, river, at, least] = [0, 0, null, 0, Infinity];
     for (const piece of pieces) {
       const t = alongPiece(piece, x, z);
       const off = Math.hypot(piece.a.x + piece.dx * t - x, piece.a.z + piece.dz * t - z);
-      if (off < gap) [gap, wide, river, at] = [off, lerp(piece.a.wide, piece.b.wide, t), piece.line, piece.i + t];
+      if (off > RIVER_REACH) continue;
+      const broad = lerp(piece.a.wide, piece.b.wide, t);
+      if (off / broad < least) [gap, wide, river, at, least] = [off, broad, piece.line, piece.i + t, off / broad];
     }
     return river && { gap, wide, river, at };
   }
@@ -52,8 +54,8 @@ export class Rivers {
 
 /** The Mickle, with bends of its own. */
 export function digMickle(rivers, rng) {
-  const bends = MICKLE.through.map(([x, z], i) => ({ x: x + (i && i < MICKLE.through.length - 1 ? rng.range(-120, 120) : 0), z }));
-  const points = winding(evenly(rounded(bends)), 75, 230, 5);
+  const bends = MICKLE.through.map(([x, z], i) => ({ x: x + (i && i < MICKLE.through.length - 1 ? rng.range(-70, 70) : 0), z }));
+  const points = evenly(meander(evenly(rounded(bends)), { far: 105, long: 560, seed: 5 }));
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 
@@ -87,7 +89,7 @@ export function digStreams(rivers, rng, { level, drain, keepOff }) {
     if (!way || way.length * DIG_CELL < STREAMS.least || way.length * DIG_CELL > STREAMS.most) continue;
     const line = way.map((i) => ({ x: middle(i)[0], z: middle(i)[1] }));
     line.push(ends[way[way.length - 1]]);
-    const points = winding(evenly(rounded(line)), 9, 90, tries);
+    const points = evenly(meander(evenly(rounded(line)), { far: 32, long: 250, seed: tries }));
     const last = points.length - 1;
     rivers.add(STREAM_NAMES[rivers.list.length - 1], points.map((point, i) => ({ ...point, wide: lerp(STREAM_WIDE.spring, STREAM_WIDE.mouth, smoothstep(0, 1, i / last)) })));
     // The next one keeps its distance.
@@ -128,16 +130,32 @@ function runDown(start, { toil, ends, columns, count }) {
   return null;
 }
 
-/** Lets a line swing from side to side, `far` metres at most. Its ends stay. */
-function winding(points, far, long, seed) {
-  const last = points.length - 1;
-  return points.map((point, i) => {
-    const [a, b] = [points[Math.max(0, i - 2)], points[Math.min(last, i + 2)]];
-    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    const calm = smoothstep(0, 12, Math.min(i, last - i));
-    const off = (valueNoise((i * SPACING) / long, seed, 78) * 2 - 1) * far * calm;
-    return { x: point.x - ((b.z - a.z) / length) * off, z: point.z + ((b.x - a.x) / length) * off };
-  });
+/**
+ * Side channels: a river splits round an island and comes together again. Most cut across a bend.
+ * @param {{x,z,wide:number}[]} points the river that splits
+ * @param {{name:string, many:number, thin:number, free:(x:number, z:number) => boolean}} how many
+ *   at most, how wide next to the river itself, and where there may be any
+ */
+export function splitRiver(rivers, rng, points, { name, many, thin, free }) {
+  const taken = [];
+  for (let tries = 0; tries < many * 60 && taken.length < many; tries++) {
+    const wide = points[0].wide;
+    const long = Math.round(rng.range(26, 48) * (0.55 + 0.5 * wide));
+    const from = Math.floor(rng.range(14, points.length - long - 14));
+    if (from < 14 || taken.some((other) => Math.abs(other - from) < long * 2)) continue;
+    const [a, b] = [points[from], points[from + long]];
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const aside = rng.pick([0, 0, -0.3, 0.3, 0.5, -0.5]);
+    const way = [0, 0.3, 0.7, 1].map((t) => ({ x: a.x + dx * t - dz * aside * Number(t % 1 > 0), z: a.z + dz * t + dx * aside * Number(t % 1 > 0) }));
+    const arm = evenly(meander(evenly(rounded(way)), { far: 16 * wide, long: 150, seed: tries, calm: 8 }));
+    if (arm.length < 14 || !arm.every(({ x, z }) => free(x, z))) continue;
+    // There has to be an island, and not a sandbank.
+    const island = arm.slice(Math.round(arm.length * 0.35), Math.round(arm.length * 0.65) + 1);
+    const nearby = points.slice(Math.max(0, from - 40), from + long + 40);
+    if (!island.every(({ x, z }) => nearby.every((p) => Math.hypot(p.x - x, p.z - z) > 26 + 30 * wide))) continue;
+    taken.push(from);
+    rivers.add(name, arm.map((point, i) => ({ ...point, wide: lerp(a.wide, b.wide, i / (arm.length - 1)) * thin }))).arm = true;
+  }
 }
 
 /**

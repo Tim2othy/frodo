@@ -47,7 +47,7 @@ import { TOOLS } from './actors/chores.js';
 import { NO_SHADOW, SCENERY, WARP, WEAPONS } from './world/models.js';
 import { drawMotes } from './world/motes.js';
 import { BED, HOME, PADDOCK, WAITING, beside, placeAt, placeById } from './world/places.js';
-import { SEED } from './world/plan.js';
+import { EDITION, SEED } from './world/plan.js';
 import { DECKS } from './world/raft.js';
 import { paintWater } from './world/rivers.js';
 import { Scatter } from './world/scatter.js';
@@ -200,7 +200,7 @@ export class Game {
     if (this.mode === 'title') return;
     const { hero } = this.party;
     saveJourney({
-      seed: this.seed, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
+      seed: this.seed, edition: EDITION, x: hero.x, z: hero.z, yaw: hero.yaw, hour: this.clock.hour, day: this.clock.day, hearts: this.hearts,
       pockets: this.bag.pockets, packs: this.bag.packs, saddle: this.bag.saddle, awake: this.weariness.awake, hunger: this.hunger, friends: this.party.friends.map((f) => f.name),
       ponies: this.party.herd.ponies.map(({ owner, x, z, yaw }) => ({ owner, x, z, yaw })),
       wake: this.wake, camp: this.camp?.pack() ?? null, flags: this.story.flags, found: [...this.story.found], heard: [...this.story.heard],
@@ -216,8 +216,8 @@ export class Game {
     this.scatter.update(party.hero.x, party.hero.z);
     this.fixtures.city.show(party.hero);
     this.#menuKeys(dt);
-    this.dialogue.update(dt, input);
-    if (this.mode === 'play') this.#play(dt);
+    if (this.mode === 'play') this.dialogue.update(dt, input, party.hero);
+    if (!['title', 'pause'].includes(this.mode)) this.#play(dt);
     if (this.mode === 'title') this.camera.yaw += dt * 0.03;
     this.hurtGlow = damp(this.hurtGlow, 0, 1.6, dt);
     this.#moveCamera(dt);
@@ -282,26 +282,29 @@ export class Game {
 
   // ---- one step of play
 
+  /** Only Esc stops time. Behind the map, the bag, the ring and every talk the game goes on. */
   #play(dt) {
     const { input, party, necklace, clock } = this;
     const { hero } = party;
     const talking = this.dialogue.open;
-    const held = talking || this.busy || this.creepwood.mood === 'caught';
+    const held = this.busy || this.creepwood.mood === 'caught';
+    /** Whether keys move you. With the map in your hands you stand still. */
+    const free = !held && this.mode === 'play';
     if (!held) {
       const hours = clock.update(dt);
       this.weariness.update(hours);
       this.hunger.update(hours, clock.hour);
-      if (input.wasPressed('swing')) this.#swing();
     }
+    if (free && input.wasPressed('swing')) this.#swing();
     const wasUp = !hero.grounded;
-    const jump = !held && input.wasPressed('jump');
+    const jump = free && input.wasPressed('jump');
     if (jump && hero.grounded) this.sound.jump();
     this.bag.ponies = party.riding || party.herd.gapTo(hero) < SADDLE_REACH;
     this.bag.friends = party.friends.length;
     if (!held) this.#camping(dt);
     this.#ferrying(dt);
     this.citizens.update(dt, hero, clock.isNight);
-    const way = held ? { x: 0, y: 0 } : input.direction();
+    const way = free ? input.direction() : { x: 0, y: 0 };
     const run = input.isHeld('run') || input.dashing;
     this.tread.update(run && Boolean(way.x || way.y), party.riding);
     party.update(dt, way, this.camera.yaw, { run, sneak: this.tread.soft, jump, vigour: this.weariness.vigour * this.hunger.vigour * this.mire.ease, recovery: this.hunger.recovery });
@@ -321,8 +324,8 @@ export class Game {
     if (!held) this.#wade(dt);
     if (!held) this.#atRivers(dt);
     this.#places();
-    this.#offer(held);
-    if (!held) this.#mutter(dt);
+    this.#offer(free && !talking);
+    if (!held && !talking) this.#mutter(dt);
     this.#recover(dt);
     this.tired = damp(this.tired, clamp(1 - hero.breath / TIRED, 0, 1), 3, dt);
     this.hungry = damp(this.hungry, this.hunger.edge, 1.5, dt);
@@ -356,7 +359,10 @@ export class Game {
 
     const wood = this.creepwood.update(dt, hero, this.look, story.flags.pruned);
     if (wood === 'closing') this.#say(SCENES.creepClosing);
-    if (wood === 'caught') this.hud.remark(null, 'The branches close.');
+    if (wood === 'caught') {
+      this.#putAway();
+      this.hud.remark(null, 'The branches close.');
+    }
 
     const robbed = this.bandits.update(dt, hero, necklace.worn);
     if (robbed === 'stop') this.#meetBandits();
@@ -435,7 +441,7 @@ export class Game {
 
   async #greetGoblins() {
     const { goblins } = this;
-    const effect = await this.#say(SCENES.goblins);
+    const effect = await this.#say(SCENES.goblins, goblins.camp);
     if (effect === 'tradeGoblins' && this.bag.share(GOBLIN_PRICE)) {
       goblins.befriend('traded');
       this.#remark('goblinsTraded');
@@ -516,7 +522,7 @@ export class Game {
   /** Rivers you can't wade, and the gate. */
   #atRivers(dt) {
     const { mickle, party: { hero }, story: { found } } = this;
-    const calm = !this.chased && this.calmFor >= 6;
+    const calm = !this.chased && this.calmFor >= 6 && !this.dialogue.open;
     const news = mickle.update(dt, hero, found, calm);
     if (news.creak) {
       this.sound.creak();
@@ -557,16 +563,16 @@ export class Game {
     this.party.dismount();
     hero.yaw = Math.atan2(marrable.x - hero.x, marrable.z - hero.z);
     this.camera.yaw = hero.yaw + Math.PI - 0.5;
-    await this.#say(SCENES.rescue);
+    await this.#say(SCENES.rescue, marrable);
   }
 
   async #meetBandits() {
-    const effect = await this.#say(SCENES.bandits);
+    const effect = await this.#say(SCENES.bandits, this.bandits.camp);
     this.#tell('bandits');
     if (effect === 'payToll' && this.bag.take('apple', 3)) {
       this.bandits.befriend();
     } else if (effect === 'payToll') {
-      await this.#say(SCENES.noApples);
+      await this.#say(SCENES.noApples, this.bandits.camp);
       this.bandits.chase();
     } else if (effect === 'fight') this.#fight(this.bandits);
     else if (effect === 'spookBandits') {
@@ -624,6 +630,7 @@ export class Game {
     this.hearts--;
     this.hurtGlow = 1;
     this.sound.hurt();
+    this.#putAway();
     if (this.hearts > 0) return true;
     this.bandits.calm();
     this.#wakeUp(ending);
@@ -632,6 +639,8 @@ export class Game {
 
   async #wakeUp(text) {
     this.busy = true;
+    this.dialogue.drop();
+    this.talkingTo = null;
     await this.hud.fade(`${text} You wake where you last slept.`);
     this.threshers.scatter();
     this.wolves.scatter();
@@ -666,8 +675,8 @@ export class Game {
 
   // ---- things to do
 
-  #offer(held) {
-    const option = held ? null : this.#nearestOption();
+  #offer(free) {
+    const option = free ? this.#nearestOption() : null;
     this.hud.prompt(this.input.label('interact'), option?.label);
     if (option && this.input.wasPressed('interact')) option.run();
   }
@@ -681,12 +690,12 @@ export class Game {
     };
     for (const villager of this.#everyone()) if (villager.talk) offer(villager, villager.reach ?? 2.4, `Talk to ${villager.called ?? villager.label ?? (['hermit', 'smith'].includes(villager.id) ? `the ${villager.id}` : villager.id[0].toUpperCase() + villager.id.slice(1))}`, () => this.#talkTo(villager));
     for (const post of SIGNPOSTS) offer(post, 2.3, 'Read the signpost', () => this.#readSign(post));
-    if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable));
-    if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly));
+    if (this.creepwood.marrable) offer(this.creepwood.marrable, 3.4, 'Talk to Marrable', () => this.#say(SCENES.marrable, this.creepwood.marrable));
+    if (this.bandits.mood === 'friendly') offer(this.bandits.camp, 5, "Talk to Ha'penny Joss", () => this.#say(SCENES.banditsFriendly, this.bandits.camp));
     const { trolls, goblins } = this;
     const beggar = this.bag.count('cheese') ? trolls.beggar(hero) : null;
     if (beggar) options.push({ gap: 0, label: 'Give the troll some cheese', run: () => this.#feedTroll(beggar) });
-    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded']));
+    if (goblins.host(hero)) offer(goblins.host(hero), 2.6, 'Talk to the goblins', () => this.#say(SCENES[goblins.peace === 'beaten' ? 'goblinsBeaten' : 'goblinsTraded'], goblins.camp));
     if (goblins.lenient && goblins.loot) offer(goblinHeap(), 3, 'Take back your things', () => this.#takeBack());
     const way = this.ferry.offer(hero);
     if (way === 'pull') offer(hero, 1, 'Pull the ferry across', () => this.ferry.pull());
@@ -699,7 +708,7 @@ export class Game {
     offer(INN_DOOR, 2, 'Sleep at the Singed Moth', () => this.#sleep('Clean sheets, and a street lamp that means well.'));
     const mine = placeById('mine');
     offer(mine, 6, 'Try the copper door', async () => {
-      await this.#say(SCENES.mine);
+      await this.#say(SCENES.mine, mine);
       this.#tell('mine');
     });
     offer(placeById('sitters'), 6, 'Sleep among the Sitters', () => this.#sleep('Five rocks keep watch.'));
@@ -709,7 +718,7 @@ export class Game {
       if (!camp.lit && bag.count('wood') >= FIREWOOD) offer(camp, 5, 'Light a fire', () => this.#lightFire());
       if (!this.wolves.near && !this.hunted) offer(camp, 4, camp.lit ? 'Sleep until morning' : 'Sleep in the cold', () => this.#sleep(camp.lit ? 'The fire burns low.' : 'No fire. It is a long night.', camp.comfort));
     }
-    if (!this.story.flags.together && !this.story.flags.fetched) offer(WAITING[0], 5, 'Talk to Brindle and Fig', () => this.#meetFriends());
+    if (!this.story.flags.together) offer(WAITING[0], 5, 'Talk to Brindle and Fig', () => this.#meetFriends());
     offer(placeById('cottage'), 4.4, "Sleep by Brindle's stove", () => this.#sleep('The kettle ticks as it cools.'));
     for (const tree of this.scatter.near(hero.x, hero.z, 3)) {
       if (this.picked.get(tree.id) === this.clock.day) continue;
@@ -803,8 +812,7 @@ export class Game {
   }
 
   async #meetFriends() {
-    this.story.flags.fetched = true;
-    await this.#say(SCENES.together);
+    await this.#say(SCENES.together, WAITING[0]);
     for (const friend of WAITING) {
       this.party.join(friend.name, friend);
       this.bag.unpack(friend.name);
@@ -818,8 +826,10 @@ export class Game {
     const context = this.#context();
     const script = villager.next?.(context) ?? this.#pickTalk(villager, context);
     this.talkingTo = villager.id;
-    const choice = await this.#say(script);
+    const choice = await this.#say(script, villager);
     this.talkingTo = null;
+    // Whoever walks off gets everything except what they had to choose.
+    if (!villager.next && !(this.dialogue.left && script.choices)) this.#rememberTalk(villager, script);
     for (const [item, many] of Object.entries(script.gift ?? {})) this.#pocket(item, many);
     if (script.learn) this.#learn(script.learn);
     if (choice === 'swapApples') this.#swapApples();
@@ -854,10 +864,12 @@ export class Game {
     const count = this.told.get(villager.id) ?? 0;
     const special = fitting.find((t) => t.when && (t.daily ? this.toldSpecial.get(t) !== this.clock.day : !this.toldSpecial.has(t)));
     const plain = fitting.filter((t) => !t.when);
-    const script = special ?? plain[count % plain.length];
-    if (special) this.toldSpecial.set(special, this.clock.day);
-    else this.told.set(villager.id, count + 1);
-    return script;
+    return special ?? plain[count % plain.length];
+  }
+
+  #rememberTalk(villager, script) {
+    if (script.when) this.toldSpecial.set(script, this.clock.day);
+    else this.told.set(villager.id, (this.told.get(villager.id) ?? 0) + 1);
   }
 
   /** Somebody told you where a place is. It goes on your map. */
@@ -874,8 +886,9 @@ export class Game {
     return this.story.found.has(id) || this.story.heard.has(`place:${id}`);
   }
 
-  async #readSign({ way }) {
-    await this.#say({ lines: SIGNS[way] });
+  async #readSign(post) {
+    const { way } = post;
+    await this.#say({ lines: SIGNS[way] }, post);
     this.#learn(SIGNED[way]);
   }
 
@@ -1053,12 +1066,12 @@ export class Game {
 
   // ---- small helpers
 
-  /** Plays a script. What an absent friend would say, Tansy says. */
-  async #say(script) {
+  /** Plays a script. What an absent friend would say, Tansy says. `from` is who stays behind if you walk off. */
+  async #say(script, from = null) {
     this.input.pressed.clear();
     const lines = script.lines.map(([who, text]) => [script === SCENES.together || this.#present(who) ? who : 'tansy', text]);
     const choices = script.choices?.filter((choice) => !choice.when || choice.when(this.#context()));
-    return this.dialogue.play({ lines, choices });
+    return this.dialogue.play({ lines, choices }, from, this.party.hero);
   }
 
   /** @param {string|string[][]} id which remarks to pick from, or the remarks themselves */
@@ -1175,7 +1188,7 @@ export class Game {
   #menuKeys(dt) {
     const { input, mode } = this;
     const closes = () => input.wasPressed('pause') || input.wasPressed('wheel');
-    if (mode === 'play' && !this.dialogue.open && !this.busy) {
+    if (mode === 'play' && !this.busy) {
       if (input.wasPressed('pause')) this.#setMode('pause');
       else if (this.creepwood.mood !== 'caught' && input.wasPressed('wheel')) this.#setMode('wheel');
     } else if (mode === 'wheel') {
@@ -1208,6 +1221,11 @@ export class Game {
     if (mode === 'pause') this.save();
   }
 
+  /** You drop the map, the bag or the ring of choices. */
+  #putAway() {
+    if (['wheel', 'map', 'bag'].includes(this.mode)) this.#setMode('play');
+  }
+
   #openWheel() {
     this.story.flags.wheel = true;
     this.wheel.open(this.#choices(), this.input);
@@ -1223,26 +1241,30 @@ export class Game {
 
   #showBag() {
     const { bag, hunger } = this;
+    const canEat = (item) => this.calmFor > 4 && (hunger.peckish || (item === 'apple' && this.hearts < 3));
     const then = (act) => (...what) => {
       act(...what);
       this.#showBag();
     };
     this.hud.bag(bag, {
       words: hunger.words,
-      canEat: (item) => this.calmFor > 4 && (hunger.peckish || (item === 'apple' && this.hearts < 3)),
-      onEat: then((item, from) => this.#serve(item, from)),
+      canEat,
+      // Things may have changed since the bag was drawn.
+      onEat: then((item, from) => { if (canEat(item) && bag.count(item)) this.#serve(item, from); }),
       onMove: then((item, from, to) => bag.shift(item, from, to)),
     });
   }
 
   #quit() {
     this.save();
+    this.dialogue.drop();
     this.#setMode('title');
     this.hud.show(false);
     this.menus.title(true, true);
   }
 
   #reset() {
+    this.dialogue.drop();
     this.map.forget();
     this.clock = new Clock();
     this.necklace = new Necklace();
@@ -1288,7 +1310,6 @@ export class Game {
     // Journeys saved before friends could be elsewhere have everyone along.
     const friends = journey.friends ?? FRIENDS;
     flags.together = friends.length > 1;
-    flags.fetched = flags.together;
     flags.hunch ??= newHunch();
     this.story = { flags, found: new Set(), heard: new Set(heard), tales };
     this.hearts = journey.hearts;
@@ -1298,7 +1319,7 @@ export class Game {
     this.party.setOut(friends);
     this.clock = new Clock(journey.hour, journey.day);
     // Journeys from an older country go on at home, in this one.
-    if (journey.seed !== this.seed) {
+    if (journey.seed !== this.seed || journey.edition !== EDITION) {
       this.party.moveTo(this.party.hero.x, this.party.hero.z, HOME.door);
       if (flags.together) this.party.herd.settle(HOME_PADDOCK);
       return;
@@ -1351,7 +1372,7 @@ export class Game {
       camera.yaw -= drag.x * 0.006;
       camera.pitch = clamp(camera.pitch + drag.y * 0.004, -0.12, 1.2);
       camera.far = clamp(camera.far * (1 + input.wheel * 0.0011), 3.5, 16);
-      if (!this.dialogue.open) camera.yaw -= input.direction().x * 0.95 * dt;
+      camera.yaw -= input.direction().x * 0.95 * dt;
     }
     const indoors = this.mode === 'title' ? null : roomAt(hero);
     const pitch = this.mode === 'title' ? 0.16 : indoors ? Math.max(camera.pitch, 0.78) : camera.pitch;

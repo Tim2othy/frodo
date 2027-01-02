@@ -66,6 +66,8 @@ the sketch.
   | Mickle Gate | The big road's own bridge. Its gate creaks loudly enough to bring riders, and one often waits there: about every second time by day, five times in six at night |
   | Gnawbone Hollow | A bridge with goblins. They sleep by day |
 
+- **Rivers bend and split.** Each has its own bends, and here and there it parts round an island
+  and comes together again. Never where you cross.
 - **Seven streams** run into the two rivers or the sea. Near their spring you can wade
   them, further down you look for a footbridge.
 
@@ -103,7 +105,8 @@ Four roads leave Puddlewick and meet each other on this side of the river. The b
 over the bridge and swings north and south several times before it reaches the mountains, so
 following it is never the shortest way. Another big one goes to the ferry. Small tracks link
 them in the north and south, and some just end. Big roads have two cart ruts and a strip of
-grass; tracks are narrow and patchy. Roads wind round hills and avoid bogs where they can.
+grass; tracks are narrow and patchy. Roads wind round hills and avoid bogs where they can,
+and curl a little even on flat ground.
 
 ### Land
 
@@ -224,10 +227,16 @@ you, a swing only makes those close to you jump back.
 ## One key for the rest
 
 Walking, running, jumping, talking and the sword have keys. Everything else is on a ring of
-eight choices behind one key, and time stands still while it is open. Walking keys point, two
+eight choices behind one key. Walking keys point, two
 together for the slanted ones, and letting go chooses. So a quick tap of Q and then up is the
 map. Each choice says what it would do now. One that can't be done is dim and says why, and
 choosing it still gets you an answer.
+
+**Only Esc stops time.** The map, the bag and the ring are no place to hide: you stand still, the
+game goes on behind them, and a blow makes you drop them. Talk doesn't hold you either. Walk on
+while somebody speaks, press the talk key for the next line, or go more than about seven metres
+further away and they stop. You still get what they wanted to give you, but a question you walk
+away from counts as no answer. Bandits and goblins take that badly.
 
 Treading softly lasts until you switch it off, start to run or get on a pony. A small sign
 shows that it is on.

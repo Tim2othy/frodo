@@ -23,7 +23,7 @@ export const MINE_X = 4700;
 export const FORDS = [-2650, -430, 1180];
 
 /** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-export const riverX = (z) => 560 + 85 * Math.sin(z / 330) + 34 * Math.sin(z / 118 + 2);
+export const riverX = (z) => 560 + 65 * Math.sin(z / 410 + 0.7) + 72 * Math.sin(z / 175 + 1.6 * Math.sin(z / 530)) + 20 * Math.sin(z / 83 + 2);
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
 
 /** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */

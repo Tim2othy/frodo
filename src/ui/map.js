@@ -280,7 +280,8 @@ export class WorldMap {
   #letterWater(names) {
     const { view: { scale }, known } = this;
     if (scale > 0.3) for (const z of FORDS) if (known.has(riverX(z), z)) names.put('ford', ...this.#at(riverX(z), z), 13, { below: NaN, beside: 16 * scale + 6, color: BLUE });
-    for (const { name, points, wide } of this.rivers) {
+    for (const { name, points, wide, arm } of this.rivers) {
+      if (arm) continue;
       const great = name === 'the Sill' || name === 'the Mickle';
       const letters = great ? clamp(13 + scale * 5, 14, 19) : clamp(11 + scale * 4, 11.5, 15);
       const path = this.#pathOf(points, (i) => this.#waterWidth(wide(i)));

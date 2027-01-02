@@ -1,6 +1,7 @@
 /** Long lines over the land, such as roads and rivers: shaping them, and finding the closest one. */
 
-import { clamp, lerp } from '../core/math.js';
+import { TAU, clamp, lerp, smoothstep } from '../core/math.js';
+import { valueNoise } from '../core/rng.js';
 
 const BUCKET = 48;
 export const SPACING = 8;
@@ -84,6 +85,28 @@ export function evenly(line) {
   if (out.length > 1 && Math.hypot(last.x - end.x, last.z - end.z) < SPACING / 2) out.pop();
   out.push({ ...end });
   return out;
+}
+
+/**
+ * Lets a line swing from side to side the way rivers do: bends that lean over, each one
+ * different. Its ends stay. The points are then no longer evenly spaced.
+ * @param {{x,z}[]} points `SPACING` metres apart
+ * @param {{far:number, long:number, seed:number, calm?:number, room?:(i:number) => number}} bends about
+ *   how far and how long they are, over how many points they begin and end, and how much of
+ *   them there is room for at a point, from 0 to 1
+ */
+export function meander(points, { far, long, seed, calm = 12, room = () => 1 }) {
+  const last = points.length - 1;
+  return points.map((point, i) => {
+    const [a, b] = [points[Math.max(0, i - 3)], points[Math.min(last, i + 3)]];
+    const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const [ax, az] = [(b.x - a.x) / length, (b.z - a.z) / length];
+    const s = (i * SPACING) / long;
+    const phase = TAU * s + (valueNoise(s / 1.7, seed, 78) - 0.5) * 9;
+    const size = far * (0.2 + 1.15 * valueNoise(s / 1.3, seed, 79)) * smoothstep(0, calm, Math.min(i, last - i)) * room(i);
+    const [along, across] = [-0.32 * size * Math.sin(2 * phase), size * Math.sin(phase)];
+    return { x: point.x + ax * along - az * across, z: point.z + az * along + ax * across };
+  });
 }
 
 /** A queue that hands out the cheapest thing first. */

@@ -67,7 +67,8 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
   `paintWater`. The shader knows no positions of its own.
 - There is one country for everybody, grown from `SEED` in `plan.js`. The same seed must always
   give the same land, so world code uses `createRng`, `hash2` and the noise functions with
-  `LAND.salt`. Only creatures use `Math.random`. Saves from another seed start again at home.
+  `LAND.salt`. Only creatures use `Math.random`. Saves from another seed start again at home. If
+  your change moves rivers or roads, count up `EDITION` in `plan.js`, which does the same.
 - Places move when a country is laid out (`settle`). Read `placeById(...)` when you need
   it, never at the top of a file. Put things next to a place with `beside(place, side, out)`.
 - After a change to `land.js`, `roads.js` or `country.js`, try many seeds, not one.
@@ -77,6 +78,9 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
   The densest forest draws about 850,000 triangles. Keep it under 900,000.
 - Things near a point (`solidsNear`) have `solid`, a radius nobody enters, or `soft`, a radius
   within which a bush turns you aside. Check which one you mean.
+
+- Only `pause` stops the game. `#play` runs behind the map, the bag, the ring and every talk, so
+  nothing may rely on the world standing still. Give `#say` the person who talks if they stay behind.
 
 ## Checking a change
 

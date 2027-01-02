@@ -142,7 +142,7 @@ export class Lay {
 export function allRivers() {
   const sill = [];
   for (let z = SHEET.north; z <= SHEET.south; z += 8) sill.push({ x: riverX(z), z, wide: sillWidth(z) });
-  return [{ name: 'the Sill', points: sill }, ...LAND.rivers.list].map(({ name, points }) => ({ name, points, wide: (i) => points[i].wide }));
+  return [{ name: 'the Sill', points: sill }, ...LAND.rivers.list].map(({ name, points, arm }) => ({ name, points, arm, wide: (i) => points[i].wide }));
 }
 
 /** A band of blue along every river, on a picture of its own, so that it is equally strong where bands overlap. */

@@ -4,12 +4,14 @@
  */
 
 import { clamp, lerp } from '../core/math.js';
-import { LineIndex, Queue, SPACING, alongPiece, evenly, rounded } from './lines.js';
+import { LineIndex, Queue, SPACING, alongPiece, evenly, meander, rounded } from './lines.js';
 
 /** How far from its middle a road is known to `near`. */
 const ROAD_REACH = 44;
 /** Roads through a bog run on a low bank. */
 const DRY = 1.3;
+/** How roads wind. */
+const BENDS = { big: { far: 19, long: 175 }, small: { far: 15, long: 115 } };
 /** Half the width of a road, in metres. */
 export const ROAD_HALF = { big: 2.7, small: 1.25 };
 
@@ -181,7 +183,7 @@ export class Surveyor {
     let run = [];
     let before = null;
     const flush = (last) => {
-      if (run.length > 1 || (run.length && last)) this.lay([...run, ...(last ? [last] : [])], size, levelAt);
+      if (run.length > 1 || (run.length && last)) this.lay([...run, ...(last ? [last] : [])], size, levelAt, true);
       run = [];
     };
     cells.forEach((cell, i) => {
@@ -222,9 +224,20 @@ export class Surveyor {
     }
   }
 
+  /** Lets a road wind, as far as there is good ground on both sides. */
+  #wind(points, size) {
+    const bends = { ...BENDS[size], seed: points[0].x * 0.37 + points[0].z, calm: 5 };
+    const fits = meander(points, bends).map((point) => this.toil[this.#index(point)] !== Infinity);
+    const around = (list, i) => list.slice(Math.max(0, i - 6), i + 7);
+    const clear = points.map((_, i) => Number(around(fits, i).every(Boolean)));
+    const room = (i) => around(clear, i).reduce((sum, one) => sum + one, 0) / around(clear, i).length;
+    return evenly(meander(points, { ...bends, room }));
+  }
+
   /** Builds a road along given points, rounded off and levelled. */
-  lay(corners, size, levelAt) {
-    const points = evenly(rounded(corners));
+  lay(corners, size, levelAt, winds = false) {
+    let points = evenly(rounded(corners));
+    if (winds && points.length > 10) points = this.#wind(points, size);
     if (points.length < 2) return;
     for (const point of points) point.y = Math.max(DRY, levelAt(point.x, point.z));
     const ends = [points[0], points[points.length - 1]].map((end) => this.roads.near(end.x, end.z)).map((joint) => (joint && joint.gap < 2 ? joint.y : null));
