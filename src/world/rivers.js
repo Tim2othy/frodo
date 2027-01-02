@@ -4,7 +4,7 @@
  */
 
 import { TAU, lerp, smoothstep } from '../core/math.js';
-import { LineIndex, SPACING, alongPiece, evenly, meander, rounded } from './lines.js';
+import { LineIndex, SPACING, alongPiece, evenly, meander, rounded, twist } from './lines.js';
 import { MICKLE, STREAMS } from './plan.js';
 
 /** How far from its middle a river still shapes the land. */
@@ -49,20 +49,58 @@ export class Rivers {
 }
 
 /**
- * The Mickle, with wide swings and smaller bends on them.
- * @param {(z:number) => number} room how freely it may swing wide at `z`, from 0 to 1
+ * Where two parts of a loop come within `near` metres of each other, the water breaks
+ * through and the loop is left behind. So no river ever ties itself in a knot.
+ */
+function cutNecks(points, near) {
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    out.push(points[i]);
+    for (let j = Math.min(points.length - 1, i + 250); (j - i) * SPACING > near * 2.5; j--) {
+      if (Math.hypot(points[j].x - points[i].x, points[j].z - points[i].z) >= near) continue;
+      i = j - 1;
+      break;
+    }
+  }
+  return evenly(out);
+}
+
+/** A course turned into a looping river: see `twist`. Fine bends go on top of the loops. */
+function winding(base, { long, swing, seed, room }) {
+  const loops = cutNecks(evenly(twist(base, { long, swing, seed, room: (i) => room(base[i].x, base[i].z) })), long / 11);
+  return evenly(meander(loops, { far: long / 28, long: long / 3.5, seed, room: (i) => room(loops[i].x, loops[i].z) }));
+}
+
+/**
+ * The Mickle, with wide swings and loops on them.
+ * @param {(x:number, z:number) => number} room how freely it may wander at a spot, from 0 to 1
  */
 export function digMickle(rivers, room) {
   const through = evenly(rounded(MICKLE.through.map(([x, z]) => ({ x, z }))));
-  const swung = evenly(meander(through, { far: 190, long: 1300, seed: 17, calm: 40, room: (i) => room(through[i].z) }));
-  const points = evenly(meander(swung, { far: 135, long: 440, seed: 5 }));
+  const swung = evenly(meander(through, { far: 160, long: 1300, seed: 17, calm: 40, room: (i) => room(through[i].x, through[i].z) }));
+  const points = winding(swung, { long: 700, swing: 1.75, seed: 5, room });
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 
 /**
+ * The Sill, looping about the course in src/world/land.js. It is not one of `rivers.list`.
+ * @param {(z:number) => number} course
+ * @param {(x:number, z:number) => number} room
+ * @returns {{points:{x,z,wide:number}[], index:LineIndex}}
+ */
+export function digSill(rivers, course, width, room) {
+  const { north, south } = rivers.bounds;
+  const base = evenly(Array.from({ length: Math.ceil((south - north + 2 * PAST_EDGE) / 40) }, (_, i) => north - PAST_EDGE + i * 40).map((z) => ({ x: course(z), z })));
+  const points = winding(base, { long: 520, swing: 1.75, seed: 29, room }).map((point) => ({ ...point, wide: width(point.z) }));
+  const index = new LineIndex(rivers.index.bounds, RIVER_REACH);
+  index.add('the Sill', points);
+  return { points, index };
+}
+
+/**
  * Lets the streams of the plan run. A river grows where another one joins it.
- * @param {{sill:(z:number) => number, spring:(z:number) => number, room:(x:number, z:number) => number}} land
- *   where the Sill is, how far east a spring in the mountains lies, and how freely a stream may
+ * @param {{sill:{x,z}[], spring:(z:number) => number, room:(x:number, z:number) => number}} land
+ *   where the Sill runs, how far east a spring in the mountains lies, and how freely a stream may
  *   wander at a spot, from 0 to 1
  */
 export function digStreams(rivers, { sill, spring, room }) {
@@ -70,16 +108,14 @@ export function digStreams(rivers, { sill, spring, room }) {
     const corners = through.map(([x, z]) => ({ x: x ?? spring(z), z }));
     const end = corners[corners.length - 1];
     const parent = rivers.list.find((river) => river.name === into);
+    const onto = parent?.points ?? (into === 'the Sill' ? sill : null);
     let joined = 0;
-    if (parent) {
+    if (onto) {
       const off = (p) => Math.hypot(p.x - end.x, p.z - end.z);
-      joined = parent.points.reduce((best, p, i) => (off(p) < off(parent.points[best]) ? i : best), 0);
-      corners.push({ x: parent.points[joined].x, z: parent.points[joined].z });
-    } else if (into === 'the Sill') {
-      corners.push({ x: sill(end.z + 40), z: end.z + 40 });
+      joined = onto.reduce((best, p, i) => (off(p) < off(onto[best]) ? i : best), 0);
+      corners.push({ x: onto[joined].x, z: onto[joined].z });
     }
-    const line = evenly(rounded(corners));
-    const points = evenly(meander(line, { far: 105, long: 360, seed: n + 11, calm: 9, room: (i) => room(line[i].x, line[i].z) }));
+    const points = winding(evenly(rounded(corners)), { long: 340, swing: 1.5, seed: n + 11, room });
     const last = points.length - 1;
     rivers.add(name, points.map((point, i) => ({ ...point, wide: lerp(STREAM_WIDE.spring, STREAM_WIDE.mouth, smoothstep(0, 0.9, i / last)) })));
     if (parent && parent.name !== MICKLE.name) for (const point of parent.points.slice(joined)) point.wide += 0.07;
@@ -119,9 +155,9 @@ export function splitRiver(rivers, rng, points, { name, many, thin, free }) {
  * of the closest river, as if every river were as wide as the Sill; the sea has a value of
  * its own. Green and blue are the way the water flows. Alpha marks fields: see src/world/farms.js.
  * @param {number} metres per pixel
- * @param {{sill:(x:number, z:number) => number, sillX:(z:number) => number, sea:(x:number, z:number) => boolean, fields:object[], fieldAt:Function}} land
+ * @param {{sill:{x,z,wide:number}[], sea:(x:number, z:number) => boolean, fields:object[], fieldAt:Function}} land
  */
-export function paintWater(rivers, metres, { sill, sillX, sea, fields, fieldAt }) {
+export function paintWater(rivers, metres, { sill, sea, fields, fieldAt }) {
   const { west, east, north, south } = rivers.bounds;
   const width = Math.ceil((east - west) / metres);
   const height = Math.ceil((south - north) / metres);
@@ -143,13 +179,8 @@ export function paintWater(rivers, metres, { sill, sillX, sea, fields, fieldAt }
     data[pixel + 1] = 128 + fx * 127;
     data[pixel + 2] = 128 + fz * 127;
   };
-  for (let row = 0; row < height; row++) {
-    const z = north + (row + 0.5) * metres;
-    const from = Math.max(0, Math.floor((sillX(z) - 190 - west) / metres));
-    for (let column = from; column < from + 380 / metres; column++) mark(column, row, sill(west + (column + 0.5) * metres, z), 0, 1);
-  }
   const span = (a, b, edge, start, most) => [Math.max(0, Math.floor((Math.min(a, b) - edge - start) / metres)), Math.min(most - 1, Math.ceil((Math.max(a, b) + edge - start) / metres))];
-  for (const { points } of rivers.list) {
+  for (const { points } of [...rivers.list, { points: sill }]) {
     for (let i = 0; i + 1 < points.length; i++) {
       const [a, b] = [points[i], points[i + 1]];
       const [dx, dz] = [b.x - a.x, b.z - a.z];

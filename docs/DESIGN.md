@@ -83,7 +83,8 @@ Nobody climbs steep rock, and ponies less than people.
   | Mickle Gate | The big road's own bridge. Its gate creaks loudly enough to bring riders, and one often waits there: about every second time by day, five times in six at night |
   | Gnawbone Hollow | A bridge with goblins. They sleep by day |
 
-- **Rivers bend and split.** Each has its own bends, and here and there it parts round an island
+- **Rivers loop and split.** They swing in horseshoes that nearly double back, and keep
+  straighter where you cross. Each has its own bends, and here and there it parts round an island
   and comes together again. Never where you cross.
 - **Streams** come down out of the mountains and the hills, join one another, and run into
   the two rivers or the sea. Near their spring you can wade them, further down you look for a

@@ -6,7 +6,7 @@
 
 import { clamp, lerp, smoothstep } from '../../core/math.js';
 import { fbm, hash2 } from '../../core/rng.js';
-import { LAND, bog, creep, height, riverX, sillWidth, wilds, woodland } from '../../world/land.js';
+import { LAND, bog, creep, height, wilds, woodland } from '../../world/land.js';
 import { SHEET } from './known.js';
 
 const NODE = 40;
@@ -140,8 +140,7 @@ export class Lay {
 
 /** The Sill and all other rivers alike: `{name, points, wide(i)}`, every point about 8 m from the next. */
 export function allRivers() {
-  const sill = [];
-  for (let z = SHEET.north; z <= SHEET.south; z += 8) sill.push({ x: riverX(z), z, wide: sillWidth(z) });
+  const sill = LAND.sill.points.filter(({ z }) => z >= SHEET.north && z <= SHEET.south);
   return [{ name: 'the Sill', points: sill }, ...LAND.rivers.list].map(({ name, points, arm }) => ({ name, points, arm, wide: (i) => points[i].wide }));
 }
 

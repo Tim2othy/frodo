@@ -10,7 +10,7 @@ import { crest } from './range.js';
 /** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
 export const SEED = 3;
 /** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-export const EDITION = 5;
+export const EDITION = 6;
 
 const MILE = 1609;
 const QUARTER = MILE / 4;

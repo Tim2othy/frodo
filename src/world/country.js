@@ -13,13 +13,13 @@ import { CITY_STREETS, cityGate } from './city.js';
 import { Farms } from './farms.js';
 import {
   BOUNDS, BRIDGE, BRIDGES, CITY, CREEPWOOD, FALLS, FERRY, FORDS, LAND, TOWN, bog, creep, height, inland, isSea,
-  onCrossing, riverDistance, riverGap, riverX, roadEdge, spanRiver, wilds, woodland,
+  onCrossing, riverDistance, riverGap, riverX, roadEdge, sillWidth, spanRiver, wilds, woodland,
 } from './land.js';
 import { DENS, PADDOCK, WAITING, beside, placeById, settle } from './places.js';
 import { MICKLE, MICKLE_WAYS } from './plan.js';
 import { SPACING } from './lines.js';
 import { CLEFT_MOUTH_X, DOOR_X, DOOR_Z, FOOT, GAP_Z, STAIR, cleftZ, crest, gapZ, lean } from './range.js';
-import { Rivers, acrossRiver, crossingsOf, digMickle, digStreams, splitRiver } from './rivers.js';
+import { Rivers, acrossRiver, crossingsOf, digMickle, digSill, digStreams, splitRiver } from './rivers.js';
 import { Roads, Surveyor } from './roads.js';
 
 /** For a road that should go on rather than turn back along itself. */
@@ -49,7 +49,7 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function createCountry(seed) {
   const rng = createRng(Math.imul(seed, 7919) + 13);
-  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, farms: null, pads: [] });
+  Object.assign(LAND, { salt: seed * 101, roads: null, rivers: null, sill: null, farms: null, pads: [] });
   BRIDGES.length = 1;
   spanRiver(BRIDGE, rng.range(-130, 130));
   spanRiver(FERRY, rng.range(500, 640));
@@ -72,21 +72,23 @@ export function createCountry(seed) {
 
 function digRivers(rng) {
   const rivers = new Rivers(BOUNDS);
-  const mickle = digMickle(rivers, (z) => 0.25 + 0.75 * smoothstep(1300, 2400, Math.abs(z)));
+  // Where you cross, and where people live, rivers keep close to the course that was drawn.
+  const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD, ...FORDS.map((z) => ({ x: riverX(z), z }))];
+  const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(40, 230, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0))));
+  const ways = (x, z) => 0.1 + 0.9 * Math.min(...MICKLE_WAYS.map((way) => smoothstep(60, 260, Math.abs(way.z - z))));
+  const mickle = digMickle(rivers, ways);
+  LAND.sill = digSill(rivers, riverX, sillWidth, room);
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
   const settled = (x, z) => closeTo([TOWN], TOWN.radius + 130)(x, z) || closeTo([CITY], CITY.radius + 70)(x, z) || nearCreepwood(x, z);
-  // Near where people live and cross, streams keep closer to the course that was drawn.
-  const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD];
-  const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(150, 550, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0)))) * 0.8 + 0.2;
-  digStreams(rivers, { sill: riverX, spring: (z) => crest(z) - 730 * lean(z), room });
+  digStreams(rivers, { sill: LAND.sill.points, spring: (z) => crest(z) - 730 * lean(z), room: (x, z) => 0.25 + 0.75 * room(x, z) });
 
   // Side channels keep away from every place where you cross.
   const streams = rivers.list.slice(1);
   const free = (x, z) => !crossed(x, z) && !settled(x, z) && !isSea(x, z);
   splitRiver(rivers, rng, mickle.points, { name: MICKLE.name, many: 7, thin: 0.55, free: (x, z) => free(x, z) && MICKLE_WAYS.every((way) => Math.abs(way.z - z) > 210) });
-  const sill = Array.from({ length: (BOUNDS.south - BOUNDS.north) / SPACING }, (_, i) => BOUNDS.north + i * SPACING).map((z) => ({ x: riverX(z), z, wide: 1 }));
+  const sill = LAND.sill.points.filter((point) => point.z > BOUNDS.north && point.z < BOUNDS.south).map(({ x, z }) => ({ x, z, wide: 1 }));
   splitRiver(rivers, rng, sill, { name: 'the Sill', many: 6, thin: 0.5, free });
   for (const { name, points } of streams) splitRiver(rivers, rng, points, { name, many: 1, thin: 0.8, free });
   return rivers;

@@ -7,11 +7,12 @@
 import { clamp, course, lerp, smoothstep } from '../core/math.js';
 import { fbm, hash2, valueNoise } from '../core/rng.js';
 import { CITY_AT, planned } from './plan.js';
+import { alongPiece } from './lines.js';
 import { cutCleft, cutSaddle, inRange, rangeRise } from './range.js';
 import { caveHeight, underground } from './caves.js';
 
 /** `salt` shifts all noise. `pads` are levelled spots: `{x, z, radius, y}`. */
-export const LAND = { salt: 0, roads: null, rivers: null, farms: null, pads: [] };
+export const LAND = { salt: 0, roads: null, rivers: null, sill: null, farms: null, pads: [] };
 
 export const TOWN = { x: 0, z: 0, radius: 92, height: 12 };
 export const CITY = { ...CITY_AT, radius: 128, height: 15 };
@@ -24,7 +25,8 @@ export const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 export const FORDS = [-2650, -430, 1180];
 
 /**
- * The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. It comes
+ * The valley of the river Sill runs along x = riverX(z). The water loops about it, and runs
+ * right on it at the crossings: `LAND.sill`. All other rivers are in `LAND.rivers`. It comes
  * from the north-west, runs straight enough past Puddlewick, and wanders off south-west.
  */
 const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
@@ -42,8 +44,16 @@ export const BRIDGES = [BRIDGE];
 export const FERRY = { x: 0, z: 0, yaw: 0, halfLength: 41 };
 /** The Sill is this many times as wide at the ferry. */
 export const sillWidth = (z) => 1 + 1.6 * Math.exp(-(((z - FERRY.z) / 110) ** 2));
-/** Metres to the middle of the Sill. */
-const sillDistance = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
+/** Metres to the middle of the Sill. Far from it, only roughly. */
+function sillDistance(x, z) {
+  let least = Infinity;
+  for (const piece of LAND.sill?.index.at(x, z) ?? []) {
+    least = Math.min(least, Math.hypot(piece.a.x + piece.dx * alongPiece(piece, x, z) - x, piece.a.z + piece.dz * alongPiece(piece, x, z) - z));
+  }
+  if (least < Infinity) return least;
+  const rough = Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
+  return LAND.sill ? Math.max(190, rough) : rough;
+}
 /** The same, as if the Sill were equally wide everywhere. */
 export const sillGap = (x, z) => sillDistance(x, z) / sillWidth(z);
 

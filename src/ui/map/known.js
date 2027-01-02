@@ -49,7 +49,7 @@ export class Known {
     });
     this.#revealRoads(STRIPS.road, ({ x, z }) => x < riverX(z));
     this.reveal(CITY.x, CITY.z, STRIPS.city);
-    for (let z = SHEET.north; z <= SHEET.south; z += SQUARE / 2) this.reveal(riverX(z), z, STRIPS.river);
+    for (const { x, z } of LAND.sill.points) this.reveal(x, z, STRIPS.river);
     const landing = onCrossing(FERRY, FERRY.halfLength);
     this.reveal(landing.x, landing.z, 2 * STRIPS.river);
   }

@@ -112,6 +112,40 @@ export function meander(points, { far, long, seed, calm = 12, room = () => 1 }) 
   });
 }
 
+/**
+ * Lets a river loop over its plain. The heading swings to and fro, past square to the way it
+ * is going, so that it doubles back in horseshoes. No two bends are the same length or depth.
+ * @param {{x,z}[]} base the course of the valley, `SPACING` metres apart
+ * @param {{long:number, swing:number, seed:number, room?:(i:number) => number}} bends about how
+ *   many metres of water a bend and the next one take, how far the heading swings in radians,
+ *   and how much of this there is room for at a point of `base`, from 0 to 1
+ * @returns {{x,z}[]} not evenly spaced
+ */
+export function twist(base, { long, swing, seed, room = () => 1 }) {
+  const n = base.length - 1;
+  const total = n * SPACING;
+  const step = 4;
+  const out = [{ ...base[0] }];
+  let [u, v, phase] = [0, 0, seed];
+  for (let s = 0; u < total && s < total * 6; s += step) {
+    const noise = (often, salt) => valueNoise((s / long) * often, seed, salt);
+    const k = clamp(Math.floor(u / SPACING), 0, n - 1);
+    const free = room(k) * smoothstep(0, 160, Math.min(u, total - u));
+    phase += (TAU * step) / (long * (0.3 + 1.6 * noise(0.9, 84)));
+    const heading = clamp(free * (swing * (0.05 + 1.5 * noise(0.6, 85)) * Math.sin(phase) + 1.3 * (noise(3.4, 86) - 0.5)), -2.1, 2.1);
+    u += Math.cos(heading) * step;
+    // It keeps coming back to the middle of its valley.
+    v = (v + Math.sin(heading) * step) * (1 - step / (long * 0.7));
+    const at = clamp(u / SPACING - k, -40, 1);
+    const [a, b, c, d] = [base[k], base[k + 1], base[Math.max(0, k - 24)], base[Math.min(n, k + 24)]];
+    const length = Math.hypot(d.x - c.x, d.z - c.z) || 1;
+    const aside = v * Math.min(1, free * 2.5);
+    out.push({ x: lerp(a.x, b.x, at) - ((d.z - c.z) / length) * aside, z: lerp(a.z, b.z, at) + ((d.x - c.x) / length) * aside });
+  }
+  out.push({ ...base[n] });
+  return out;
+}
+
 /** A queue that hands out the cheapest thing first. */
 export class Queue {
   items = [];
