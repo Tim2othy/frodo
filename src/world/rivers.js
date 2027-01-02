@@ -48,10 +48,14 @@ export class Rivers {
   }
 }
 
-/** The Mickle, with bends of its own. */
-export function digMickle(rivers) {
-  const through = MICKLE.through.map(([x, z]) => ({ x, z }));
-  const points = evenly(meander(evenly(rounded(through)), { far: 150, long: 470, seed: 5 }));
+/**
+ * The Mickle, with wide swings and smaller bends on them.
+ * @param {(z:number) => number} room how freely it may swing wide at `z`, from 0 to 1
+ */
+export function digMickle(rivers, room) {
+  const through = evenly(rounded(MICKLE.through.map(([x, z]) => ({ x, z }))));
+  const swung = evenly(meander(through, { far: 190, long: 1300, seed: 17, calm: 40, room: (i) => room(through[i].z) }));
+  const points = evenly(meander(swung, { far: 135, long: 440, seed: 5 }));
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 

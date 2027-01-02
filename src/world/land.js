@@ -4,7 +4,7 @@
  * src/world/country.js fills it in. The same seed always gives the same land.
  */
 
-import { clamp, lerp, smoothstep } from '../core/math.js';
+import { clamp, course, lerp, smoothstep } from '../core/math.js';
 import { fbm, hash2, valueNoise } from '../core/rng.js';
 import { CITY_AT, planned } from './plan.js';
 import { cutCleft, cutSaddle, inRange, rangeRise } from './range.js';
@@ -23,19 +23,16 @@ export const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 /** Where the Sill is shallow enough to wade. */
 export const FORDS = [-2650, -430, 1180];
 
-/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-const SILL = { north: -6000, step: 4 };
+/**
+ * The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. It comes
+ * from the north-west, runs straight enough past Puddlewick, and wanders off south-west.
+ */
 const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
-/** Worked out once, every few metres: the height of the land asks for it all the time. */
-const SILL_COURSE = Float32Array.from({ length: 3600 }, (_, i) => {
-  const z = SILL.north + i * SILL.step;
-  return 560 + 120 * sillBend(z, 430, 91) + 85 * sillBend(z, 170, 92) + 32 * sillBend(z, 67, 93);
-});
-export function riverX(z) {
-  const at = clamp((z - SILL.north) / SILL.step, 0, SILL_COURSE.length - 2);
-  const i = Math.floor(at);
-  return SILL_COURSE[i] + (SILL_COURSE[i + 1] - SILL_COURSE[i]) * (at - i);
-}
+export const riverX = course(
+  [[-6000, -1300], [-4200, -950], [-3300, -720], [-2600, -60], [-2100, 130], [-1500, 700], [-700, 470], [0, 560], [900, 540], [1700, 930], [2500, 620], [3100, 160], [3800, -260], [4600, 240], [5300, -180], [6000, -650], [8000, -900]],
+  // It bends less between the village and your friends.
+  (z) => (0.35 + 0.65 * smoothstep(600, 1700, Math.abs(z - 200))) * (150 * sillBend(z, 640, 90) + 100 * sillBend(z, 330, 91)) + 75 * sillBend(z, 150, 92) + 30 * sillBend(z, 61, 93),
+);
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
 
 /** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */

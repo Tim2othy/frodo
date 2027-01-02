@@ -338,6 +338,37 @@ function jointed(parent, x, y, z, pitch = 0, roll = 0) {
   return out;
 }
 
+/**
+ * A long course drawn by hand: how far east it lies at each `z`, through the `[z, x]` corners,
+ * with the corners rounded off. Worked out once, since the land asks for it all the time.
+ * `more` adds to it. Returns `x(z)`.
+ */
+function course(corners, more) {
+  const [north, step] = [corners[0][0], 4];
+  const count = Math.ceil((corners[corners.length - 1][0] - north) / step) + 1;
+  let line = new Float32Array(count);
+  for (let i = 0, k = 0; i < count; i++) {
+    const z = north + i * step;
+    while (k < corners.length - 2 && z > corners[k + 1][0]) k++;
+    const [[za, a], [zb, b]] = [corners[k], corners[k + 1]];
+    line[i] = lerp(a, b, clamp((z - za) / (zb - za), 0, 1));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const sums = new Float64Array(count + 1);
+    for (let i = 0; i < count; i++) sums[i + 1] = sums[i] + line[i];
+    line = line.map((_, i) => {
+      const reach = Math.min(70, i, count - 1 - i);
+      return (sums[i + reach + 1] - sums[i - reach]) / (2 * reach + 1);
+    });
+  }
+  line = line.map((x, i) => x + more(north + i * step));
+  return (z) => {
+    const at = clamp((z - north) / step, 0, count - 2);
+    const i = Math.floor(at);
+    return line[i] + (line[i + 1] - line[i]) * (at - i);
+  };
+}
+
 // ---- core/input.js
 /** Keyboard and mouse, turned into named actions that can be rebound. */
 
@@ -744,6 +775,99 @@ function fbm(x, y, seed = 0, octaves = 3) {
   return sum / weight;
 }
 
+// ---- world/range.js
+/**
+ * The mountain range and the ways through it, as pure functions of position. The range runs
+ * from the north edge of the world to the south edge along a crooked line: nearly east to west
+ * at its northern end, north to south for most of the way, and off to the south-west past the
+ * Gap. Its middle is a wall of rock. There are three ways past: the Gap in the south, where the range sinks; the
+ * Cold Stair, a narrow path over the top; and the mine behind Tinker's Door.
+ */
+
+
+const bend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
+/** It keeps to the drawn line at the Cold Stair and the mine, which are built along it. */
+const calm = (z) => Math.min(smoothstep(250, 900, Math.abs(z - 2320)), smoothstep(150, 800, Math.abs(z + 520)));
+/** The highest line of the range, `x` at each `z`. */
+const crest = course(
+  [[-6000, -200], [-4700, 1700], [-3900, 2850], [-3000, 3700], [-2000, 4300], [-1100, 4520], [-200, 4430], [900, 4250], [1900, 4560], [2750, 4640], [3700, 4980], [4600, 4900], [5300, 4560], [6000, 3950], [6800, 3000], [8000, 1700]],
+  (z) => calm(z) * (150 * bend(z, 520, 54) + 70 * bend(z, 210, 55) + 30 * bend(z, 90, 56)),
+);
+/** A slanting range is wider from west to east than it is across. This says how much. */
+const lean = (z) => Math.hypot(1, (crest(z + 60) - crest(z - 60)) / 120);
+/** Metres from the crest to the foot, on both sides. */
+const FOOT = 950;
+/** Half the width of the summit, and of the walls of rock that hold it up. */
+const SUMMIT = 150;
+const WALL = { wide: 40, high: 260 };
+
+/** The Gap runs west to east along z = gapZ(x). */
+const GAP_Z = 5300;
+const gapZ = (x) => GAP_Z + 110 * Math.sin((x - 4200) / 260);
+
+/** Tinker's Door is at the end of a crooked cleft that runs into the west face. */
+const DOOR_Z = -520;
+const DOOR_X = crest(DOOR_Z) - 560;
+const CLEFT_MOUTH_X = DOOR_X - 380;
+const cleftZ = (x) => DOOR_Z + 55 * Math.sin((x - DOOR_X) / 75);
+
+/** The corners of the Cold Stair, west to east: metres from the crest, z, and height (null: the land's). */
+const STAIR = [
+  [-1080, 2300, null], [-860, 2340, 60], [-700, 2200, 125], [-590, 2420, 195], [-460, 2230, 265], [-340, 2410, 240],
+  [-230, 2220, 325], [-120, 2430, 415], [-20, 2240, 505], [70, 2380, 585], [170, 2220, 545], [270, 2400, 430],
+  [370, 2250, 475], [490, 2380, 340], [630, 2220, 225], [790, 2340, 120], [1010, 2300, null],
+].map(([d, z, y]) => ({ x: crest(z) + d, z, y }));
+
+/**
+ * What the range adds to the land at a point.
+ * @param {number} peaks height of the jagged mountains here, if there were no ways through
+ */
+function rangeRise(x, z, peaks) {
+  const d = Math.abs(x - crest(z)) / lean(z);
+  if (d >= FOOT) return 0;
+  const rise = 1 - smoothstep(SUMMIT, FOOT, d);
+  const gap = Math.abs(z - gapZ(x));
+  // Toward the Gap the mountains get smaller, and past it they grow again.
+  const low = 1 - 0.5 * smoothstep(3400, 4900, z) * (1 - smoothstep(5700, 6400, z));
+  const wall = WALL.high * (1 - smoothstep(SUMMIT, SUMMIT + WALL.wide, d)) * smoothstep(60, 140, gap);
+  return rise * peaks * low * lerp(0.015, 1, smoothstep(50, 430, gap)) + wall * low;
+}
+
+/** The heights along the Cold Stair, by metres from the crest. The ends are low ground. */
+const PROFILE = STAIR.map((corner, i) => ({ d: corner.x - crest(corner.z), y: corner.y ?? (i ? 15 : 40) }));
+
+/**
+ * Round the Cold Stair the mountains make a saddle: the rock stands only a little higher than
+ * the path, so that you see the sky, and is too broken to walk over.
+ */
+function cutSaddle(x, z, h) {
+  const d = x - crest(z);
+  const weight = (1 - smoothstep(170, 480, Math.abs(z - 2320))) * (1 - smoothstep(720, 960, Math.abs(d)));
+  if (weight <= 0) return h;
+  const i = clamp(PROFILE.findIndex((corner) => corner.d > d), 1, PROFILE.length - 1);
+  const [a, b] = [PROFILE[i - 1], PROFILE[i]];
+  const level = lerp(a.y, b.y, clamp((d - a.d) / (b.d - a.d), 0, 1));
+  const crags = 8 + 60 * valueNoise(x / 38, z / 38, 52) ** 2 + 26 * valueNoise(x / 13, z / 13, 53);
+  return lerp(h, level + crags * (1 - smoothstep(700, 900, Math.abs(d))), weight);
+}
+
+/** The floor of the cleft is cut out of whatever stands there. */
+function cutCleft(x, z, h, floorAt) {
+  if (x < CLEFT_MOUTH_X - 60 || x > DOOR_X + 14) return h;
+  const gap = Math.abs(z - cleftZ(x));
+  if (gap > 34) return h;
+  const floor = lerp(floorAt(CLEFT_MOUTH_X - 60, cleftZ(CLEFT_MOUTH_X - 60)), 46, smoothstep(CLEFT_MOUTH_X - 60, DOOR_X, x));
+  // Behind the door the rock stands straight up again.
+  const open = smoothstep(9, 26, gap);
+  return lerp(h, lerp(floor, h, open), 1 - smoothstep(DOOR_X + 5, DOOR_X + 12, x));
+}
+
+/** True among the mountains, where a slope can be too steep to climb. */
+const inRange = (x, z) => Math.abs(x - crest(z)) < FOOT * lean(z);
+
+/** From 0 to 1: how deep the snow lies at this height. */
+const snowAt = (y) => clamp((y - 300) / 120, 0, 1);
+
 // ---- world/plan.js
 /**
  * The plan of the country, drawn by hand. This is the file to change if something should
@@ -755,7 +879,7 @@ function fbm(x, y, seed = 0, octaves = 3) {
 /** Another number gives other hills, streams and roads on the same plan. Saved journeys then start again at home. */
 const SEED = 3;
 /** Count this up when a change to the code moves rivers or roads. It has the same effect on saved journeys. */
-const EDITION = 4;
+const EDITION = 5;
 
 const MILE = 1609;
 const QUARTER = MILE / 4;
@@ -814,7 +938,7 @@ const CITY_AT = milesFromHome({ north: 2, west: 1 });
  * The Mickle: a second great river, too deep to wade, between you and the mountains. It runs
  * from the north edge of the world to the south edge, roughly through these points.
  */
-const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[2420, -4700], [2140, -3950], [2470, -3350], [2330, -2500], [1930, -2120], [2150, -1420], [2230, -900], [1930, -480], [2140, 130], [2030, 650], [2250, 1080], [2120, 1600], [1830, 2150], [2060, 2700], [2390, 3100], [2150, 3900], [1870, 4350], [2120, 5000], [2420, 5650], [2150, 6300], [2200, 6900]] };
+const MICKLE = { name: 'the Mickle', wide: 0.95, through: [[-1000, -4700], [-150, -4050], [300, -3350], [1050, -2900], [1420, -2250], [2130, -1450], [2250, -900], [1950, -480], [2140, 130], [2030, 650], [2300, 1080], [2130, 1600], [1700, 2150], [1800, 2700], [2350, 3150], [2100, 3700], [1450, 4150], [1520, 4850], [950, 5400], [850, 6100], [300, 6900]] };
 /**
  * The only ways over the Mickle, from north to south, by what waits there. Your friends guess
  * at it from the bank: see `RIVER_WAYS` in src/content/talk.js. `z` is roughly where.
@@ -831,31 +955,33 @@ const MICKLE_WAYS = [
 const STREAMS = [
   // West of the Sill, from the hills down to the sea.
   { name: 'Pennywater', into: 'sea', through: [[-180, -1650], [-620, -1380], [-820, -950], [-1330, -1020], [-1700, -620], [-2550, -780]] },
-  { name: 'the Lull', into: 'Pennywater', through: [[-420, -2350], [-780, -2000], [-720, -1620], [-980, -1240]] },
+  { name: 'the Lull', into: 'Pennywater', through: [[-700, -2250], [-880, -1900], [-720, -1620], [-980, -1240]] },
   { name: 'Crookburn', into: 'sea', through: [[-230, 760], [-520, 1250], [-1080, 1380], [-1360, 1950], [-1900, 2050], [-2550, 2300]] },
   { name: 'Frogmouth', into: 'Crookburn', through: [[-620, 250], [-960, 720], [-1000, 1080]] },
-  { name: 'the Wend', into: 'sea', through: [[320, -3350], [-180, -3720], [-780, -3650], [-1350, -3950], [-2550, -3800]] },
-  { name: 'Hollow Brook', into: 'sea', through: [[230, 2900], [-280, 3220], [-520, 2980], [-1150, 3450], [-1750, 3300], [-2550, 3550]] },
-  { name: 'the Sallow', into: 'sea', through: [[300, 4700], [-250, 5080], [-900, 5000], [-1500, 5500], [-2550, 5450]] },
-  { name: 'Withywind', into: 'the Sallow', through: [[-620, 4150], [-800, 4600], [-1050, 4950]] },
+  { name: 'the Wend', into: 'sea', through: [[-1000, -3650], [-1300, -3950], [-1900, -3750], [-2550, -3850]] },
+  { name: 'Hollow Brook', into: 'sea', through: [[-100, 2900], [-520, 3220], [-800, 2980], [-1250, 3450], [-1750, 3300], [-2550, 3550]] },
+  { name: 'the Sallow', into: 'sea', through: [[-450, 4750], [-750, 5080], [-1150, 5000], [-1600, 5500], [-2550, 5450]] },
+  { name: 'Withywind', into: 'the Sallow', through: [[-850, 4150], [-950, 4600], [-1250, 4950]] },
   // Into the Sill.
-  { name: 'Tansy Beck', into: 'the Sill', through: [[-80, -2520], [200, -2180], [370, -2320]] },
-  { name: 'Otterwash', into: 'the Sill', through: [[1450, -2750], [1180, -2300], [950, -2080], [880, -1650], [700, -1500]] },
-  { name: 'the Nettlebeck', into: 'the Sill', through: [[1480, 2500], [1120, 2200], [1060, 1800], [780, 1620]] },
-  { name: 'Dipper Gill', into: 'the Nettlebeck', through: [[1660, 1480], [1350, 1620], [1180, 1880]] },
+  { name: 'Tansy Beck', into: 'the Sill', through: [[-900, -2750], [-520, -2300], [-250, -2380]] },
+  { name: 'Otterwash', into: 'the Sill', through: [[1250, -2150], [900, -1900], [880, -1650], [720, -1500]] },
+  { name: 'the Nettlebeck', into: 'the Sill', through: [[1400, 2600], [1180, 2200], [1150, 1850], [1000, 1650]] },
+  { name: 'Dipper Gill', into: 'the Nettlebeck', through: [[1660, 1480], [1400, 1650], [1200, 1950]] },
+  { name: 'Marl Water', into: 'the Sill', through: [[1150, 4500], [700, 4000], [550, 3450], [120, 3350]] },
   // Out of the mountains and into the Mickle.
-  { name: 'Greywater', into: 'the Mickle', through: [[null, -3050], [3150, -2780], [2850, -3050], [2550, -2750]] },
+  { name: 'Harebell', into: 'the Mickle', through: [[1150, -4050], [800, -3600], [450, -3650]] },
+  { name: 'Greywater', into: 'the Mickle', through: [[null, -3100], [2350, -2850], [1750, -3050], [1300, -2700]] },
   { name: 'Coldbeck', into: 'the Mickle', through: [[null, -1650], [3250, -1350], [2900, -1600], [2620, -1150], [2350, -1100]] },
-  { name: 'Ravensike', into: 'Coldbeck', through: [[null, -2150], [3150, -1900], [2880, -1620]] },
-  { name: 'the Wend Water', into: 'the Mickle', through: [[null, 700], [3250, 930], [2980, 560], [2600, 780], [2350, 620]] },
+  { name: 'Ravensike', into: 'Coldbeck', through: [[null, -2300], [3000, -1900], [2880, -1620]] },
+  { name: 'the Wend Water', into: 'the Mickle', through: [[null, 700], [3250, 930], [2980, 560], [2600, 780], [2400, 620]] },
   { name: 'Ashbeck', into: 'the Wend Water', through: [[null, 1500], [3050, 1330], [2980, 950]] },
-  { name: 'Stair Beck', into: 'the Mickle', through: [[null, 1930], [3100, 1780], [2750, 1980], [2450, 1600]] },
-  { name: 'Blackrun', into: 'the Mickle', through: [[null, 3650], [3300, 3850], [2900, 3520], [2500, 3650]] },
+  { name: 'Stair Beck', into: 'the Mickle', through: [[null, 1930], [3100, 1780], [2650, 1980], [2300, 1750]] },
+  { name: 'Blackrun', into: 'the Mickle', through: [[null, 3650], [3300, 3850], [2900, 3520], [2450, 3600]] },
   { name: 'Nightgill', into: 'Blackrun', through: [[null, 2800], [3100, 3000], [2870, 3500]] },
-  { name: 'Lowwater', into: 'the Mickle', through: [[null, 4700], [3300, 4850], [2900, 4550], [2450, 4750]] },
+  { name: 'Lowwater', into: 'the Mickle', through: [[null, 4700], [3100, 4850], [2600, 4500], [2050, 4850], [1700, 4600]] },
+  { name: 'Darkwater', into: 'the Mickle', through: [[null, 6000], [2200, 5800], [1600, 6100], [1100, 5900]] },
   // Out of the western hills into the Mickle.
-  { name: 'Larkbourne', into: 'the Mickle', through: [[1380, 3650], [1500, 4050], [1820, 3950]] },
-  { name: 'Harebell', into: 'the Mickle', through: [[1300, -3700], [1650, -3500], [1900, -3750]] },
+  { name: 'Larkbourne', into: 'the Mickle', through: [[650, 2750], [900, 3300], [1550, 3450]] },
 ];
 
 const rowsOfSketch = SKETCH.map((row) => [...row].map((letter) => COUNTRYSIDE[letter]));
@@ -866,7 +992,9 @@ const cellOf = (column, row) => {
 
 /** What the plan says about a point, blended from the four closest letters. */
 function planned(x, z) {
-  const column = x / QUARTER + PUDDLEWICK.column;
+  // The sketch has the mountains running straight, at x = 4550. Near them, it moves with them.
+  const top = crest(z);
+  const column = (x - (top - 4550) * smoothstep(top - 2200, top - 1000, x)) / QUARTER + PUDDLEWICK.column;
   const row = z / QUARTER + PUDDLEWICK.row;
   const [c, r] = [Math.floor(column), Math.floor(row)];
   const [u, v] = [column - c, row - r].map((t) => t * t * (3 - 2 * t));
@@ -874,90 +1002,6 @@ function planned(x, z) {
   const [wood, wild, wet, sea] = a.map((_, i) => lerp(lerp(a[i], b[i], u), lerp(d[i], e[i], u), v));
   return { wood, wild, wet, sea };
 }
-
-// ---- world/range.js
-/**
- * The mountain range and the ways through it, as pure functions of position. The range runs
- * from the north edge of the world to the south edge along a crooked line, and its middle is
- * a wall of rock. There are three ways past: the Gap in the south, where the range sinks; the
- * Cold Stair, a narrow path over the top; and the mine behind Tinker's Door.
- */
-
-
-/** The highest line of the range. */
-const crest = (z) => 4550 + 230 * Math.sin(z / 1250 + 0.4) + 110 * Math.sin(z / 470 + 2.1) + 45 * Math.sin(z / 190);
-/** Metres from the crest to the foot, on both sides. */
-const FOOT = 950;
-/** Half the width of the summit, and of the walls of rock that hold it up. */
-const SUMMIT = 150;
-const WALL = { wide: 40, high: 260 };
-
-/** The Gap runs west to east along z = gapZ(x). */
-const GAP_Z = 5300;
-const gapZ = (x) => GAP_Z + 110 * Math.sin((x - 4200) / 260);
-
-/** Tinker's Door is at the end of a crooked cleft that runs into the west face. */
-const DOOR_Z = -520;
-const DOOR_X = crest(DOOR_Z) - 560;
-const CLEFT_MOUTH_X = DOOR_X - 380;
-const cleftZ = (x) => DOOR_Z + 55 * Math.sin((x - DOOR_X) / 75);
-
-/** The corners of the Cold Stair, west to east: metres from the crest, z, and height (null: the land's). */
-const STAIR = [
-  [-1080, 2300, null], [-860, 2340, 60], [-700, 2200, 125], [-590, 2420, 195], [-460, 2230, 265], [-340, 2410, 240],
-  [-230, 2220, 325], [-120, 2430, 415], [-20, 2240, 505], [70, 2380, 585], [170, 2220, 545], [270, 2400, 430],
-  [370, 2250, 475], [490, 2380, 340], [630, 2220, 225], [790, 2340, 120], [1010, 2300, null],
-].map(([d, z, y]) => ({ x: crest(z) + d, z, y }));
-
-/**
- * What the range adds to the land at a point.
- * @param {number} peaks height of the jagged mountains here, if there were no ways through
- */
-function rangeRise(x, z, peaks) {
-  const d = Math.abs(x - crest(z));
-  if (d >= FOOT) return 0;
-  const rise = 1 - smoothstep(SUMMIT, FOOT, d);
-  const gap = Math.abs(z - gapZ(x));
-  // Toward the Gap the mountains get smaller, and past it they grow again.
-  const low = 1 - 0.5 * smoothstep(3400, 4900, z) * (1 - smoothstep(5700, 6400, z));
-  const wall = WALL.high * (1 - smoothstep(SUMMIT, SUMMIT + WALL.wide, d)) * smoothstep(60, 140, gap);
-  return rise * peaks * low * lerp(0.015, 1, smoothstep(50, 430, gap)) + wall * low;
-}
-
-/** The heights along the Cold Stair, by metres from the crest. The ends are low ground. */
-const PROFILE = STAIR.map((corner, i) => ({ d: corner.x - crest(corner.z), y: corner.y ?? (i ? 15 : 40) }));
-
-/**
- * Round the Cold Stair the mountains make a saddle: the rock stands only a little higher than
- * the path, so that you see the sky, and is too broken to walk over.
- */
-function cutSaddle(x, z, h) {
-  const d = x - crest(z);
-  const weight = (1 - smoothstep(170, 480, Math.abs(z - 2320))) * (1 - smoothstep(720, 960, Math.abs(d)));
-  if (weight <= 0) return h;
-  const i = clamp(PROFILE.findIndex((corner) => corner.d > d), 1, PROFILE.length - 1);
-  const [a, b] = [PROFILE[i - 1], PROFILE[i]];
-  const level = lerp(a.y, b.y, clamp((d - a.d) / (b.d - a.d), 0, 1));
-  const crags = 8 + 60 * valueNoise(x / 38, z / 38, 52) ** 2 + 26 * valueNoise(x / 13, z / 13, 53);
-  return lerp(h, level + crags * (1 - smoothstep(700, 900, Math.abs(d))), weight);
-}
-
-/** The floor of the cleft is cut out of whatever stands there. */
-function cutCleft(x, z, h, floorAt) {
-  if (x < CLEFT_MOUTH_X - 60 || x > DOOR_X + 14) return h;
-  const gap = Math.abs(z - cleftZ(x));
-  if (gap > 34) return h;
-  const floor = lerp(floorAt(CLEFT_MOUTH_X - 60, cleftZ(CLEFT_MOUTH_X - 60)), 46, smoothstep(CLEFT_MOUTH_X - 60, DOOR_X, x));
-  // Behind the door the rock stands straight up again.
-  const open = smoothstep(9, 26, gap);
-  return lerp(h, lerp(floor, h, open), 1 - smoothstep(DOOR_X + 5, DOOR_X + 12, x));
-}
-
-/** True among the mountains, where a slope can be too steep to climb. */
-const inRange = (x, z) => Math.abs(x - crest(z)) < FOOT;
-
-/** From 0 to 1: how deep the snow lies at this height. */
-const snowAt = (y) => clamp((y - 300) / 120, 0, 1);
 
 // ---- world/caves.js
 /**
@@ -1018,19 +1062,16 @@ const CREEPWOOD = { x: 1180, z: -880, radius: 430 };
 /** Where the Sill is shallow enough to wade. */
 const FORDS = [-2650, -430, 1180];
 
-/** The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. */
-const SILL = { north: -6000, step: 4 };
+/**
+ * The river Sill runs along x = riverX(z). All other rivers are in `LAND.rivers`. It comes
+ * from the north-west, runs straight enough past Puddlewick, and wanders off south-west.
+ */
 const sillBend = (z, long, salt) => 2 * valueNoise(z / long, 0.5, salt) - 1;
-/** Worked out once, every few metres: the height of the land asks for it all the time. */
-const SILL_COURSE = Float32Array.from({ length: 3600 }, (_, i) => {
-  const z = SILL.north + i * SILL.step;
-  return 560 + 120 * sillBend(z, 430, 91) + 85 * sillBend(z, 170, 92) + 32 * sillBend(z, 67, 93);
-});
-function riverX(z) {
-  const at = clamp((z - SILL.north) / SILL.step, 0, SILL_COURSE.length - 2);
-  const i = Math.floor(at);
-  return SILL_COURSE[i] + (SILL_COURSE[i + 1] - SILL_COURSE[i]) * (at - i);
-}
+const riverX = course(
+  [[-6000, -1300], [-4200, -950], [-3300, -720], [-2600, -60], [-2100, 130], [-1500, 700], [-700, 470], [0, 560], [900, 540], [1700, 930], [2500, 620], [3100, 160], [3800, -260], [4600, 240], [5300, -180], [6000, -650], [8000, -900]],
+  // It bends less between the village and your friends.
+  (z) => (0.35 + 0.65 * smoothstep(600, 1700, Math.abs(z - 200))) * (150 * sillBend(z, 640, 90) + 100 * sillBend(z, 330, 91)) + 75 * sillBend(z, 150, 92) + 30 * sillBend(z, 61, 93),
+);
 const riverSlope = (z) => (riverX(z + 1) - riverX(z - 1)) / 2;
 
 /** The bridge and the ferry over the Sill. `yaw` points east along the crossing. */
@@ -12407,10 +12448,14 @@ class Rivers {
   }
 }
 
-/** The Mickle, with bends of its own. */
-function digMickle(rivers) {
-  const through = MICKLE.through.map(([x, z]) => ({ x, z }));
-  const points = evenly(meander(evenly(rounded(through)), { far: 150, long: 470, seed: 5 }));
+/**
+ * The Mickle, with wide swings and smaller bends on them.
+ * @param {(z:number) => number} room how freely it may swing wide at `z`, from 0 to 1
+ */
+function digMickle(rivers, room) {
+  const through = evenly(rounded(MICKLE.through.map(([x, z]) => ({ x, z }))));
+  const swung = evenly(meander(through, { far: 190, long: 1300, seed: 17, calm: 40, room: (i) => room(through[i].z) }));
+  const points = evenly(meander(swung, { far: 135, long: 440, seed: 5 }));
   return rivers.add(MICKLE.name, points.map((point) => ({ ...point, wide: MICKLE.wide })));
 }
 
@@ -12918,7 +12963,7 @@ function createCountry(seed) {
 
 function digRivers(rng) {
   const rivers = new Rivers(BOUNDS);
-  const mickle = digMickle(rivers);
+  const mickle = digMickle(rivers, (z) => 0.25 + 0.75 * smoothstep(1300, 2400, Math.abs(z)));
   LAND.rivers = rivers;
   const closeTo = (list, far) => (x, z) => list.some((p) => Math.hypot(p.x - x, p.z - z) < far);
   const crossed = closeTo([BRIDGE, FERRY, FALLS, ...FORDS.map((z) => ({ x: riverX(z), z }))], 230);
@@ -12926,7 +12971,7 @@ function digRivers(rng) {
   // Near where people live and cross, streams keep closer to the course that was drawn.
   const calm = [BRIDGE, FERRY, FALLS, TOWN, CITY, CREEPWOOD];
   const room = (x, z) => Math.min(...calm.map((spot) => smoothstep(150, 550, Math.hypot(x - spot.x, z - spot.z) - (spot.radius ?? 0)))) * 0.8 + 0.2;
-  digStreams(rivers, { sill: riverX, spring: (z) => crest(z) - 730, room });
+  digStreams(rivers, { sill: riverX, spring: (z) => crest(z) - 730 * lean(z), room });
 
   // Side channels keep away from every place where you cross.
   const streams = rivers.list.slice(1);
@@ -13066,7 +13111,8 @@ class Layout {
     const stops = [[0.3, 160], [0.68, 160]].map(([t, aside]) => this.near(lerp(north.x, CITY.x, t) + rng.range(-aside, aside), lerp(north.z, CITY.z, t) + rng.range(-aside, aside)));
     const line = [north, ...stops, cityGate('south')];
     for (let i = 0; i + 1 < line.length; i++) this.connect(line[i], line[i + 1], 'big', ONWARD);
-    const moorside = this.near(rng.range(-500, -200), rng.range(-2900, -2500), 140);
+    const moorZ = rng.range(-2900, -2500);
+    const moorside = this.near(riverX(moorZ) - rng.range(450, 750), moorZ, 140);
     this.connect(cityGate('east'), moorside, 'small');
     this.connect(moorside, gates.farFord.west, 'small');
     const shore = coastAt(CITY.z + rng.range(-120, 120));
@@ -13114,7 +13160,7 @@ class Layout {
     this.approach(ferryside, forge, 15);
 
     const [high, highFar, highLast] = [[1780, -1000, -760], [2560, -1100, -700], [3000, -1150, -700]].map(([x, a, b]) => this.near(x + rng.range(-60, 60), rng.range(a, b)));
-    const moor = this.near(rng.range(1250, 1500), rng.range(-2300, -1900), 140);
+    const moor = this.near(rng.range(850, 1100), rng.range(-2300, -1900), 140);
     this.connect(stops[1], high, 'small');
     this.connect(high, bandits.west, 'small');
     this.connect(bandits.east, highFar, 'small');
@@ -13146,7 +13192,7 @@ class Layout {
     this.lay([door, { x: withy.x, z: withy.z + 52 }], 'big');
     this.connect({ x: withy.x, z: withy.z + 52 }, last, 'big');
 
-    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980);
+    const ends = [-1, 1].map((side) => crest(GAP_Z) + side * 980 * lean(GAP_Z));
     const gapRoad = Array.from({ length: 50 }, (_, i) => lerp(ends[0], ends[1], i / 49)).map((x) => ({ x, z: gapZ(x) }));
     this.lay(gapRoad, 'small');
     const [west, east] = [gapRoad[0], gapRoad[gapRoad.length - 1]];
@@ -13155,7 +13201,6 @@ class Layout {
 
     const stair = this.#climb(STAIR);
     const [foot, down] = [stair[0], stair[stair.length - 1]];
-    this.surveyor.link(foot, down);
     const goatherd = this.site(foot.x - 110, foot.z - 70);
     this.approach(lowLast, goatherd, 12);
     this.connect(beside(goatherd, 0, 52), foot, 'small');
@@ -13283,7 +13328,7 @@ const waterside = (x, z) => 24 + 15 * (riverDistance(x, z) / Math.max(riverGap(x
 /** What the surveyor asks about a spot. */
 function surveyed(x, z) {
   const y = height(x, z);
-  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < FOOT - 150 && Math.abs(z - gapZ(x)) > 90);
+  const blocked = riverDistance(x, z) < waterside(x, z) || y < -1.5 || y > 300 || nearCreepwood(x, z) || (Math.abs(x - crest(z)) < (FOOT - 150) * lean(z) && Math.abs(z - gapZ(x)) > 90);
   // A little whim, so that no road is quite the shortest.
   const whim = valueNoise(x / 190, z / 190, LAND.salt + 61) * 1.6;
   return { y, toil: blocked ? Infinity : 1 + whim + bog(x, z) * 14 + woodland(x, z) * 1.2 };
