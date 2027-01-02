@@ -37,7 +37,7 @@ export class Bandits {
     });
   }
 
-  /** @returns {null|'stop'|'hit'|'clash'|'wounded'|'won'} */
+  /** @returns {null|'stop'|'hit'|'wounded'|'won'} */
   update(dt, hero, hidden) {
     this.wait = Math.max(0, this.wait - dt);
     const gap = distance(hero, this.camp);
@@ -78,23 +78,25 @@ export class Bandits {
     this.timer = 0;
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(people) {
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(people, guard) {
     this.mood = 'fighting';
-    this.skirmish = new Skirmish(people, this.gang);
+    this.skirmish = new Skirmish(people, this.gang, guard);
   }
 
   #fight(dt, hero, gap) {
     const { skirmish } = this;
-    const { clash, wounded } = skirmish.update(dt);
+    const { wounded } = skirmish.update(dt);
     for (const one of skirmish.gang) {
       const foe = skirmish.foeOf(one)?.body ?? hero;
       const beaten = one.health <= 0;
       if (beaten) walk(one.body, { x: one.body.x * 2 - hero.x, z: one.body.z * 2 - hero.z }, 6.5, dt);
-      else if (distance(one.body, foe) > 1.25) walk(one.body, foe, 4.4, dt);
       else {
-        one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 9, dt);
-        one.body.swing = damp(one.body.swing, 0, 8, dt);
+        const spot = skirmish.footing(one, 1.25);
+        if (distance(one.body, spot) > 0.3) walk(one.body, spot, 4.4, dt);
+        else one.body.swing = damp(one.body.swing, 0, 8, dt);
+        // Close by they never take their eyes off you, even on the way round.
+        if (distance(one.body, foe) < 4) one.body.yaw = dampAngle(one.body.yaw, Math.atan2(foe.x - one.body.x, foe.z - one.body.z), 18, dt);
       }
     }
     if (skirmish.won) {
@@ -103,7 +105,7 @@ export class Bandits {
       return 'won';
     }
     if (gap > 60) this.#sitDown();
-    return wounded ? 'wounded' : clash ? 'clash' : null;
+    return wounded ? 'wounded' : null;
   }
 
   flee() {
@@ -122,8 +124,7 @@ export class Bandits {
   draw(batches, hero) {
     if (distance(hero, this.camp) > 260) return;
     this.gang.forEach((bandit, i) => {
-      const strike = this.skirmish?.gang[i].swing ?? 0;
-      poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12, weapon: 'stick', drawn: this.mood === 'fighting' || this.mood === 'chasing', strike });
+      poseFigure(batches, 'bandit', { ...bandit, y: ground(bandit.x, bandit.z), size: 1.12, weapon: 'stick', drawn: this.mood === 'fighting' || this.mood === 'chasing', ...this.skirmish?.gang[i].pose });
     });
   }
 

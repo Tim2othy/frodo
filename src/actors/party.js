@@ -138,14 +138,19 @@ export class Party {
     this.riding = true;
   }
 
-  knock(fromX, fromZ, force) {
+  /** @param {number} [hop] how fast you go up. Without it you keep your feet. */
+  knock(fromX, fromZ, force, hop = 3) {
     const length = Math.hypot(this.hero.x - fromX, this.hero.z - fromZ) || 1;
     this.push = { x: ((this.hero.x - fromX) / length) * force, z: ((this.hero.z - fromZ) / length) * force };
-    this.hero.vy = 3;
+    if (!hop) return;
+    this.hero.vy = hop;
     this.hero.grounded = false;
   }
 
-  /** @param {{armed:boolean, drawn:boolean, fighters:object[]|null}} arms who has a sword out, and how a fight goes */
+  /**
+   * @param {{armed:boolean, drawn:boolean, pose:object, facing:number|null, fighters:object[]|null}} arms who has a sword
+   *   out, how you hold yours, which way you turn in a fight, and how it goes for your friends
+   */
   draw(batches, { heroAlpha = 1, talkingTo = null, time = 0, arms }) {
     const riders = [{ name: 'pell', ...this.hero, y: this.hero.y - this.hero.sunk, alpha: heroAlpha }, ...this.friends];
     this.herd.draw(batches, this.hero, this.riding ? this.members : []);
@@ -155,8 +160,8 @@ export class Party {
       if (!this.riding) {
         const down = fighter && fighter.health <= 0;
         poseFigure(batches, rider.name, {
-          ...rider, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
-          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), strike: fighter?.swing ?? (i ? 0 : arms.strike),
+          ...rider, yaw: i ? rider.yaw : arms.facing ?? rider.yaw, y: rider.y - (down ? 0.2 : 0), seated: down, wave: rider.name === talkingTo ? time : 0,
+          weapon, drawn: !down && (Boolean(fighter) || (i === 0 && arms.drawn)), ...(i ? fighter?.pose : arms.pose),
         });
         return;
       }

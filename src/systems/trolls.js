@@ -44,8 +44,8 @@ const FULL_HOURS = 24;
 /** You can hand it something from this far. */
 const TOSS = 8;
 const PONY_FRIGHT = 12;
-/** In a fight. Four of you win it, just, if you help. */
-const TROLL_MIGHT = { force: 1.7, health: 93, reach: 3, every: 1.6, effort: 3, fickle: true };
+/** In a fight. Four of you win it if you help. Its fists shake your arm more than a stick does. */
+const TROLL_MIGHT = { force: 2.8, health: 95, reach: 3, every: 1.6, wind: BLOW.raise, wary: 0, weight: 3, effort: 2, fickle: true };
 const FIGHT_LOST = 45;
 const TROLL_GIRTH = 0.75;
 const TROLL_STRIDE = 0.8;
@@ -139,10 +139,10 @@ export class Trolls {
     return this.trolls.find((troll) => troll.mood === 'hunting' && distance(troll, hero) < 7) ?? null;
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(troll, people) {
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(troll, people, guard) {
     Object.assign(troll, { mood: 'fighting', timer: 0, blow: null });
-    this.skirmish = new Skirmish(people, [troll], TROLL_MIGHT);
+    this.skirmish = new Skirmish(people, [troll], guard, TROLL_MIGHT);
   }
 
   /** Ends any chase or fight, and sends all of them to bed. */
@@ -276,9 +276,8 @@ export class Trolls {
     const { skirmish } = this;
     const [me] = skirmish.gang;
     const foe = skirmish.foeOf(me)?.body ?? hero;
-    const blows = me.swing;
     Object.assign(news, skirmish.update(dt));
-    if (me.swing > blows) {
+    if (me.since === 0) {
       Object.assign(troll, { raise: 0, bent: 1 });
       this.#cry(news, 'stomp', troll, gap, 1.6);
     }
@@ -356,7 +355,7 @@ export class Trolls {
     troll.munch = damp(troll.munch, mood === 'eating' && timer > 1 ? 0.75 + 0.25 * Math.sin(timer * 5) : 0, 8, dt);
     troll.bent = damp(troll.bent, 0, 2.2, dt);
     if (mood === 'asleep') troll.swing = 0;
-    const next = mood === 'fighting' ? this.skirmish?.gang[0].next ?? 9 : troll.blow === 'raise' ? BLOW.raise - timer : 9;
+    const next = mood === 'fighting' ? (this.skirmish?.gang[0].winding ? this.skirmish.gang[0].next : 9) : troll.blow === 'raise' ? BLOW.raise - timer : 9;
     troll.raise = next < BLOW.raise ? smoothstep(0, 0.5, 1 - next / BLOW.raise) : damp(troll.raise, 0, 20, dt);
   }
 

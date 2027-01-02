@@ -1,6 +1,6 @@
 /** People and creatures: a body plus swinging arms and legs, posed by code. */
 
-import { jointed, lerp, placed } from '../core/math.js';
+import { jointed, lerp, placed, smoothstep } from '../core/math.js';
 import { Shape } from '../gfx/shapes.js';
 import { cityFolk } from './cityfolk.js';
 import { GOBLINS } from './goblin.js';
@@ -181,29 +181,43 @@ export const FIGURES = {
 };
 
 /**
+ * One blow with the right hand, `p` from 0 to 1: drawn back, through at about 0.6, and home again.
+ * From above, or from the side if it is a `slash`. The whole upper body turns with it.
+ */
+function blowAt(p, slash) {
+  const back = smoothstep(0, 0.45, p) * (1 - smoothstep(0.5, 0.66, p));
+  const through = smoothstep(0.5, 0.66, p) * (1 - smoothstep(0.76, 1, p));
+  if (slash) return { lift: -1 - 0.55 * back - 0.5 * through, out: 0.22 + 1.1 * back - 0.8 * through, twist: 0.85 * back - 0.95 * through, bow: 0.12 * through };
+  return { lift: -1 - 1.9 * back + 0.55 * through, out: 0.22, twist: 0.45 * back - 0.4 * through, bow: -0.14 * back + 0.3 * through };
+}
+
+/**
  * Adds a walking figure to its batches.
  * @param {{x,y,z,yaw,stride?,swing?,size?,alpha?,seated?,wave?}} pose `stride` is the phase of the
  *   walk, `swing` how far limbs move. `weapon` is a batch name; it hangs on the back until it is `drawn`.
- *   `strike` runs from 1 to 0 during one blow. `arms` are two pitches, for hands that hold something:
+ *   `blow` runs from 0 to 1 during one blow, which comes from the side if it is a `slash`. `guard` is how far the
+ *   weapon is held up across the body, `flinch` how much a hit still shows, each from 0 to 1. `arms` are two pitches, for hands that hold something:
  *   see src/actors/chores.js. `spread` tilts them out, and `bow` bends the back.
  * @returns {{root:number[], body:number[]}} where to hang what is held
  */
-export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, strike = 0, arms = null, spread = 0.22, bow = 0 }) {
+export function poseFigure(batches, name, { x, y, z, yaw, stride = 0, swing = 0, size = 1, alpha = 1, seated = false, wave = 0, weapon = null, drawn = false, blow = 0, slash = false, guard = 0, flinch = 0, arms = null, spread = 0.22, bow = 0 }) {
   const figure = FIGURES[name];
   size *= figure.height ?? 1;
   const bob = Math.abs(Math.sin(stride)) * 0.06 * swing;
   const root = placed(x, y + bob, z, yaw, size);
-  const body = jointed(root, 0, 0, 0, swing * 0.1 + bow, Math.sin(stride) * 0.05 * swing);
+  const hit = blowAt(blow, slash);
+  const trunk = blow ? placed(x, y + bob, z, yaw + hit.twist, size) : root;
+  const body = jointed(trunk, 0, 0, 0, swing * 0.1 + bow + hit.bow - flinch * 0.4, Math.sin(stride) * 0.05 * swing);
   batches[`${name}.body`].add(body, 1, 1, 1, alpha);
   const step = Math.sin(stride) * 0.85 * swing;
   const [sx, sy] = figure.shoulder;
   for (const side of [-1, 1]) {
     batches[`${name}.leg`].add(jointed(root, side * figure.stance, figure.hip, 0, seated ? -1.1 : side * step, seated ? side * 0.45 : 0), 1, 1, 1, alpha);
     const armed = side > 0 && weapon && drawn;
-    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? -1 - Math.sin(strike * Math.PI) * 1.7 : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
-    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * spread);
+    const lift = arms ? arms[side < 0 ? 0 : 1] : armed ? lerp(hit.lift, -1.5, guard) : guard ? lerp(-side * step * 0.9, -1.25, guard) : side > 0 && wave ? -2.6 + Math.sin(wave * 9) * 0.35 : -side * step * 0.9;
+    const arm = jointed(body, side * sx, sy, 0, seated ? -0.7 : lift, side * (armed ? lerp(hit.out, -0.5, guard) : spread));
     batches[`${name}.arm`].add(arm, 1, 1, 1, alpha);
-    if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, 1.25), 1, 1, 1, alpha);
+    if (armed) batches[weapon].add(jointed(arm, 0, -0.3, 0, lerp(1.25, 0.35, guard), guard * 1.35), 1, 1, 1, alpha);
   }
   if (weapon && !drawn) batches[weapon].add(jointed(body, 0.16, 0.86, -0.24, 0, 2.55), 1, 1, 1, alpha);
   return { root, body };

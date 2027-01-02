@@ -1,7 +1,8 @@
 /**
  * The six goblins of Gnawbone Hollow, beside a bridge over the Mickle. They sleep by day, all in
  * a heap, and not deeply. Awake they are quick, nosy and weak: they want what is in your bag far
- * more than they want you. Swords and fire put them off, and three things to eat make friends.
+ * more than they want you, until you carry a sword: then they come with sticks. Fire puts them off,
+ * and three things to eat make friends.
  */
 
 import { TAU, clamp, dampAngle, distance } from '../core/math.js';
@@ -40,8 +41,7 @@ const NASTY = 1 / 10;
 const BORED = 9;
 /** A sword swung this close makes them jump. */
 const STARTLE = 3.6;
-/** In a fight with four of you. Alone you only make them jump. */
-const GOBLIN_MIGHT = { force: 0.25, health: 3 };
+const GOBLIN_MIGHT = { force: 0.8, health: 4, every: 1.9, wind: 0.5, wary: 0.15 };
 /** What they ask for the bridge. */
 export const GOBLIN_PRICE = 3;
 
@@ -116,10 +116,10 @@ export class Goblins {
    * @param {{night:boolean, hidden:boolean, pace:string, riding:boolean, thicket:boolean, vigour:number, things:string[], bites:number, fires:{x,z}[]}} sense
    *   `things` is all you carry, one by one, `bites` how much of it is food, and `fires` are those of your own camp
    * @returns {{cries:{kind:string,x,z,near:number}[], remark:string|null, hail:boolean, stole:string|null, pinch:object|null, hit:object|null,
-   *   clash:boolean, wounded:boolean, won:boolean}} `hail` is true when one of them wants a word with you
+   *   wounded:boolean, won:boolean}} `hail` is true when one of them wants a word with you
    */
   update(dt, hero, sense) {
-    const news = { cries: [], remark: null, hail: false, stole: null, pinch: null, hit: null, clash: false, wounded: false, won: false };
+    const news = { cries: [], remark: null, hail: false, stole: null, pinch: null, hit: null, wounded: false, won: false };
     const gap = distance(hero, this.camp);
     if (gap > GOBLIN_FAR) {
       if (this.mood !== 'asleep' || this.seen) this.#settle();
@@ -154,9 +154,9 @@ export class Goblins {
     Object.assign(this, { mood: 'chasing', timer: 0, lost: 0, pinches: 0, refused: true });
   }
 
-  /** @param {{x,z}[]} people you first, then your friends */
-  fight(people) {
-    Object.assign(this, { mood: 'fighting', timer: 0, skirmish: new Skirmish(people, this.gang, GOBLIN_MIGHT) });
+  /** @param {{x,z}[]} people you first, then your friends @param {Guard} guard yours */
+  fight(people, guard) {
+    Object.assign(this, { mood: 'fighting', timer: 0, skirmish: new Skirmish(people, this.gang, guard, GOBLIN_MIGHT) });
   }
 
   /** From now on you may pass. */
@@ -180,7 +180,10 @@ export class Goblins {
     this.gang.forEach((goblin, i) => {
       const { look, x, y, z, size } = goblin;
       if (this.mood === 'asleep') poseSleeper(batches, look, { ...goblin, breath: Math.sin(this.breath * 2.1 + i * 1.3) });
-      else poseFigure(batches, look, { ...goblin, wave: this.mood === 'talking' && i === this.lead ? this.timer + 1 : 0 });
+      else poseFigure(batches, look, {
+        ...goblin, wave: this.mood === 'talking' && i === this.lead ? this.timer + 1 : 0,
+        weapon: this.skirmish && 'stick', drawn: true, ...this.skirmish?.gang[i].pose,
+      });
       if (goblin.loaded) batches.bundle.add([size, 0, 0, x, 0, size, 0, y + 1.02 * size, 0, 0, size, z]);
     });
   }
@@ -286,7 +289,10 @@ export class Goblins {
     for (const one of skirmish.gang) {
       const foe = skirmish.foeOf(one)?.body ?? hero;
       if (one.health <= 0) this.#go(one.body, this.#awayFrom(one.body, hero), GOBLIN_PACE.flee, dt);
-      else this.#go(one.body, foe, distance(one.body, foe) > 1.2 ? SCAMPER[3] : 0, dt, foe);
+      else {
+        const spot = skirmish.footing(one, 1.1);
+        this.#go(one.body, spot, distance(one.body, spot) > 0.3 ? SCAMPER[3] : 0, dt, foe);
+      }
     }
     if (skirmish.won) {
       this.skirmish = null;

@@ -23,7 +23,8 @@ your friends, ponies, swords and supplies. Nothing you do there is saved.
 | Run | Double-tap forward, or hold Shift |
 | Talk, pick apples, sleep | E or Enter |
 | Choose an answer | 1, 2, 3, or click |
-| Swing your sword, once you have one | F |
+| Strike, once you have a sword | Left click, or F |
+| Block | Hold right click, or R |
 | Everything else | Q, then point with the walking keys and let go |
 | Turn the camera | Drag the mouse |
 | Zoom | Mouse wheel |

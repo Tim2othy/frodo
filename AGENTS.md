@@ -56,6 +56,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing how the game plays.
 | `src/actors/` | Figures, the party's movement, and the ponies |
 | `src/systems/` | Rules: clock, sleepiness, hunger, camp, bag, mire, necklace, threshers, wolves, Creepwood, ferry, bandits, trolls, goblins, fights, sound, saving |
 | `src/gfx/` | Renderer, shaders, sky colours |
+| `src/systems/skirmish.js`, `guard.js` | Fights, blow by blow, for everybody; how sure a block is |
 | `src/systems/choices.js` | What the eight choices of the ring would do now, and why not |
 | `src/systems/citizens.js` | People in the streets of the city |
 | `src/ui/` | HUD, dialogue, menus, the ring of choices, the map |

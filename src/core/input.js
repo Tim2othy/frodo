@@ -1,4 +1,4 @@
-/** Keyboard and mouse, turned into named actions that can be rebound. */
+/** Keyboard and mouse, turned into named actions. Keys can be rebound, mouse buttons stay. */
 
 const KEYS_STORED_AT = 'mothwander.keys';
 const DOUBLE_TAP_MS = 320;
@@ -13,10 +13,17 @@ export const ACTIONS = {
   jump: { label: 'Jump', keys: ['Space'] },
   run: { label: 'Run', keys: ['ShiftLeft', 'ShiftRight'] },
   interact: { label: 'Talk or use', keys: ['KeyE', 'Enter'] },
-  swing: { label: 'Swing sword', keys: ['KeyF'] },
+  swing: { label: 'Strike', keys: ['KeyF'], button: 0 },
+  block: { label: 'Block', keys: ['KeyR'], button: 2 },
   wheel: { label: 'Choices', keys: ['KeyQ'] },
   pause: { label: 'Pause', keys: ['Escape'] },
 };
+
+const BUTTONS = { 0: 'Left click', 2: 'Right click' };
+/** A click that moves the mouse further than this was meant to turn the camera. */
+const CLICK_SLIP = 6;
+
+const buttonCode = (button) => `Mouse${button}`;
 
 export function keyName(code) {
   return code
@@ -57,6 +64,9 @@ export class Input {
     this.dash = false;
     /** Set while the menu waits for a key. Receives the key's code. */
     this.capture = null;
+    /** Set while somebody is after you: the left button then works at once, and not only as a click. */
+    this.eager = false;
+    this.slip = 0;
 
     addEventListener('keydown', (event) => this.#onKeyDown(event));
     addEventListener('keyup', (event) => this.held.delete(event.code));
@@ -68,20 +78,37 @@ export class Input {
     });
     dragSurface.addEventListener('pointermove', (event) => {
       if (!event.buttons) return;
+      this.slip += Math.abs(event.movementX) + Math.abs(event.movementY);
       this.drag.x += event.movementX;
       this.drag.y += event.movementY;
     });
+    // Pointer events tell only of the first of two buttons, mouse events of both.
+    dragSurface.addEventListener('mousedown', ({ button }) => {
+      this.slip = 0;
+      this.held.add(buttonCode(button));
+      if (this.eager) this.pressed.add(buttonCode(button));
+    });
+    addEventListener('mouseup', ({ button }) => {
+      const began = this.held.delete(buttonCode(button));
+      if (began && !this.eager && this.slip < CLICK_SLIP) this.pressed.add(buttonCode(button));
+    });
+    addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
   isHeld(action) {
-    return this.bindings[action].some((code) => this.held.has(code));
+    return this.#codes(action).some((code) => this.held.has(code));
   }
 
   /** True once per key press. Whoever asks first gets the press, so it never does two things. */
   wasPressed(action) {
-    const codes = this.bindings[action].filter((code) => this.pressed.has(code));
+    const codes = this.#codes(action).filter((code) => this.pressed.has(code));
     for (const code of codes) this.pressed.delete(code);
     return codes.length > 0;
+  }
+
+  #codes(action) {
+    const { button } = ACTIONS[action];
+    return button === undefined ? this.bindings[action] : [...this.bindings[action], buttonCode(button)];
   }
 
   /** Movement as `x` (right) and `y` (forward), at most 1 long. */
@@ -115,7 +142,13 @@ export class Input {
   }
 
   label(action) {
-    return keyName(this.bindings[action][0]);
+    return this.names(action)[0];
+  }
+
+  /** Everything that does this, the mouse first. */
+  names(action) {
+    const { button } = ACTIONS[action];
+    return [...(button === undefined ? [] : [BUTTONS[button]]), ...new Set(this.bindings[action].map(keyName))];
   }
 
   /** Gives `action` one new key. An action that loses its only key gets the old one of `action`. */
